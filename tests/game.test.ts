@@ -1,0 +1,663 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Game, valid } from "../src/game";
+import { physics } from "../src/physics";
+import {
+  dist,
+  pos,
+  objects,
+  start,
+  unit,
+  lamps,
+  rng,
+  clearPath,
+  joystickInput,
+} from "../src/world";
+import { B } from "../src/balance";
+const move = await physics();
+function run(g: Game, n: number, x = 0, z = 0) {
+  for (let i = 0; i < n; i++) g.step(x, z);
+}
+test("QA01 diagonal, boundary and solid props", () => {
+  let a = new Game(move),
+    b = new Game(move);
+  run(a, 20, 1, 0);
+  run(b, 20, 1, 1);
+  assert.ok(Math.abs(dist(a.p, start) - dist(b.p, start)) < 0.002);
+  let c = new Game(move);
+  run(c, 100, -1);
+  assert.ok(c.p.x > -1.23 && c.p.x < -1);
+  let d = new Game(move);
+  run(d, 200, 0, 1);
+  assert.ok(d.p.z <= 18);
+});
+test("Rendering interpolates positions without modifying simulation or saves", () => {
+  const g = new Game(move);
+  const before = { ...g.p };
+  g.step(1, 0);
+  const after = { ...g.p };
+  const halfway = g.renderState(0.5);
+  assert.ok(Math.abs(halfway.p.x - (before.x + after.x) / 2) < 1e-8);
+  assert.deepEqual(g.p, after);
+  halfway.p.x += 10;
+  assert.deepEqual(g.p, after);
+  assert.ok(valid(g.snapshot()));
+});
+test("Movement accelerates, decelerates, turns smoothly, and stops for attacks", () => {
+  const g = new Game(move);
+  g.enemies = [];
+  g.step(1, 0);
+  assert.ok(g.velocity.x > 0 && g.velocity.x < 5.2);
+  assert.ok(g.visualDir.z < -0.8);
+  run(g, 7, 1, 0);
+  assert.ok(Math.abs(g.velocity.x - 5.2) < 0.001);
+  g.step();
+  assert.ok(g.velocity.x > 0 && g.velocity.x < 5.2);
+  run(g, 6);
+  assert.ok(Math.hypot(g.velocity.x, g.velocity.z) < 0.001);
+  run(g, 8, 1, 0);
+  g.press("light");
+  g.step(1, 0);
+  assert.equal(g.state, "light");
+  assert.equal(Math.hypot(g.velocity.x, g.velocity.z), 0);
+});
+test("QA02 active frames, one hit, zero stamina", () => {
+  let g = new Game(move),
+    e = g.enemies[0];
+  e.z = 10;
+  g.press("light");
+  run(g, 7);
+  assert.equal(e.hp, 60);
+  run(g, 7);
+  assert.equal(e.hp, 30);
+  assert.equal(g.p.stamina, 85);
+  g.p.stamina = 0;
+  for (let i = 0; i < 24; i++) {
+    g.press("heavy");
+    g.step();
+  }
+  assert.equal(e.hp, 30);
+  assert.ok(g.p.stamina >= 0);
+});
+test("QA03 dodge window, stun, death", () => {
+  for (let [step, hp] of [
+    [5, 84],
+    [6, 100],
+    [11, 100],
+    [12, 84],
+  ]) {
+    let g = new Game(move);
+    g.press("dodge");
+    run(g, step);
+    g.hurt(16);
+    assert.equal(g.p.hp, hp);
+  }
+  let g = new Game(move);
+  g.hurt(150);
+  run(g, 60, 1, 1);
+  assert.equal(g.mode, "dead");
+  assert.equal(g.p.hp, 0);
+});
+test("Echoes consume stamina, reward once, expire, and respect cooldown", () => {
+  const g = new Game(move);
+  const spirit = g.enemies[0];
+  g.p.x = 1;
+  g.p.z = 5;
+  spirit.x = 1;
+  spirit.z = 3;
+  g.press("echo");
+  g.step();
+  assert.ok(g.p.stamina >= 60 && g.p.stamina < 61);
+  assert.equal(g.age >= 0, true);
+  const staminaAfterCast = g.p.stamina;
+  g.press("echo");
+  g.step();
+  assert.ok(g.p.stamina >= staminaAfterCast);
+  run(g, 360);
+  assert.equal(g.defeated.filter((id) => id === 0).length, 1);
+  assert.equal(g.p.xp, 25);
+  assert.equal(g.p.souls, 5);
+  run(g, 300);
+  assert.equal(g.shades.length, 0);
+  assert.equal(g.age, -1);
+  assert.equal(g.p.xp, 25);
+  assert.ok(g.cooldown > 0);
+  run(g, 500);
+  assert.equal(g.cooldown, 0);
+  assert.ok(valid(new Game(move).snapshot()));
+});
+test("Practice combat cannot alter progression or the stored checkpoint", () => {
+  const g = new Game(move);
+  g.practice();
+  g.enemies.forEach((enemy) => g.damage(enemy, 60));
+  assert.equal(g.p.xp, 0);
+  assert.equal(g.p.souls, 0);
+  assert.equal(g.defeated.length, 2);
+  assert.equal(
+    g.enemies.some((enemy) => enemy.id === 5),
+    false,
+  );
+});
+test("QA04 + QA05 play Chapter I from spawn using movement and combat, replay", () => {
+  const events: string[] = [];
+  const g = new Game(move, (msg) => events.push(msg));
+  let cp = g.snapshot();
+  assert.ok(valid(cp));
+  for (let i = 0; i < 60 * 180 && g.mode === "playing"; i++) {
+    let e = g.enemies
+        .filter((e) => e.hp)
+        .sort((a, b) => dist(g.p, a) - dist(g.p, b))[0],
+      d = dist(e, g.p),
+      u = unit(e.x - g.p.x, e.z - g.p.z);
+    if (g.p.hp < 65 && g.p.rations) g.press("eat");
+    else if (d < 2.75 && g.p.stamina >= 32) g.press("heavy");
+    else if (d < 2.35 && g.p.stamina >= 15 && e.id == 5) g.press("light");
+    if (d > 2.55) g.step(u.x, u.z);
+    else g.step();
+  }
+  assert.equal(g.mode, "won");
+  assert.equal(g.p.xp, 225);
+  assert.equal(g.p.level, 4);
+  assert.equal(g.p.souls, 75);
+  assert.equal(events.filter((x) => x == "boss").length, 1);
+  const final = g.snapshot();
+  assert.ok(valid(final));
+  let next = new Game(move, undefined, final);
+  run(next, 800);
+  assert.deepEqual(next.p, final.player);
+  assert.equal(next.enemies.length, 0);
+  for (const v of [
+    null,
+    {},
+    { ...cp, schemaVersion: 0 },
+    { ...cp, defeatedIds: [0, 0] },
+    { ...cp, player: { ...cp.player, hp: NaN } },
+    { ...final, defeatedIds: [5] },
+  ])
+    assert.equal(valid(v), false);
+});
+function boss() {
+  const cp = new Game(move).snapshot();
+  const five = {
+    ...cp,
+    defeatedIds: [0, 1, 2, 3, 4],
+    quest: { ...cp.quest, progress: 5, status: "boss" },
+    player: { ...cp.player, xp: 125, souls: 25, level: 2 },
+  };
+  assert.ok(valid(five));
+  return new Game(move, undefined, five);
+}
+test("Rations, rest and five-kill snapshot", () => {
+  const g = new Game(move);
+  g.p.hp = 40;
+  g.p.hunger = 20;
+  g.press("eat");
+  g.step();
+  assert.equal(g.p.hp, 82);
+  assert.equal(g.p.rations, 2);
+  assert.ok(g.p.hunger <= 52);
+  g.press("save");
+  g.step();
+  let cp = g.snapshot();
+  assert.ok(valid(cp));
+  g.hurt(101);
+  let copy = new Game(move, undefined, cp);
+  assert.equal(copy.p.hp, 100);
+  const second = boss();
+  assert.equal(second.enemies.length, 1);
+  assert.equal(second.enemies[0].type, "boss");
+});
+test("Empty hunger drains HP and rations never become negative", () => {
+  const g = new Game(move);
+  g.p.hunger = 0;
+  run(g, 60);
+  assert.ok(Math.abs(g.p.hp - 98) < 1e-6);
+  g.p.rations = 0;
+  g.press("eat");
+  g.step();
+  assert.equal(g.p.rations, 0);
+  g.p.hp = 0.01;
+  g.step();
+  assert.equal(g.mode, "dead");
+});
+test("Boss performs both announced patterns and observes recovery", () => {
+  let g = boss();
+  const e = g.enemies[0];
+  e.x = g.p.x;
+  e.z = g.p.z - 1.5;
+  g.step();
+  assert.equal(e.pattern, "sweep");
+  assert.equal(e.phase, "wind");
+  run(g, 35);
+  assert.equal(g.p.hp, 100);
+  run(g, 10);
+  assert.equal(g.p.hp, 77);
+  assert.equal(e.phase, "recover");
+  run(g, 65);
+  assert.equal(e.pattern, "pulse");
+  assert.equal(e.phase, "wind");
+  run(g, 69);
+  assert.equal(g.p.hp, 46);
+});
+test("Rejected save and duplicate reward are safe", () => {
+  const g = new Game(move);
+  const cp = g.snapshot();
+  for (let a of [
+    { ...cp, player: { ...cp.player, souls: 75 } },
+    { ...cp, player: { ...cp.player, x: 16 } },
+    { ...cp, quest: null },
+  ]) {
+    assert.equal(valid(a), false);
+    let fresh = new Game(move, undefined, a as any);
+    assert.equal(fresh.p.souls, 0);
+    assert.equal(fresh.defeated.length, 0);
+  }
+  g.enemies[0].z = 10;
+  g.press("heavy");
+  run(g, 46);
+  g.press("heavy");
+  run(g, 46);
+  assert.equal(g.p.xp, 25);
+  assert.equal(g.p.souls, 5);
+});
+test("All lanterns produce valid saves", () => {
+  lamps.forEach((lamp, i) => {
+    let g = new Game(move);
+    g.enemies = [];
+    Object.assign(g.p, { x: lamp.x + 1.22, z: lamp.z });
+    g.press("save");
+    g.step();
+    const s = g.snapshot();
+    assert.equal(g.checkpoint, i);
+    assert.ok(valid(s));
+    assert.deepEqual(
+      new Game(move, undefined, JSON.parse(JSON.stringify(s))).p,
+      g.p,
+    );
+  });
+});
+test("Uncommitted progress rolls back upon death", () => {
+  let game = new Game(move);
+  const save = game.snapshot();
+  game.enemies[0].z = 10;
+  game.press("heavy");
+  run(game, 46);
+  assert.equal(game.p.xp, 25);
+  game.hurt(120);
+  let restored = new Game(move, undefined, save);
+  assert.equal(restored.p.xp, 0);
+  assert.equal(restored.defeated.length, 0);
+  assert.equal(restored.enemies.filter((e) => e.hp === 60).length, 5);
+});
+test("Heavy windup, recovery and stamina regeneration follow the 60 Hz tick", () => {
+  const g = new Game(move),
+    e = g.enemies[0];
+  e.z = 10;
+  g.press("heavy");
+  run(g, 17);
+  assert.equal(e.hp, 60);
+  run(g, 2);
+  assert.equal(e.hp, 0);
+  assert.equal(g.p.stamina, 68);
+  run(g, 26 + B.hitstop.heavy);
+  assert.equal(g.p.stamina, 68);
+  assert.equal(g.state, "idle");
+  run(g, 60);
+  assert.ok(Math.abs(g.p.stamina - 90) < 1e-6);
+});
+test("Rapid input cannot duplicate kills, exceed bounds or tunnel through terrain", () => {
+  const rand = rng(201),
+    actions = ["light", "heavy", "dodge", "eat", "save"] as const;
+  let g = new Game(move),
+    v = pos(1, 0);
+  for (let i = 0; i < 12000; i++) {
+    if (g.mode !== "playing") g = new Game(move);
+    if (i % 37 === 0) v = unit(rand() - 0.5, rand() - 0.5);
+    if (i % 3 === 0) g.press(actions[Math.floor(rand() * 5)]);
+    g.step(v.x, v.z);
+    assert.ok(
+      [g.p.hp, g.p.hunger, g.p.stamina].every((n) => n >= 0 && n <= 100),
+    );
+    assert.ok(g.p.rations >= 0 && g.p.rations <= 3);
+    assert.ok(Math.max(Math.abs(g.p.x), Math.abs(g.p.z)) <= 18);
+    assert.ok(objects.every((o) => dist(o, g.p) > o.r + 0.31));
+    assert.equal(g.defeated.length, new Set(g.defeated).size);
+  }
+});
+test("Obstacles block katana, enemy strikes, and summoned attacks", () => {
+  for (const attack of ["light", "heavy"] as const) {
+    const g = new Game(move),
+      e = g.enemies[0];
+    g.enemies = [e];
+    Object.assign(g.p, pos(3.15, 6.7));
+    Object.assign(e, pos(1.65, 6.7));
+    e.home = pos(e.x, e.z);
+    assert.equal(clearPath(g.p, e), false);
+    g.dir = pos(-1, 0);
+    g.press(attack);
+    run(g, 48);
+    assert.equal(e.hp, B.spirit.hp);
+    assert.equal(g.p.hp, 100);
+    e.phase = "wind";
+    e.timer = 0.001;
+    e.dir = pos(1, 0);
+    g.step();
+    assert.equal(g.p.hp, 100);
+    g.age = 2;
+    g.shades = [
+      { ...g.p, side: 1, dir: pos(-1, 0), next: 0, swing: 0, walking: false },
+    ];
+    g.companions();
+    assert.equal(e.hp, B.spirit.hp);
+    assert.equal(g.p.xp, 0);
+  }
+});
+test("Lost enemies retrace their route and reset without granting farmable rewards", () => {
+  const g = new Game(move),
+    e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(g.p, pos(1, 7));
+  run(g, 40);
+  assert.equal(e.phase, "chase");
+  assert.ok(e.trail.length > 0);
+  e.hp = 30;
+  Object.assign(g.p, pos(15, 15));
+  g.step();
+  assert.equal(e.phase, "return");
+  g.damage(e, 60);
+  assert.equal(e.hp, 30);
+  run(g, 300);
+  assert.equal(e.phase, "idle");
+  assert.ok(dist(e, e.home) <= 0.15);
+  assert.equal(e.hp, B.spirit.hp);
+  assert.equal(e.trail.length, 0);
+  assert.equal(g.p.xp, 0);
+});
+test("Hits stagger a spirit but preserve a boss telegraph", () => {
+  const g = new Game(move),
+    e = g.enemies[0];
+  Object.assign(e, pos(0, 9.6));
+  e.home = pos(e.x, e.z);
+  g.enemies = [e];
+  e.phase = "wind";
+  e.timer = 0.01;
+  g.damage(e, 30);
+  assert.equal(e.phase, "stagger");
+  run(g, 10);
+  assert.equal(g.p.hp, 100);
+  run(g, 3 + B.hitstop.light);
+  assert.equal(e.phase, "chase");
+  run(g, 20);
+  assert.equal(e.phase, "wind");
+  assert.equal(g.p.hp, 100);
+  const guardian = boss(),
+    b = guardian.enemies[0];
+  b.phase = "wind";
+  b.timer = 0.5;
+  guardian.damage(b, 30);
+  assert.equal(b.phase, "wind");
+  assert.equal(b.timer, 0.5);
+});
+test("Level rewards strengthen katana and preserve older checkpoints", () => {
+  const g = boss(),
+    e = g.enemies[0];
+  assert.equal(g.p.level, 2);
+  assert.equal(g.damageBonus, 4);
+  Object.assign(e, pos(0, 9.2));
+  e.home = pos(e.x, e.z);
+  const hp = e.hp;
+  g.press("light");
+  run(g, 14);
+  assert.equal(e.hp, hp - B.light.power - 4);
+  const checkpoint = boss().snapshot();
+  assert.ok(valid(checkpoint));
+  assert.equal(new Game(move, undefined, checkpoint).damageBonus, 4);
+});
+test("A pursuing enemy prevents resting even outside immediate melee range", () => {
+  const messages: string[] = [];
+  const g = new Game(move, (name) => messages.push(name));
+  const e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(e, pos(0, 5.5));
+  e.phase = "chase";
+  g.p.hp = 50;
+  g.p.rations = 1;
+  g.press("save");
+  g.step();
+  assert.ok(messages.includes("unsafe"));
+  assert.equal(g.p.hp, 50);
+  assert.equal(g.p.rations, 1);
+  Object.assign(g.p, pos(15, 15));
+  run(g, 300);
+  Object.assign(g.p, start);
+  g.press("save");
+  g.step();
+  assert.ok(messages.includes("save"));
+  assert.equal(g.p.hp, 100);
+  assert.equal(g.p.rations, B.rations);
+  assert.ok(valid(g.snapshot()));
+});
+test("Summon impact fires once per cast and corpse animation cannot duplicate rewards", () => {
+  const events: string[] = [];
+  const g = new Game(move, (message) => events.push(message));
+  g.press("echo");
+  run(g, 17);
+  assert.equal(events.includes("surge"), false);
+  run(g, 10);
+  assert.equal(events.filter((message) => message === "surge").length, 1);
+  const spirit = g.enemies[0];
+  g.damage(spirit, 100);
+  assert.equal(spirit.deathAge, 0);
+  const reward = g.p.xp;
+  g.damage(spirit, 100);
+  run(g, 50);
+  assert.ok(spirit.deathAge >= 0.7);
+  assert.equal(g.p.xp, reward);
+  assert.equal(events.filter((message) => message === "surge").length, 1);
+});
+test("Victory presentation advances dissolution while gameplay stays finished", () => {
+  const g = boss(),
+    guardian = g.enemies[0];
+  g.damage(guardian, 1000);
+  assert.equal(g.mode, "won");
+  const player = { ...g.p };
+  run(g, 50, 1, 1);
+  assert.deepEqual(g.p, player);
+  assert.ok(guardian.deathAge >= 0.7);
+  assert.equal(g.p.xp, 225);
+  assert.ok(valid(g.snapshot()));
+});
+test("Hitstop holds combat timers and buffered input before collision-safe recoil", () => {
+  const g = new Game(move),
+    enemy = g.enemies[0];
+  g.enemies = [enemy];
+  enemy.z = 10;
+  g.press("light");
+  run(g, 8);
+  assert.equal(g.hitstop, B.hitstop.light);
+  const before = { ...g.p },
+    elapsed = g.elapsed,
+    timer = enemy.timer;
+  const location = pos(enemy.x, enemy.z);
+  g.press("heavy");
+  const inputTime = g.ttl;
+  run(g, B.hitstop.light);
+  assert.deepEqual(g.p, before);
+  assert.equal(g.elapsed, elapsed);
+  assert.equal(enemy.timer, timer);
+  assert.equal(g.queue, "heavy");
+  assert.equal(g.ttl, inputTime);
+  g.step();
+  assert.ok(dist(enemy, location) > 0);
+  assert.ok(objects.every((object) => dist(object, enemy) > object.r + 0.31));
+  assert.equal(enemy.hp, 30);
+});
+test("Enemy approach steering separates coincident fighters deterministically", () => {
+  const g = new Game(move);
+  const [left, right] = g.enemies;
+  g.enemies = [left, right];
+  Object.assign(left, pos(0, 6));
+  Object.assign(right, pos(0, 6));
+  left.home = pos(0, 6);
+  right.home = pos(0, 6);
+  g.step();
+  assert.ok(left.x < right.x);
+  run(g, 25);
+  assert.ok(dist(left, right) > 0.2);
+});
+test("Attack facing catches up with auto-aim before a rear target is hit", () => {
+  const g = new Game(move),
+    enemy = g.enemies[0];
+  g.enemies = [enemy];
+  enemy.x = 0;
+  enemy.z = 12;
+  enemy.home = pos(0, 12);
+  g.press("light");
+  run(g, 8);
+  assert.equal(enemy.hp, 30);
+  assert.ok(g.visualDir.x * g.dir.x + g.visualDir.z * g.dir.z > 0.99);
+});
+test("Touch input has a deadzone, proportional speed, and a full-speed cap", () => {
+  assert.deepEqual(joystickInput(0, 0), pos(0, 0));
+  assert.deepEqual(joystickInput(7, 0), pos(0, 0));
+  assert.ok(Math.abs(joystickInput(21.5, 0).x - 0.5) < 1e-9);
+  assert.equal(joystickInput(100, 0).x, 1);
+  const diagonal = joystickInput(36, 36);
+  assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.z) - 1) < 1e-9);
+  const slow = new Game(move),
+    full = new Game(move);
+  slow.enemies = full.enemies = [];
+  run(slow, 12, 0.25, 0);
+  run(full, 12, 1, 0);
+  assert.ok(Math.abs(slow.velocity.x - B.speed * 0.25) < 1e-9);
+  assert.ok(Math.abs(full.velocity.x - B.speed) < 1e-9);
+  run(full, 12, 1, 1);
+  assert.ok(Math.hypot(full.velocity.x, full.velocity.z) <= B.speed + 1e-9);
+});
+test("Simultaneous enemy impacts cause one hit and protection expires", () => {
+  const events: string[] = [];
+  const g = new Game(move, (event) => events.push(event));
+  g.enemies = g.enemies.slice(0, 2);
+  for (const [index, enemy] of g.enemies.entries()) {
+    Object.assign(enemy, pos(index * 0.6, 9.8));
+    enemy.phase = "wind";
+    enemy.timer = 0.001;
+    enemy.dir = unit(g.p.x - enemy.x, g.p.z - enemy.z);
+  }
+  g.step();
+  assert.equal(g.p.hp, 84);
+  assert.equal(events.filter((event) => event === "hurt").length, 1);
+  assert.ok(g.invincible);
+  g.hurt(30);
+  assert.equal(g.p.hp, 84);
+  run(g, Math.ceil(B.hurtGrace / B.step) + 1);
+  assert.equal(g.invincible, false);
+  g.hurt(16);
+  assert.equal(g.p.hp, 68);
+  for (const invalid of [NaN, Infinity, -50, 0]) g.hurt(invalid);
+  assert.equal(g.p.hp, 68);
+});
+test("Damage protection preserves starvation and an available ration acts first", () => {
+  const hungry = new Game(move);
+  hungry.enemies = [];
+  hungry.hurt(16);
+  hungry.p.hunger = 0;
+  hungry.step();
+  assert.ok(hungry.p.hp < 84);
+  const rescued = new Game(move);
+  rescued.enemies = [];
+  rescued.p.hp = 0.01;
+  rescued.p.hunger = 0;
+  rescued.press("eat");
+  rescued.step();
+  assert.equal(rescued.mode, "playing");
+  assert.equal(rescued.p.rations, B.rations - 1);
+  assert.ok(rescued.p.hp > 42);
+  assert.ok(rescued.p.hunger > 31);
+  const fatal = new Game(move);
+  fatal.enemies = [];
+  fatal.p.hp = 0.01;
+  fatal.p.hunger = 0;
+  fatal.p.rations = 0;
+  fatal.press("eat");
+  fatal.step();
+  assert.equal(fatal.mode, "dead");
+});
+test("Summoned allies face the enemy at each strike and respawn clears protection", () => {
+  let cuts = 0;
+  const g = new Game(move, (event, source) => {
+    if (event !== "cut") return;
+    const shade = g.shades.find((ally) => ally === source)!;
+    const enemy = g.enemies[0];
+    const toward = unit(enemy.x - shade.x, enemy.z - shade.z);
+    assert.ok(shade.dir.x * toward.x + shade.dir.z * toward.z > 0.98);
+    cuts++;
+  });
+  g.enemies = g.enemies.slice(0, 1);
+  Object.assign(g.p, pos(1, 5.5));
+  g.press("echo");
+  run(g, 200);
+  assert.ok(cuts > 0);
+  const checkpoint = new Game(move).snapshot();
+  const restored = new Game(move, undefined, checkpoint);
+  assert.equal(restored.hurtGrace, 0);
+  assert.equal(restored.invincible, false);
+  assert.ok(valid(checkpoint));
+});
+
+test("Stamina cannot regenerate immediately after dodge or summon", () => {
+  const g = new Game(move);
+  g.enemies = [];
+  g.press("dodge");
+  g.step();
+  run(g, 22);
+  assert.equal(g.p.stamina, 76);
+  run(g, 10);
+  assert.ok(g.p.stamina > 76);
+  g.cooldown = 0;
+  g.age = -1;
+  g.state = "idle";
+  g.press("echo");
+  g.step();
+  const spent = g.p.stamina;
+  run(g, 28);
+  assert.equal(g.p.stamina, spent);
+  run(g, 4);
+  assert.ok(g.p.stamina > spent);
+});
+test("Guardian second phase announces once and resets on return", () => {
+  const g = boss();
+  const e = g.enemies[0];
+  const events: string[] = [];
+  g.event = (name) => events.push(name);
+  g.damage(e, 145);
+  g.damage(e, 1);
+  assert.equal(e.enraged, true);
+  assert.equal(events.filter((x) => x === "enrage").length, 1);
+  e.phase = "idle";
+  e.turn = 0;
+  e.timer = 0;
+  Object.assign(g.p, { x: e.x + 1, z: e.z });
+  g.ai(e);
+  assert.equal(e.pattern, "pulse");
+  e.phase = "return";
+  Object.assign(e, e.home);
+  g.ai(e);
+  assert.equal(e.enraged, false);
+  assert.equal(e.hp, B.boss.hp);
+});
+test("Guidance follows remaining objectives and directs endangered Ronin to rest", () => {
+  const g = new Game(move);
+  let target = g.guidance!;
+  assert.equal(target.label, "Roh terdekat");
+  assert.ok(Number.isFinite(target.distance));
+  const nearest = target.target;
+  g.enemies = g.enemies.filter((e) => e !== nearest);
+  assert.notEqual(g.guidance!.target, nearest);
+  g.p.hp = 20;
+  assert.equal(g.guidance!.label, "Lentera");
+  assert.ok(lamps.includes(g.guidance!.target));
+  g.p.hp = 100;
+  g.enemies = [];
+  assert.equal(g.guidance, null);
+});
