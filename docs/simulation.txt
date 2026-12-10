@@ -1,0 +1,25 @@
+
+> ronin-valley@0.1.0 test
+> node --import tsx --test tests/*.test.ts
+
+using deprecated parameters for the initialization function; pass a single object instead
+✔ QA01 diagonal, boundary and solid props (11.772703ms)
+✔ QA02 active frames, one hit, zero stamina (0.72236ms)
+✔ QA03 dodge window, stun, death (0.903708ms)
+✔ QA04 + QA05 play Chapter I from spawn using movement and combat, replay (14.591431ms)
+✔ Rations, rest and five-kill snapshot (0.640928ms)
+✔ Empty hunger drains HP and rations never become negative (0.339112ms)
+✔ Boss performs both announced patterns and observes recovery (0.551577ms)
+✔ Rejected save and duplicate reward are safe (0.605656ms)
+✔ All lanterns produce valid saves (0.995404ms)
+✔ Uncommitted progress rolls back upon death (0.407544ms)
+✔ Heavy windup, recovery and stamina regeneration follow the 60 Hz tick (0.209501ms)
+✔ Rapid input cannot duplicate kills, exceed bounds or tunnel through terrain (143.525655ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 494.777499
