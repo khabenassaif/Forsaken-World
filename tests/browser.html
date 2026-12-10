@@ -1,0 +1,36 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><title>Chapter I · QA</title>
+<style>body{background:#0a1817;color:#fcf6dd;font:14px monospace}iframe{border:none;display:block}</style>
+<pre id="report">QA-05 / QA-07</pre><iframe src="./index.html" width="1024" height="640"></iframe>
+<script>
+const frame=document.querySelector("iframe"),report=document.querySelector("pre")
+let phase=0
+function check(name,result){report.textContent+='\n'+(result?'PASS ':'FAIL ')+name}
+const delay=ms=>new Promise(r=>setTimeout(r,ms))
+frame.onload=async()=>{
+ let doc=frame.contentDocument,w=frame.contentWindow,btn=name=>Array.from(doc.querySelectorAll('button')).find(b=>b.textContent===name),
+ id=(k)=>doc.getElementById(k),wait=async fn=>{for(let i=0;i<150;i++){if(fn())return true;await delay(100)}return false}
+ if(!await wait(()=>btn("Lanjutkan")))return check('Continue',false)
+ btn("Lanjutkan").click()
+ if(!await wait(()=>!id('play').hidden))return check('Load',false)
+ if(phase===0){
+ check("Continue after reload",id("stats").textContent.includes("XP"))
+ frame.width=390;frame.height=844
+ await wait(()=>id('world').width===390*w.devicePixelRatio||id('world').width==390)
+ check('Portrait resize',id('world').clientWidth===390&&id('world').clientHeight===844&&id('map').clientWidth>30)
+ frame.width=960;frame.height=545
+ await wait(()=>id('world').clientWidth===960)
+ check('Landscape resize',id('world').clientWidth===960&&id('world').clientHeight===545)
+ w.dispatchEvent(new w.KeyboardEvent('keydown',{code:'KeyW'}))
+ w.dispatchEvent(new w.Event('blur'))
+ check('Focus loss pauses game',id('heading').textContent==='Jeda'&&!id('veil').hidden)
+ btn('Lanjut bermain').click()
+ const gl=id('world').getContext('webgl2')
+ const ext=gl&&gl.getExtension('WEBGL_lose_context')
+ if(ext)ext.loseContext();else id('world').dispatchEvent(new w.Event('webglcontextlost',{cancelable:true}))
+ await wait(()=>id('heading').textContent==='Grafis terputus')
+ check((ext?'Real':'Synthetic')+' graphics context loss',!!btn('Muat ulang')&&!id('veil').hidden)
+ phase++
+ btn('Muat ulang').click()
+ }else check("Recovery from checkpoint",id("stats").textContent.includes("XP"))
+}
+</script></html>
