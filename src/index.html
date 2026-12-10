@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"
+    />
+    <meta name="theme-color" content="#061412" />
+    <title>The Forsaken World · Ronin Valley</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%23112c25' d='M0 0h40v40H0z'/%3E%3Cpath stroke='%23eed9a0' stroke-width='2' fill='none' d='M20 2 38 20 20 38 2 20Z M10 26 20 10 30 26Z'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <section id="home">
+      <div id="home-scene" aria-hidden="true">
+        <canvas id="home-fallback" hidden></canvas>
+        <img
+          id="home-painting"
+          src="ronin-valley.webp"
+          alt=""
+          fetchpriority="high"
+        />
+        <canvas id="home-depth" hidden></canvas>
+        <canvas id="atmosphere"></canvas>
+      </div>
+      <div class="brand">
+        <h1><small>THE</small>FORSAKEN<span>WORLD</span></h1>
+        <div class="chapter">CHAPTER I <b>◆</b> THE CURSED VALLEY</div>
+        <p class="home-prologue">
+          Di antara kabut dan kutukan,<br />seorang ronin mencari jalan pulang.
+        </p>
+        <nav id="choices" aria-label="Menu utama"></nav>
+      </div>
+      <button id="view-valley" type="button" aria-controls="valley-controls">
+        Lihat lembah
+      </button>
+      <div
+        id="valley-controls"
+        hidden
+        role="group"
+        aria-label="Jelajahi lukisan Ronin Valley"
+      >
+        <div class="valley-instructions">
+          <strong>Ronin Valley</strong>
+          <span>Tarik gambar atau gunakan tombol panah.</span>
+        </div>
+        <div class="valley-actions">
+          <button id="view-reset" type="button">Atur ulang</button>
+          <button id="view-back" type="button">Kembali ke menu</button>
+        </div>
+      </div>
+      <footer>
+        <div><kbd>↑</kbd> <kbd>↓</kbd> Pilih <kbd>Enter</kbd> Konfirmasi</div>
+        <span>v0.5.3</span>
+      </footer>
+      <div class="tools">
+        <button id="sound" aria-label="Efek suara" title="Efek suara"></button
+        ><button id="screen" aria-label="Layar penuh" title="Layar penuh">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
+          </svg>
+        </button>
+      </div>
+    </section>
+    <section id="play" hidden>
+      <div id="lens">
+        <canvas id="world"></canvas><canvas id="effects"></canvas>
+      </div>
+      <button id="echo" type="button" aria-label="Panggil Gema Ronin (Q)">
+        <span class="sigil">◇</span
+        ><span class="spell">Gema Ronin<small id="echoState">Siap</small></span
+        ><kbd>Q</kbd>
+      </button>
+      <div id="stats">
+        <div class="row">
+          <b>RONIN</b><span id="level"></span><span id="souls"></span>
+        </div>
+        <div class="line">
+          <label>HP</label><i><em></em></i><output></output>
+        </div>
+        <div class="line">
+          <label>STA</label><i><em></em></i><output></output>
+        </div>
+        <div class="line">
+          <label>KENYANG</label><i><em></em></i><output></output>
+        </div>
+        <div class="supplies">
+          <span id="xp"></span
+          ><button
+            id="pack"
+            type="button"
+            title="Buka tas (I)"
+            aria-haspopup="dialog"
+          ></button>
+        </div>
+      </div>
+      <div class="where">
+        RONIN VALLEY
+        <div id="objective"></div>
+        <div id="guidance"></div>
+      </div>
+      <div id="radar"><canvas id="map" width="252" height="252"></canvas></div>
+      <button id="pause" aria-label="Jeda" title="Jeda (Esc)">
+        <svg viewBox="0 0 24 24">
+          <path d="M8 5v14m8-14v14" stroke-width="3" />
+        </svg>
+      </button>
+      <div id="boss" hidden>
+        <span id="boss-name">ASH GUARDIAN</span><i><em></em></i>
+      </div>
+      <div id="tips"></div>
+      <div id="keys">
+        <kbd>WASD</kbd> Gerak <kbd>J</kbd> Ringan <kbd>K</kbd> Berat
+        <kbd>Spasi</kbd> Hindar <kbd>E</kbd> Makan <kbd>I</kbd> Tas
+        <kbd>Q</kbd> Gema <kbd>F</kbd> Simpan
+      </div>
+      <div id="touch">
+        <div id="stick"><div></div></div>
+        <button data-act="light" aria-label="Serangan ringan">Ringan</button
+        ><button data-act="heavy" aria-label="Serangan berat">Berat</button
+        ><button data-act="dodge">Hindar</button
+        ><button data-act="eat">Makan</button
+        ><button data-act="save" aria-label="Simpan di lentera">Simpan</button>
+      </div>
+    </section>
+    <div id="veil" hidden>
+      <section
+        id="panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="heading"
+      >
+        <div class="seal">◇ ◆ ◇</div>
+        <h2 id="heading"></h2>
+        <div id="body"></div>
+        <nav id="options"></nav>
+      </section>
+    </div>
+    <div id="toast" role="status"></div>
+    <script src="game.js"></script>
+  </body>
+</html>
