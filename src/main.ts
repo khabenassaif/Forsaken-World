@@ -1,6 +1,6 @@
 import { readPreferences, writePreferences } from "./preferences";
 import { focus as zoom } from "./ritual";
-import { Game, Save, Action } from "./game";
+import { Game, Save, Action, Boon } from "./game";
 import { physics } from "./physics";
 import { Scene } from "./scene";
 import { Effects, map } from "./fx";
@@ -298,7 +298,7 @@ function resume() {
 }
 function inventory() {
   if (page !== "game" || g.mode !== "playing" || frozen) return;
-  const { xp, level, rations, souls } = g.p;
+  const { xp, level, rations, souls, edge, pouch } = g.p;
   const recovering = g.state !== "idle" && g.state !== "move";
   const note = !rations
     ? "Istirahat di lentera untuk mengisi kembali ransum."
@@ -307,24 +307,55 @@ function inventory() {
       : recovering
         ? "Lanjutkan permainan dan tunggu hingga aksi selesai untuk makan."
         : "";
-  const items: Choice[] = [["Kembali", resume]];
-  if (!note) {
-    items.unshift([
+  const forge = g.near >= 0 && !g.inCombat && !g.training;
+  const boons: [Boon, string][] = [
+    ["edge", "Asah katana"],
+    ["pouch", "Perbesar kantung"],
+  ];
+  const items: Choice[] = [];
+  if (!note)
+    items.push([
       "Makan satu ransum",
       () => {
         resume();
         g.press("eat");
       },
     ]);
+  for (const [kind, label] of boons) {
+    const price = g.cost(kind);
+    if (price === null || !forge || souls < price) continue;
+    items.push([
+      label + " · " + price + " souls",
+      () => {
+        g.offer(kind);
+        inventory();
+      },
+    ]);
   }
+  items.push(["Kembali", resume]);
+  const step = (kind: Boon) => {
+    const price = g.cost(kind);
+    return price === null
+      ? "penuh"
+      : souls >= price
+        ? price + " souls"
+        : "perlu " + (price - souls) + " souls";
+  };
   dialog(
     "Tas Ronin",
-    `<div>Senjata<strong>Katana</strong></div>
-     <div>Ransum<strong>${rations} / ${B.rations}</strong></div>
+    `<div>Senjata<strong>Katana · tingkat ${edge + 1}</strong></div>
+     <div>Ransum<strong>${rations} / ${g.maxRations}</strong></div>
      <p>Pulihkan hingga ${B.heal} HP dan ${B.feed} rasa kenyang per ransum.</p>
      <div>Level ${level} · ${xp} XP<strong>${souls} souls</strong></div>
      <div>Bonus damage katana<strong>+${g.damageBonus}</strong></div>
      <div>XP menuju level ${level + 1}<strong>${xp % B.xpPerLevel} / ${B.xpPerLevel}</strong></div>
+     <div>Asah katana<strong>${step("edge")}</strong></div>
+     <div>Perbesar kantung<strong>${step("pouch")}</strong></div>
+     <p>${
+       forge
+         ? "Souls dapat ditempa menjadi boon permanen di lentera ini."
+         : "Souls hanya dapat ditempa saat beristirahat di lentera yang aman."
+     }</p>
      ${note ? `<p>${note}</p>` : ""}`,
     items,
     resume,
@@ -411,7 +442,10 @@ function event(msg: string, v: V, n?: number) {
       msg === "hurt" ? 0.3 : msg === "hit" ? 0.15 : msg === "surge" ? 0.35 : 0,
     );
   sound(msg);
-  if (msg == "save" || msg == "won") save();
+  if (msg == "save" || msg == "won" || msg == "boon") save();
+  if (msg == "boon") toast("Boon ditempa · sisa " + g.p.souls + " souls");
+  if (msg == "poor") toast("Kurang " + n + " souls lagi.");
+  if (msg == "forged") toast("Boon itu sudah penuh.");
   if (msg === "won") victoryPresentationUntil = performance.now() + 750;
   if (msg == "wait") toast("Gema belum siap.");
   if (msg == "practice") toast("Latihan tidak mengubah checkpoint.");
@@ -528,7 +562,7 @@ function draw(dt: number) {
     "guidance",
     g.training || g.mode !== "playing" || !guide
       ? ""
-      : `${guide.label} · ${guide.direction} · ${Math.ceil(guide.distance)} m`,
+      : `${guide.label} · ${guide.direction} · ${Math.ceil(guide.distance)}\u00a0m`,
   );
   write(
     "objective",
@@ -682,13 +716,22 @@ pad.onlostpointercapture = () => {
   stick = pos(0, 0);
   pad.firstElementChild!.setAttribute("style", "");
 };
-document.querySelectorAll<HTMLElement>("[data-act]").forEach(
-  (b) =>
-    (b.onclick = () => {
-      g.press(b.dataset.act as Action);
-      b.blur();
-    }),
-);
+document.querySelectorAll<HTMLElement>("[data-act]").forEach((b) => {
+  const act = b.dataset.act as Action;
+  const release = () => b.classList.remove("down");
+  // Fire on contact. Waiting for the finger to lift makes every attack feel late.
+  b.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    b.classList.add("down");
+    g.press(act);
+  });
+  for (const name of ["pointerup", "pointercancel", "pointerleave"])
+    b.addEventListener(name, release);
+  // A keyboard or assistive activation carries no pointer detail, so it is not a repeat.
+  b.addEventListener("click", (event) => {
+    if (event.detail === 0) g.press(act);
+  });
+});
 onresize = () => {
   homeScene.resize();
   sc?.resize();

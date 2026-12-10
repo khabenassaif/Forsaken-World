@@ -1,5 +1,5 @@
 import { PaintedDepth } from "./home-depth";
-import { landscape } from "./landscape";
+import { PaintedValley } from "./valley";
 import { rng } from "./world";
 
 export class HomeScene {
@@ -7,6 +7,10 @@ export class HomeScene {
   private mist = document.createElement("canvas");
   private lantern = document.createElement("canvas");
   private depth: PaintedDepth;
+  private valley: PaintedValley;
+  private painted = false;
+  private paintedAspect = 0;
+  private repaintTimer = 0;
   private trigger = document.getElementById("view-valley") as HTMLButtonElement;
   private controls = document.getElementById("valley-controls")!;
   private reset = document.getElementById("view-reset") as HTMLButtonElement;
@@ -47,6 +51,7 @@ export class HomeScene {
     private depthCanvas: HTMLCanvasElement,
   ) {
     this.depth = new PaintedDepth(art, depthCanvas);
+    this.valley = new PaintedValley(fallback);
     this.menuItems = Array.from(
       home.querySelectorAll(".brand, .tools, footer"),
     );
@@ -76,17 +81,25 @@ export class HomeScene {
     lamp.fillRect(0, 0, 64, 64);
 
     art.addEventListener("load", () => this.resize(), { once: true });
-    const showFallback = () => {
-      this.failed = true;
+    // No painting file shipped? The valley paints itself, and stays explorable.
+    const paintOwnValley = () => {
       this.depthCanvas.hidden = true;
-      this.trigger.hidden = true;
-      if (this.exploring) this.setExploring(false);
       this.art.hidden = true;
+      try {
+        this.painted = true;
+        this.paintValley();
+      } catch {
+        this.painted = false;
+        this.failed = true;
+        this.trigger.hidden = true;
+        if (this.exploring) this.setExploring(false);
+        return;
+      }
       this.fallback.hidden = false;
-      landscape(this.fallback);
+      this.trigger.hidden = this.exploring;
     };
-    art.addEventListener("error", showFallback, { once: true });
-    if (art.complete && !art.naturalWidth) showFallback();
+    art.addEventListener("error", paintOwnValley, { once: true });
+    if (art.complete && !art.naturalWidth) paintOwnValley();
 
     home.addEventListener("pointerdown", (event) => {
       if (
@@ -194,12 +207,36 @@ export class HomeScene {
     return true;
   }
 
+  /** Repaints only when the window shape changed; brushwork is far too slow per frame. */
+  private paintValley() {
+    const box = this.fallback.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    // Paint to the shape of its frame, so a phone strip is not a cropped widescreen.
+    const aspect = box.width / box.height;
+    const key = Math.round(Math.min(2.8, Math.max(0.52, aspect)) * 12);
+    if (key !== this.paintedAspect) {
+      // Brushwork costs hundreds of milliseconds, so never run it mid-drag.
+      clearTimeout(this.repaintTimer);
+      const repaint = () => {
+        this.valley.paint(aspect);
+        this.paintedAspect = key;
+        this.valley.resize();
+        this.needsPaint = true;
+      };
+      if (this.paintedAspect)
+        this.repaintTimer = window.setTimeout(repaint, 180);
+      else repaint();
+    }
+    this.valley.resize();
+    this.needsPaint = true;
+  }
+
   resize() {
     const { width, height } = this.canvas.getBoundingClientRect();
     if (!width || !height) return;
     this.canvas.width = Math.round(Math.min(width, 760));
     this.canvas.height = Math.round((this.canvas.width * height) / width);
-    if (this.failed) landscape(this.fallback);
+    if (this.painted) this.paintValley();
     if (this.art.naturalWidth) {
       this.depthCanvas.hidden = false;
       this.depth.resize();
@@ -223,7 +260,8 @@ export class HomeScene {
       this.needsPaint ||
       Math.abs(x - this.paintedX) + Math.abs(y - this.paintedY) > 0.003
     ) {
-      this.depth.render(x, y);
+      if (this.painted) this.valley.render(x, y);
+      else this.depth.render(x, y);
       this.paintedX = x;
       this.paintedY = y;
       this.needsPaint = false;
@@ -241,15 +279,18 @@ export class HomeScene {
       c.drawImage(this.mist, x - w * 0.25, y, w * 0.5, h * 0.09);
     }
     // Project the painted windows with the same camera as their shrine.
-    const windows =
-      this.failed || !this.art.naturalWidth
-        ? []
-        : [
-            [0.573, 0.517],
-            [0.623, 0.519],
-          ];
+    const windows: { x: number; y: number }[] = this.painted
+      ? (this.valley.marks?.lanterns ?? [])
+      : this.art.naturalWidth
+        ? [
+            { x: 0.573, y: 0.517 },
+            { x: 0.623, y: 0.519 },
+          ]
+        : [];
     for (const [i, point] of windows.entries()) {
-      const projected = this.depth.project(point[0], point[1]);
+      const projected = this.painted
+        ? this.valley.project(point.x, point.y)
+        : this.depth.project(point.x, point.y);
       const x = w * projected.x;
       const y = h * projected.y;
       const size = h * 0.035;

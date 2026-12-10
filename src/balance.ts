@@ -29,6 +29,10 @@ export const B = {
   heal: 42,
   feed: 32,
   rations: 3,
+  // Souls buy permanent boons at a lantern. Chapter I yields 25 souls before
+  // the Guardian, so escalating prices leave room for two deliberate choices.
+  edgeCosts: [8, 14, 22],
+  pouchCosts: [10, 18],
   xpPerLevel: 75,
   damagePerLevel: 4,
   spiritStagger: 0.18,
@@ -38,6 +42,10 @@ export const B = {
   knockbackDecay: 14,
   enemySpacing: 0.95,
   enemyDisengageMargin: 1,
+  // A press is held this long so an action started late in a recovery still lands.
+  inputBuffer: 0.28,
+  // Cover breaks pursuit only after the hunter has searched the last sighting.
+  losPatience: 1.6,
   spiritLeash: 10,
   bossLeash: 14,
   light: {

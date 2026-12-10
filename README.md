@@ -1,2 +1,107 @@
-# Forsaken-World
-A CREATIVE GAME
+# Forsaken World · Ronin Valley
+
+Game aksi dark fantasy Jepang untuk satu pemain, berjalan di browser. Seorang
+ronin membebaskan lima roh di lembah terkutuk, lalu menghadapi Ash Guardian.
+Seluruh dunia digambar dari glyph teks, dan lukisan beranda dicat sendiri oleh
+kode — tidak ada aset gambar yang wajib ada.
+
+Chapter I sudah bisa dimainkan dari awal sampai tamat.
+
+## Menjalankan
+
+Butuh Node.js 20 atau lebih baru.
+
+```bash
+npm install
+npm run build        # hasil ke dist/
+npx http-server dist # atau server statis apa pun
+```
+
+Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
+`file://` juga jalan, hanya saja checkpoint tidak tersimpan antar sesi.
+
+| Perintah        | Kegunaan                                             |
+| --------------- | ---------------------------------------------------- |
+| `npm run build` | Bundel game ke `dist/`, plus build uji `stage-1..3/` |
+| `npm test`      | 40 tes simulasi tanpa browser                        |
+| `npm run check` | Typecheck TypeScript                                 |
+
+## Kontrol
+
+| Tombol         | Aksi                            |
+| -------------- | ------------------------------- |
+| `WASD` / panah | Bergerak                        |
+| `J` / `K`      | Serangan ringan / berat         |
+| `Spasi`        | Menghindar                      |
+| `E`            | Makan ransum                    |
+| `I`            | Buka tas                        |
+| `Q`            | Panggil dua Gema Ronin          |
+| `F`            | Istirahat dan simpan di lentera |
+| `Esc`          | Jeda                            |
+
+Di layar sentuh ada joystick di kiri bawah dan tombol aksi di kanan bawah.
+
+Serangan punya buffer input 0,28 detik, jadi tekanan di akhir recovery tetap
+terbaca. Recovery serangan boleh dibatalkan dengan menghindar, tapi active
+frame-nya tidak.
+
+## Progres dan souls
+
+- Tiap roh memberi 25 XP dan 5 souls; Ash Guardian memberi 100 XP dan 50 souls.
+- Tiap 75 XP naik satu level, dan tiap level menambah 4 damage katana.
+- **Souls bisa ditempa menjadi boon permanen** di lentera yang aman, lewat tas:
+  - _Asah katana_ — 8, 14, 22 souls, masing-masing +4 damage.
+  - _Perbesar kantung_ — 10, 18 souls, masing-masing +1 kapasitas ransum.
+- Membeli boon sekaligus menjadikan lentera itu checkpoint, dan langsung
+  disimpan.
+
+Checkpoint disimpan di IndexedDB dan divalidasi ketat: XP, souls, souls yang
+sudah dibelanjakan, boon, posisi, dan status quest harus cocok satu sama lain,
+sehingga simpanan yang diubah-ubah ditolak. Simpanan skema lama (v1) otomatis
+diangkat ke v2, tidak dibuang.
+
+## Struktur
+
+| Berkas                                       | Isi                                                     |
+| -------------------------------------------- | ------------------------------------------------------- |
+| `src/game.ts`                                | Simulasi 60 Hz: pemain, musuh, boss, damage, save, boon |
+| `src/balance.ts`                             | Seluruh angka keseimbangan, terpisah dari logika        |
+| `src/world.ts`                               | Peta lembah, rintangan, lentera, titik spawn            |
+| `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |
+| `src/scene.ts`, `src/actors.ts`, `src/fx.ts` | Render glyph Three.js dan efek                          |
+| `src/landscape.ts`, `src/paint.ts`           | Lukisan lembah prosedural berlapis                      |
+| `src/valley.ts`                              | Bidang parallax beranda                                 |
+| `src/home.ts`, `src/home-depth.ts`           | Beranda dan kamera 2.5D                                 |
+| `src/main.ts`                                | UI, input, loop frame, menu                             |
+| `tests/`                                     | Tes simulasi tanpa browser                              |
+| `docs/QA.md`                                 | Catatan uji dan keputusan desain                        |
+
+Beranda memakai lukisan prosedural tiga lapis (latar, figur, latar depan) yang
+bergerak dengan kedalaman berbeda. Jika `src/ronin-valley.webp` disediakan,
+berkas itu dipakai sebagai pengganti dan dikamerai lewat `home-depth.ts`.
+
+## Status fitur
+
+Sudah ada:
+
+- Chapter I penuh: lima roh, Ash Guardian dua fase, akhir chapter.
+- Empat lentera sebagai checkpoint, simpan/lanjutkan, ulang checkpoint.
+- Gema Ronin, stamina, kelaparan, ransum, XP, level, souls, boon.
+- Peta kecil, penunjuk arah, HUD, tas, jeda, pengaturan grafis dan suara.
+- Latihan Gema, kontrol sentuh, jeda otomatis saat tab tidak aktif,
+  pemulihan saat konteks WebGL hilang.
+- Beranda yang bisa dijelajahi dengan tetikus, sentuh, dan tombol panah,
+  menghormati `prefers-reduced-motion`.
+
+Belum ada atau belum terverifikasi:
+
+- Pengukuran WebGL2 pada perangkat grafis fisik, dan uji dengan pemain baru.
+  Gate rilis penuh masih terbuka.
+- Kontrol sentuh masih eksperimental.
+- APK, parry, crafting, area tambahan, dan multiplayer belum dikerjakan.
+- Chapter berikutnya belum ada; souls dari Ash Guardian belum punya pembeli.
+
+## Lisensi pihak ketiga
+
+Three.js (MIT), Rapier (Apache-2.0), Cinzel dan IBM Plex Mono (OFL) — salinan
+lisensinya ada di `licenses/` dan ikut disalin ke `dist/`.

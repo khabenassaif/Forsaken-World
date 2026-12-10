@@ -13,7 +13,15 @@ import {
 } from "./world";
 import { B } from "./balance";
 export type Action = "echo" | "dodge" | "light" | "heavy" | "eat" | "save";
+export type Boon = "edge" | "pouch";
 export type EventFn = (what: string, v: V, n?: number) => void;
+export const boonCosts: Record<Boon, number[]> = {
+  edge: B.edgeCosts,
+  pouch: B.pouchCosts,
+};
+/** Souls already converted into boons, which a save must account for exactly. */
+const invested = (owned: number, costs: number[]) =>
+  costs.slice(0, owned).reduce((total, cost) => total + cost, 0);
 const player = () => ({
   ...start,
   id: "ronin",
@@ -22,7 +30,10 @@ const player = () => ({
   hunger: 100,
   xp: 0,
   souls: 0,
+  spent: 0,
   level: 1,
+  edge: 0,
+  pouch: 0,
   rations: B.rations,
 });
 function enemy(p: V, i: number) {
@@ -42,6 +53,8 @@ function enemy(p: V, i: number) {
     timer: 0,
     flash: 0,
     turn: 0,
+    patience: 0,
+    seen: { ...p },
     pattern: "claw" as "claw" | "sweep" | "pulse",
   };
 }
@@ -54,9 +67,19 @@ export type Save = {
   defeatedIds: number[];
   quest: { id: string; progress: number; status: string };
 };
+/** Lifts a Chapter I save written before boons existed, rather than discarding it. */
+export function upgrade(a: any) {
+  if (a?.schemaVersion === 1 && a.player && typeof a.player === "object")
+    return {
+      ...a,
+      schemaVersion: 2,
+      player: { ...a.player, spent: 0, edge: 0, pouch: 0 },
+    };
+  return a;
+}
 export function valid(a: any): a is Save {
   if (
-    a?.schemaVersion !== 1 ||
+    a?.schemaVersion !== 2 ||
     !Number.isFinite(a.timestamp) ||
     !Array.isArray(a.defeatedIds) ||
     !Number.isInteger(a.checkpointId) ||
@@ -79,14 +102,24 @@ export function valid(a: any): a is Save {
     p.hp > 0 &&
     Number.isInteger(p.rations) &&
     p.rations >= 0 &&
-    p.rations <= B.rations &&
     Number.isFinite(p.x) &&
     Number.isFinite(p.z) &&
     dist(p, lamps[a.checkpointId]) <= 2.5 &&
     Math.max(Math.abs(p.x), Math.abs(p.z)) <= 18 &&
     objects.every((o) => dist(o, p) > o.r + 0.32) &&
     p.xp === Math.min(n, 5) * B.spirit.xp + (b ? B.boss.xp : 0) &&
-    p.souls === Math.min(n, 5) * B.spirit.souls + (b ? B.boss.souls : 0) &&
+    Number.isInteger(p.edge) &&
+    p.edge >= 0 &&
+    p.edge <= B.edgeCosts.length &&
+    Number.isInteger(p.pouch) &&
+    p.pouch >= 0 &&
+    p.pouch <= B.pouchCosts.length &&
+    p.rations <= B.rations + p.pouch &&
+    Number.isInteger(p.spent) &&
+    p.spent ===
+      invested(p.edge, B.edgeCosts) + invested(p.pouch, B.pouchCosts) &&
+    p.souls ===
+      Math.min(n, 5) * B.spirit.souls + (b ? B.boss.souls : 0) - p.spent &&
     p.level === 1 + Math.floor(p.xp / B.xpPerLevel) &&
     a.quest?.id === "valley" &&
     a.quest.progress === Math.min(5, n) &&
@@ -264,7 +297,30 @@ export class Game {
     return this.p.hp < 100 || this.p.hunger <= 99;
   }
   get damageBonus() {
-    return (this.p.level - 1) * B.damagePerLevel;
+    return (this.p.level - 1 + this.p.edge) * B.damagePerLevel;
+  }
+  get maxRations() {
+    return B.rations + this.p.pouch;
+  }
+  /** Price of the next step of a boon, or null once it is fully forged. */
+  cost(kind: Boon) {
+    return boonCosts[kind][this.p[kind]] ?? null;
+  }
+  /** Spend souls at a lantern. The lantern also becomes the checkpoint. */
+  offer(kind: Boon) {
+    const p = this.p;
+    if (this.mode !== "playing") return;
+    if (this.training) return this.event("practice", p);
+    if (this.near < 0) return this.event("far", p);
+    if (this.inCombat) return this.event("unsafe", p);
+    const price = this.cost(kind);
+    if (price === null) return this.event("forged", p);
+    if (p.souls < price) return this.event("poor", p, price - p.souls);
+    p.souls -= price;
+    p.spent += price;
+    p[kind]++;
+    this.checkpoint = this.near;
+    this.event("boon", p, p[kind]);
   }
   get inCombat() {
     return this.enemies.some(
@@ -320,7 +376,7 @@ export class Game {
       player = { ...this.p };
     if (this.mode == "won") Object.assign(player, start);
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       timestamp: Date.now(),
       checkpointId: this.mode == "won" ? 0 : this.checkpoint,
       player,
@@ -335,7 +391,7 @@ export class Game {
   press(a: Action) {
     if (this.mode == "playing") {
       this.queue = a;
-      this.ttl = 0.12;
+      this.ttl = B.inputBuffer;
     }
   }
   hurt(n: number) {
@@ -381,7 +437,7 @@ export class Game {
       if (this.inCombat) return this.event("unsafe", p);
       this.checkpoint = this.near;
       p.hp = p.stamina = p.hunger = 100;
-      p.rations = B.rations;
+      p.rations = this.maxRations;
       this.velocity = pos(0, 0);
       this.event("save", p);
       return;
@@ -496,6 +552,7 @@ export class Game {
       d = dist(p, e);
     }
     e.timer -= t;
+    e.patience = Math.max(0, e.patience - t);
     if (
       e.phase === "chase" &&
       (d > def.aggro + B.enemyDisengageMargin ||
@@ -540,9 +597,28 @@ export class Game {
       return;
     }
     if (e.phase == "recover" && e.timer > 0) return;
-    if (d > def.aggro || !clearPath(e, p)) {
-      if (e.phase === "chase" || e.phase === "stagger") e.phase = "return";
-      else e.phase = "idle";
+    if (d <= def.aggro && clearPath(e, p)) {
+      e.patience = B.losPatience;
+      e.seen = pos(p.x, p.z);
+    } else {
+      // A hunter that loses sight searches the last sighting before giving up,
+      // so stepping behind one trunk no longer resets an entire fight.
+      const searching =
+        e.patience > 0 &&
+        (e.phase === "chase" || e.phase === "stagger") &&
+        d <= def.aggro + B.enemyDisengageMargin;
+      if (!searching) {
+        if (e.phase === "chase" || e.phase === "stagger") e.phase = "return";
+        else e.phase = "idle";
+        return;
+      }
+      e.phase = "chase";
+      if (dist(e, e.seen) > 0.3) {
+        e.dir = unit(e.seen.x - e.x, e.seen.z - e.z);
+        if (dist(e, e.trail.at(-1) ?? e.home) >= 0.75)
+          e.trail.push(pos(e.x, e.z));
+        this.advance(e, def.speed * t);
+      }
       return;
     }
     e.dir = unit(p.x - e.x, p.z - e.z);
@@ -674,6 +750,16 @@ export class Game {
         this.move(p, this.dir.x * n, this.dir.z * n);
       } else this.strike(a);
       if (this.elapsed + 1e-8 >= B[a].end) this.state = "idle";
+      else if (
+        a !== "dodge" &&
+        this.queue === "dodge" &&
+        this.elapsed >= B[a].start + B[a].active &&
+        p.stamina >= B.dodge.cost
+      ) {
+        // Recovery frames cancel into a dodge so a telegraph stays answerable.
+        this.queue = null;
+        this.begin("dodge", m);
+      }
     } else if (a == "hit" && this.elapsed >= 0.22) this.state = "idle";
     const facing = Math.atan2(this.dir.z, this.dir.x);
     const previous = Math.atan2(this.visualDir.z, this.visualDir.x);

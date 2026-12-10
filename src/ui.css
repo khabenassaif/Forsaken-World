@@ -348,8 +348,9 @@ h2 {
 }
 #keys {
   bottom: 3%;
-  color: #cddacd;
-  font-size: 13px;
+  color: #b7c5b9;
+  font-size: 12px;
+  opacity: 0.74;
 }
 #stats {
   position: absolute;
@@ -357,8 +358,11 @@ h2 {
   left: 2.6%;
   width: clamp(210px, 22vw, 335px);
   font-size: 13px;
-  background: linear-gradient(90deg, #03100eed 50%, transparent);
-  padding: 12px 17px;
+  background:
+    linear-gradient(90deg, #03100ef2 46%, #03100e00),
+    radial-gradient(130% 100% at 0% 0%, #1d3a3238, transparent 72%);
+  border-left: 2px solid #c8a96a5c;
+  padding: 12px 17px 13px;
   color: #e9ead6;
   text-shadow: 1px 1px 2px #000;
 }
@@ -372,7 +376,9 @@ h2 {
 .row {
   white-space: nowrap;
   color: #efd493;
-  margin: 0 0 8px;
+  margin: 0 0 9px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #c8a96a33;
   justify-content: space-between;
 }
 .row b,
@@ -394,20 +400,35 @@ h2 {
 i:has(em) {
   display: block;
   flex: 1;
-  background: #26322c;
-  height: 7px;
-  outline: 1px solid #000b;
+  height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(#0a1512, #182420);
+  box-shadow:
+    inset 0 1px 3px #000d,
+    0 0 0 1px #0009,
+    0 0 0 2px #c8a96a1c;
 }
 em {
   display: block;
   height: 100%;
-  background: #ef654c;
+  border-radius: inherit;
+  background: linear-gradient(#ff9070, #d6402a);
+  box-shadow:
+    inset 0 1px 0 #ffffff59,
+    0 0 7px #ef654c5c;
+  transition: width 0.18s ease-out;
 }
 .line:nth-child(3) em {
-  background: #87d294;
+  background: linear-gradient(#bdf2c4, #4fae69);
+  box-shadow:
+    inset 0 1px 0 #ffffff59,
+    0 0 7px #87d2945c;
 }
 .line:nth-child(4) em {
-  background: #edc273;
+  background: linear-gradient(#ffe0a2, #d79a3d);
+  box-shadow:
+    inset 0 1px 0 #ffffff59,
+    0 0 7px #edc2735c;
 }
 .supplies {
   display: flex;
@@ -418,11 +439,12 @@ em {
 }
 #pack {
   min-height: 32px;
-  padding: 3px 7px;
+  padding: 3px 9px;
   color: #f5dfac;
-  border: 1px solid #bfa26c80;
+  border: 1px solid #bfa26c8c;
   border-radius: 3px;
-  background: #0d211c;
+  background: linear-gradient(#18322b, #0b1d19);
+  box-shadow: inset 0 1px 0 #ffffff14;
 }
 #pack:hover {
   background: #264038;
@@ -439,7 +461,9 @@ em {
   font: 14px Plex;
   letter-spacing: 0;
   color: #f4f2dd;
-  margin-top: 5px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #c8a96a42;
 }
 #boss {
   bottom: 19%;
@@ -447,16 +471,22 @@ em {
   color: #ffdfba;
 }
 #boss i {
-  margin-top: 6px;
+  margin-top: 7px;
+  height: 10px;
 }
 #radar {
   position: absolute;
   right: 2.5%;
   top: 3.5%;
   width: clamp(104px, 10vw, 164px);
-  border: 1px solid #bfa26c;
+  border: 1px solid #c8a96aa3;
+  border-radius: 3px;
   padding: 3px;
-  background: #061412bb;
+  background: #061412cc;
+  box-shadow:
+    0 0 0 1px #0009,
+    0 6px 18px #00000059,
+    inset 0 0 20px #0b201b;
 }
 #map {
   width: 100%;
@@ -624,6 +654,22 @@ em {
     right: 4vw;
     bottom: 5vh;
     font-size: 12px;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      transform 0.08s ease-out,
+      background 0.08s ease-out,
+      border-color 0.08s ease-out;
+  }
+  #touch button.down {
+    background: #1b3a2fe8;
+    border-color: #f1dcab;
+    transform: scale(0.93);
+  }
+  /* A thumb needs a target it cannot miss mid-fight. */
+  #pause {
+    width: 46px;
+    height: 46px;
   }
   #touch button:nth-of-type(2) {
     bottom: calc(5vh + 62px);
@@ -667,11 +713,21 @@ em {
   gap: 11px;
   min-height: 50px;
   padding: 8px 12px;
-  background: #0c1621e9;
-  border: 1px solid #57728a;
-  border-radius: 4px;
+  background: linear-gradient(#12202de9, #09131ee9);
+  border: 1px solid #57728a8c;
+  border-radius: 5px;
   color: #c8e9fc;
   text-align: left;
+  box-shadow:
+    0 6px 18px #00000061,
+    inset 0 1px 0 #ffffff12;
+}
+#echo.ready {
+  border-color: #7fb6d6b8;
+  box-shadow:
+    0 6px 18px #00000061,
+    inset 0 1px 0 #ffffff12,
+    0 0 15px #3db9ff30;
 }
 #echo .sigil {
   font-size: 29px;
@@ -865,7 +921,14 @@ em {
   color: #ffb49b;
 }
 #boss.enraged em {
-  background: #e65b43;
+  background: linear-gradient(#ff8b63, #d8321c);
+}
+#boss.enraged i {
+  box-shadow:
+    inset 0 1px 3px #000d,
+    0 0 0 1px #0009,
+    0 0 0 2px #ff6a3d5c,
+    0 0 18px #ff4a2a47;
 }
 #options button:focus-visible {
   outline: 2px solid #eed9a0;
@@ -1152,16 +1215,24 @@ em {
   gap: 6px;
 }
 @media (max-aspect-ratio: 4/5) {
+  /* Opposite corner from the tools, inside the painting and clear of the title. */
   #view-valley {
-    left: max(12px, env(safe-area-inset-left));
-    right: auto;
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
     bottom: auto;
-    top: 65px;
+    top: max(12px, env(safe-area-inset-top));
   }
 }
 @media (max-width: 620px) {
   #valley-controls {
     align-items: start;
     flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  em,
+  #touch button {
+    transition: none;
   }
 }

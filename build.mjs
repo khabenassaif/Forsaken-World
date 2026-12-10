@@ -1,8 +1,10 @@
 import { build } from "esbuild";
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 mkdirSync("dist", { recursive: true });
-for (const f of ["index.html", "ui.css", "ronin-valley.webp"])
-  cpSync("src/" + f, "dist/" + f);
+for (const f of ["index.html", "ui.css"]) cpSync("src/" + f, "dist/" + f);
+// The painted valley is an optional override: without it the home scene paints its own.
+for (const f of ["ronin-valley.webp"])
+  if (existsSync("src/" + f)) cpSync("src/" + f, "dist/" + f);
 for (const [name, w] of [
   ["cinzel", 600],
   ["ibm-plex-mono", 400],

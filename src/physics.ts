@@ -18,7 +18,8 @@ export async function physics() {
     const v = ctrl.computedMovement();
     const nextX = clamp(p.x + v.x, -18, 18);
     const nextZ = clamp(p.z + v.z, -18, 18);
-    if (objects.some((o) => Math.hypot(o.x - nextX, o.z - nextZ) < o.r + 0.32)) return;
+    if (objects.some((o) => Math.hypot(o.x - nextX, o.z - nextZ) < o.r + 0.32))
+      return;
     p.x = nextX;
     p.z = nextZ;
   };

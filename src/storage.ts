@@ -1,4 +1,4 @@
-import { Save, valid } from "./game";
+import { Save, upgrade, valid } from "./game";
 let db: IDBDatabase | undefined;
 export async function load() {
   try {
@@ -14,7 +14,8 @@ export async function load() {
       r.onerror = () => reject();
     });
     if (!value) return;
-    if (valid(value)) return value;
+    const lifted = upgrade(value);
+    if (valid(lifted)) return lifted;
     throw Error("Simpanan rusak. Pilih Permainan Baru.");
   } catch (e) {
     if (db) throw e;

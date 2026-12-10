@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, valid } from "../src/game";
+import { Game, upgrade, valid } from "../src/game";
 import { physics } from "../src/physics";
 import {
   dist,
@@ -645,6 +645,135 @@ test("Guardian second phase announces once and resets on return", () => {
   g.ai(e);
   assert.equal(e.enraged, false);
   assert.equal(e.hp, B.boss.hp);
+});
+test("Souls forge permanent boons at a lantern and stay accountable", () => {
+  const g = boss();
+  g.enemies = [];
+  assert.equal(g.near, 0);
+  assert.equal(g.p.souls, 25);
+  assert.equal(g.damageBonus, B.damagePerLevel);
+  g.offer("edge");
+  assert.equal(g.p.edge, 1);
+  assert.equal(g.p.souls, 25 - B.edgeCosts[0]);
+  assert.equal(g.p.spent, B.edgeCosts[0]);
+  assert.equal(g.damageBonus, B.damagePerLevel * 2);
+  const cp = g.snapshot();
+  assert.ok(valid(cp));
+  assert.equal(new Game(move, undefined, cp).damageBonus, B.damagePerLevel * 2);
+  g.offer("pouch");
+  assert.equal(g.maxRations, B.rations + 1);
+  g.press("save");
+  g.step();
+  assert.equal(g.p.rations, B.rations + 1);
+  assert.ok(valid(g.snapshot()));
+  const tampered = g.snapshot();
+  for (const player of [
+    { ...tampered.player, souls: 25 },
+    { ...tampered.player, edge: 2 },
+    { ...tampered.player, spent: 0 },
+    { ...tampered.player, rations: B.rations + 2 },
+  ])
+    assert.equal(valid({ ...tampered, player }), false);
+});
+test("A boon cannot be bought unsafely, unpaid, or past its last step", () => {
+  const messages: string[] = [];
+  const away = new Game(move, (name) => messages.push(name));
+  away.enemies = [];
+  Object.assign(away.p, pos(8, 0));
+  away.offer("edge");
+  assert.ok(messages.includes("far"));
+  assert.equal(away.p.edge, 0);
+  const guarded = boss();
+  guarded.event = (name) => messages.push(name);
+  Object.assign(guarded.enemies[0], pos(lamps[0].x, lamps[0].z + 2));
+  guarded.offer("edge");
+  assert.ok(messages.includes("unsafe"));
+  assert.equal(guarded.p.edge, 0);
+  const poor = boss();
+  poor.enemies = [];
+  poor.event = (name) => messages.push(name);
+  poor.offer("edge");
+  poor.offer("edge");
+  assert.equal(poor.p.edge, 2);
+  assert.equal(poor.p.souls, 25 - B.edgeCosts[0] - B.edgeCosts[1]);
+  poor.offer("edge");
+  assert.ok(messages.includes("poor"));
+  assert.equal(poor.p.edge, 2);
+  assert.ok(valid(poor.snapshot()));
+  poor.p.edge = B.edgeCosts.length;
+  assert.equal(poor.cost("edge"), null);
+  poor.offer("edge");
+  assert.ok(messages.includes("forged"));
+});
+test("A Chapter I save written before boons is lifted, not discarded", () => {
+  const modern = new Game(move).snapshot();
+  const old: any = {
+    ...modern,
+    schemaVersion: 1,
+    player: { ...modern.player },
+  };
+  delete old.player.spent;
+  delete old.player.edge;
+  delete old.player.pouch;
+  assert.equal(valid(old), false);
+  const lifted = upgrade(old);
+  assert.ok(valid(lifted));
+  assert.equal(lifted.player.edge, 0);
+  assert.equal(lifted.player.pouch, 0);
+  assert.equal(upgrade(null), null);
+  assert.equal(upgrade(modern), modern);
+});
+test("A press late in a recovery is buffered until the action ends", () => {
+  const g = new Game(move);
+  g.enemies = [];
+  g.press("heavy");
+  run(g, 32);
+  assert.equal(g.state, "heavy");
+  g.press("light");
+  run(g, 12);
+  assert.equal(g.state, "heavy");
+  run(g, 2);
+  assert.equal(g.state, "light");
+  assert.equal(g.queue, null);
+});
+test("Dodge cancels attack recovery but never its active frames", () => {
+  const g = new Game(move);
+  g.enemies = [];
+  g.press("heavy");
+  run(g, 20);
+  assert.equal(g.state, "heavy");
+  g.press("dodge");
+  g.step();
+  assert.equal(g.state, "heavy");
+  run(g, 10);
+  assert.equal(g.state, "dodge");
+  assert.equal(g.p.stamina, 100 - B.heavy.cost - B.dodge.cost);
+  const poor = new Game(move);
+  poor.enemies = [];
+  poor.press("light");
+  poor.step();
+  poor.p.stamina = B.dodge.cost - 1;
+  poor.press("dodge");
+  run(poor, 30);
+  assert.equal(poor.state, "idle");
+});
+test("Cover delays pursuit instead of resetting a fight instantly", () => {
+  const g = new Game(move),
+    e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(g.p, pos(3.15, 6.7));
+  Object.assign(e, pos(1.65, 6.7));
+  e.home = pos(e.x, e.z);
+  assert.equal(clearPath(g.p, e), false);
+  e.phase = "chase";
+  e.hp = 30;
+  e.patience = B.losPatience;
+  run(g, 20);
+  assert.equal(e.phase, "chase");
+  assert.equal(e.hp, 30);
+  e.patience = 0;
+  g.step();
+  assert.equal(e.phase, "return");
 });
 test("Guidance follows remaining objectives and directs endangered Ronin to rest", () => {
   const g = new Game(move);

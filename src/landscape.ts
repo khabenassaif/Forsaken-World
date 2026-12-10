@@ -5,10 +5,11 @@ export function landscape(
   canvas: HTMLCanvasElement,
   figure?: HTMLCanvasElement,
   foreground?: HTMLCanvasElement,
+  aspect = innerWidth / Math.max(1, innerHeight),
 ) {
   const r = rng(4123),
     h = 480,
-    w = Math.ceil((innerWidth / innerHeight) * h),
+    w = Math.ceil(Math.min(2.8, Math.max(0.52, aspect)) * h),
     portrait = w < 550;
   canvas.width = w;
   canvas.height = h;
@@ -539,4 +540,15 @@ export function landscape(
   paintLayer(canvas, 811);
   if (figure) paintLayer(figure, 812);
   if (foreground) paintLayer(foreground, 813);
+  // Landmarks in image UVs, so a camera can frame the valley at any aspect ratio.
+  const lanterns: { x: number; y: number }[] = [];
+  for (const k of [1, 2])
+    lanterns.push({ x: T / w, y: (233 - 15 * 0.93 * k - 7 * 0.93) / h });
+  return {
+    moon: { x: M / w, y: Y / h, radius: R / w },
+    figure: { x: M / w, y: ground(M) / h },
+    tower: { x: T / w, y: 233 / h },
+    horizon: 291 / h,
+    lanterns,
+  };
 }
