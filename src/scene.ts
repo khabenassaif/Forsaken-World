@@ -1,0 +1,715 @@
+import { B } from "./balance";
+import { actor } from "./actors";
+import type { Game } from "./game";
+import * as T from "three";
+import {
+  V,
+  pos,
+  dist,
+  clamp,
+  height,
+  objects,
+  gates,
+  path,
+  rng,
+} from "./world";
+const letters =
+  " .:;,\x27`-=+*#%&@/\\|~^v!><(){}[]?oxwWHAOMiIrltu$YV_T0123456789";
+function atlas() {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 256;
+  let ctx = c.getContext("2d")!;
+  ctx.font = "bold 28px Plex, monospace";
+  ctx.fillStyle = "white";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let i = 1; i < letters.length; i++)
+    ctx.fillText(letters[i], (i % 16) * 32 + 16, Math.floor(i / 16) * 32 + 16);
+  const tex = new T.CanvasTexture(c);
+  tex.minFilter = T.LinearFilter;
+  tex.magFilter = T.LinearFilter;
+  tex.generateMipmaps = false;
+  return tex;
+}
+const vert = `
+attribute vec4 loc;
+attribute vec3 tint;
+attribute vec3 style;
+uniform float clock;
+uniform vec2 player;
+varying vec2 vUV;
+varying vec3 col;
+varying float opacity;
+void main(){
+vec3 p=loc.xyz;
+float wind=style.y;
+float nearP=length(p.xz-player);
+float tilt=style.z;
+if(wind>0.){
+ float d=sin(clock*1.8+p.x*0.9+p.z*.6)*.15+(1.-smoothstep(.1,1.35,nearP))*sign(p.x-player.x)*.85;
+ p.x+=d*wind*.5; tilt-=d;
+}
+float cs=cos(tilt),sn=sin(tilt);
+vec2 r=mat2(cs,sn,-sn,cs)*position.xy*loc.w;
+vec4 mv=modelViewMatrix*vec4(p,1.);
+mv.xy+=r;
+gl_Position=projectionMatrix*mv;
+float id=style.x;
+vUV=vec2((mod(id,16.)+uv.x)/16.,1.-(floor(id/16.)+1.-uv.y)/8.);
+float d=length(vec2(p.x-player.x,(p.z-player.y)*.78));
+col=mix(tint,vec3(.028,.045,.069),smoothstep(6.,18.,d)*.81);
+if(wind>0.)col*=.5+.5*smoothstep(.5,1.4,nearP);
+opacity=(wind<0. && p.z>player.y && p.z<player.y+6. && abs(p.x-player.x)<1.65 && p.y>1.)?.18:1.;
+}`;
+const frag = `uniform sampler2D sheet;
+varying vec2 vUV;varying vec3 col;varying float opacity;
+void main(){
+float a=texture2D(sheet,vUV).a;if(a<.18)discard;
+if(opacity<.5 && mod(gl_FragCoord.x+gl_FragCoord.y*2.,5.)>1.)discard;
+gl_FragColor=vec4(col*(.54+.46*a),1.);
+}`;
+class Batch {
+  data: Float32Array;
+  mesh: T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial>;
+  buf: T.InstancedInterleavedBuffer;
+  count = 0;
+  constructor(
+    public cap: number,
+    mat: T.ShaderMaterial,
+  ) {
+    let g = new T.InstancedBufferGeometry(),
+      q = new T.PlaneGeometry(1, 1);
+    g.index = q.index;
+    g.setAttribute("position", q.attributes.position);
+    g.setAttribute("uv", q.attributes.uv);
+    this.data = new Float32Array(10 * cap);
+    this.buf = new T.InstancedInterleavedBuffer(this.data, 10);
+    for (const [name, n, off] of [
+      ["loc", 4, 0],
+      ["tint", 3, 4],
+      ["style", 3, 7],
+    ] as const)
+      g.setAttribute(name, new T.InterleavedBufferAttribute(this.buf, n, off));
+    this.mesh = new T.Mesh(g, mat);
+    this.mesh.frustumCulled = false;
+  }
+  add(
+    x: number,
+    y: number,
+    z: number,
+    size: number,
+    ch: string,
+    color: number,
+    k = 1,
+    wind = 0,
+    rot = 0,
+  ) {
+    if (this.count >= this.cap) return;
+    let a = this.data,
+      i = this.count++ * 10;
+    a[i++] = x;
+    a[i++] = y;
+    a[i++] = z;
+    a[i++] = size;
+    a[i++] = ((color >> 16) / 255) * k;
+    a[i++] = (((color >> 8) & 255) / 255) * k;
+    a[i++] = ((color & 255) / 255) * k;
+    a[i++] = Math.max(1, letters.indexOf(ch));
+    a[i++] = wind;
+    a[i] = rot;
+  }
+  end() {
+    this.mesh.geometry.instanceCount = this.count;
+    this.buf.clearUpdateRanges();
+    this.buf.addUpdateRange(0, this.count * 10);
+    this.buf.needsUpdate = true;
+  }
+}
+function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
+  let b = new Batch(22000, mat),
+    r = rng(5883 + i * 65 + j * 1201),
+    pick = (s: string) => s[Math.floor(r() * s.length)];
+  const step = low ? 0.19 : 0.112,
+    N = Math.round(6 / step),
+    pitch = 6 / N;
+  for (let u = 0; u < N; u++)
+    for (let v = 0; v < N; v++) {
+      let x = i * 6 + u * pitch,
+        z = j * 6 + v * pitch,
+        y = height(x, z);
+      const water = Math.max(Math.abs(x), Math.abs(z)) > 18;
+      const trail = path(x, z),
+        k =
+          0.63 +
+          0.16 * Math.sin(x * 1.7 + z) +
+          0.19 * r() +
+          0.12 * Math.cos(x * 3 - z * 2);
+      const road =
+        trail < 1.26 + 0.3 * Math.cos(x * 2.3 + z * 0.91) + r() * 0.27;
+      b.add(
+        x,
+        y,
+        z,
+        pitch * 1.48,
+        water ? "~" : pick(road ? "...:..o-=," : ".:;.!+"),
+        water ? 0x2a6873 : road ? 0x646579 : 0x285254,
+        k,
+      );
+      if (water || road) continue;
+      const blade =
+        (0.42 + r() * 0.58) *
+        (0.72 +
+          0.33 * Math.sin(x * 1.14 - z * 1.71) +
+          0.13 * Math.cos(x * 2.4 + z));
+      const light = blade > 0.49 ? 0x9fae78 : 0x477b70,
+        angle = 0.22 + 0.19 * Math.sin(z * 1.7 + x) + r() * 0.37;
+      let count = low ? 1 : 3;
+      for (let k = 0; k < count; k++) {
+        let f = (k + 0.45) / count;
+        b.add(
+          x + angle * f * blade * 0.59,
+          y + f * blade,
+          z + f * 0.04,
+          blade * (low ? 1.12 : 0.47),
+          k === count - 1 ? "|" : pick("|!|"),
+          light,
+          (0.33 + 0.78 * f) * (0.68 + 0.45 * r()),
+          blade * f,
+          -angle,
+        );
+      }
+      if (r() < 0.009)
+        b.add(x + angle * blade * 0.55, y + blade, z, 0.165, "*", 0xc5d59c);
+    }
+  for (let o of objects) {
+    let { x, z, s, type } = o;
+    if (Math.floor(x / 6) != i || Math.floor(z / 6) != j) continue;
+    let y = height(x, z);
+    const dot = (
+      dx: number,
+      dy: number,
+      dz: number,
+      ch: string,
+      c: number,
+      k = 1,
+      size = 0.32,
+    ) => b.add(x + dx * s, y + dy * s, z + dz * s, size * s, ch, c, k, -1);
+    if (
+      (x > 5.9 && x < 6.3 && z < 0 && z > -2.5) ||
+      (x > 5 && x < 5.4 && z > 9 && z < 9.5)
+    ) {
+      // A lantern lodge, rotated in plan. The overhanging roof is made of sloping tile rows.
+      const hut = (
+        X: number,
+        Y: number,
+        Z: number,
+        ch: string,
+        c: number,
+        k = 1,
+        sz = 0.185,
+      ) => dot(X * 0.88 - Z * 0.475, Y, Z * 0.88 + X * 0.475, ch, c, k, sz);
+      for (let m = -14; m <= 14; m++)
+        for (let l = 0; l < 19; l++) {
+          let side = m * 0.1,
+            yy = l * 0.102,
+            lit = Math.abs(m) < 6 && l > 5 && l < 15 && m % 3 && l % 4;
+          hut(
+            side,
+            yy,
+            1.03,
+            m % 6 ? "=" : "|",
+            lit ? 0xef9a55 : 0x846657,
+            m % 6 ? 0.69 : 1,
+          );
+          hut(-1.4, yy, side * 0.73, "|", 0x6e5047, 0.6);
+          hut(1.4, yy, side * 0.73, "|", 0x6e5047, 0.6);
+        }
+      for (let a = -20; a <= 20; a++)
+        for (let l = -17; l <= 17; l++) {
+          let X = a * 0.1,
+            Z = l * 0.1,
+            yy = 3.11 - 0.84 * Math.abs(Z) + 0.036 * X * X + 0.112 * Z * Z;
+          hut(
+            X,
+            yy,
+            Z,
+            Math.abs(l) === 17 ? "=" : a % 3 ? "/" : "#",
+            Math.abs(l) === 17 ? 0x947771 : 0x646481,
+            a % 3 ? 0.52 : 1.14,
+            0.226,
+          );
+        }
+      for (let a = -20; a <= 20; a++)
+        hut(a * 0.1, 3.22 + 0.00036 * a * a, 0, "#", 0x928e97, 1, 0.24);
+    } else if (type == "tree") {
+      for (let h = 0; h < 4; h += 0.19)
+        for (let t = -1; t < 2; t++)
+          dot(
+            0.12 * t + 0.08 * Math.sin(h),
+            h,
+            0,
+            pick("||/%"),
+            0x785d44,
+            1 - t * 0.24,
+            0.39,
+          );
+      for (let layer = 0; layer < 5; layer++) {
+        let rad = 1.9 - layer * 0.315;
+        for (let q = 0; q < (low ? 24 : 51) * rad; q++) {
+          let a = r() * 6.28,
+            d = Math.sqrt(r()) * rad;
+          dot(
+            d * Math.cos(a),
+            2.85 + layer * 0.68 - d * 0.68 + r() * 0.33,
+            d * Math.sin(a),
+            pick("A/W%#&^"),
+            layer % 2 ? 0x2a5557 : 0x396762,
+            0.48 + r() * 0.39 + 0.12 * layer - 0.22 * Math.cos(a),
+            0.34,
+          );
+        }
+      }
+    } else if (type == "rock") {
+      for (let t = 0; t < 100; t++) {
+        let a = r() * 6.28,
+          h = r(),
+          d = Math.sqrt(1 - h * h) * 0.82;
+        dot(
+          d * Math.cos(a),
+          h * 0.9,
+          d * Math.sin(a),
+          pick("#%&/"),
+          h > 0.82 ? 0x719263 : 0x596969,
+          0.65 - 0.3 * Math.cos(a) + h * 0.45,
+        );
+      }
+    } else if (type == "lamp") {
+      for (let h = 0; h < 1.9; h += 0.16)
+        for (let t = -1; t <= 1; t++)
+          dot(
+            t * 0.15,
+            h,
+            0,
+            h > 1 && h < 1.65 ? "#" : "I",
+            h > 1 && h < 1.65 ? 0xffc16b : 0x95a593,
+          );
+      for (let t = -4; t <= 4; t++)
+        dot(t * 0.15, 2.2 - Math.abs(t) * 0.11, 0.06, "=", 0xb9bf9e, 1, 0.37);
+    } else {
+      for (let h = 0; h < 4.6; h += 0.16)
+        for (let t = -2; t <= 2; t++)
+          dot(
+            t * 0.123,
+            h,
+            0,
+            "|",
+            h < 0.7 ? 0x665750 : 0x963f3d,
+            1 - 0.17 * t,
+            0.46,
+          );
+    }
+  }
+  for (let g of gates)
+    if (Math.floor(g.x / 6) == i && Math.floor(g.z / 6) == j) {
+      for (let t = -3.8; t <= 3.8; t += 0.125)
+        for (let q = 0; q < 6; q++) {
+          if (q < 2 && Math.abs(t) > 3) continue;
+          b.add(
+            g.x + t,
+            height(g.x, g.z) + (q < 2 ? 3.52 : 4.05 + 0.023 * t * t) + q * 0.16,
+            g.z,
+            0.39,
+            q == 5 ? "#" : "=",
+            q == 5 ? 0x739281 : 0xb04f48,
+            0.98,
+            -1,
+          );
+        }
+      for (let t = -2.4; t < 2.4; t += 0.15)
+        b.add(
+          g.x + t,
+          height(g.x, g.z) + 2.94 + t * t * 0.074,
+          g.z,
+          0.24,
+          "~",
+          0xdcb66c,
+          1,
+          -1,
+        );
+      for (let t = -2; t <= 2; t++)
+        for (let q = 0; q < 3; q++)
+          b.add(
+            g.x + t,
+            height(g.x, g.z) + 2.83 + t * t * 0.074 - q * 0.13,
+            g.z,
+            0.28,
+            "/",
+            0xffe7b2,
+            1,
+            -1,
+          );
+    }
+  b.end();
+  return b;
+}
+export class Scene {
+  gl!: T.WebGLRenderer;
+  camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110);
+  scene = new T.Scene();
+  mat: T.ShaderMaterial;
+  dynamic: Batch;
+  chunks = new Map<string, Batch>();
+  focus = pos(0, 11);
+  center = pos(0, 11);
+  trauma = 0;
+  stride = 0;
+  gait = 0;
+  addTrauma(amount: number) {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+  width = 0;
+  depth = 0;
+  private baseDepth = 0;
+  bg = document.createElement("canvas");
+  last = pos(1000, 1000);
+  soft: CanvasRenderingContext2D | null = null;
+  tiles = new Map<string, HTMLCanvasElement>();
+  sprites = new Map<string, HTMLCanvasElement>();
+  constructor(
+    public canvas: HTMLCanvasElement,
+    public low = false,
+  ) {
+    if (canvas.getContext("webgl2")) {
+      this.gl = new T.WebGLRenderer({ canvas, antialias: false, alpha: false });
+      this.gl.setClearColor(0x090b13);
+    } else {
+      this.soft = canvas.getContext("2d");
+      canvas.before(this.bg);
+      this.bg.style.cssText =
+        "position:fixed;inset:0 auto auto 0;width:auto;height:auto;will-change:transform;pointer-events:none";
+    }
+    this.mat = new T.ShaderMaterial({
+      uniforms: {
+        clock: { value: 0 },
+        player: { value: new T.Vector2() },
+        sheet: { value: atlas() },
+      },
+      vertexShader: vert,
+      fragmentShader: frag,
+    });
+    this.dynamic = new Batch(24000, this.mat);
+    this.scene.add(this.dynamic.mesh);
+    this.resize();
+  }
+  paint() {
+    const ctx = this.soft!,
+      s = innerHeight / this.depth,
+      c = this.center;
+    let w = innerWidth,
+      h = innerHeight;
+    if (dist(this.last, c) > 2.8) {
+      this.last = { ...c };
+      let pad = Math.ceil(s * 3.2);
+      this.bg.width = w + pad * 2;
+      this.bg.height = h + pad * 2;
+      let g = this.bg.getContext("2d", { willReadFrequently: true })!;
+      g.fillStyle = "#090b13";
+      g.fillRect(0, 0, this.bg.width, this.bg.height);
+      let list: number[][] = [];
+      for (let b of this.chunks.values())
+        if (b.mesh.visible) {
+          let a = b.data;
+          for (let i = 0; i < b.count * 10; i += 10) {
+            let x = (a[i] - c.x) * s + w / 2 + pad,
+              y = (a[i + 2] - c.z - a[i + 1]) * 0.7071 * s + h / 2 + pad;
+            if (
+              x < -30 ||
+              x > this.bg.width + 30 ||
+              y < -30 ||
+              y > this.bg.height + 30
+            )
+              continue;
+            list.push([
+              x,
+              y,
+              a[i + 2] + a[i + 1],
+              a[i + 3],
+              a[i + 7],
+              a[i + 4],
+              a[i + 5],
+              a[i + 6],
+              a[i + 9],
+            ]);
+          }
+        }
+      list.sort((a, b) => a[2] - b[2]);
+      for (let [x, y, d, size, id, R, G, B, rot] of list) {
+        let f = Math.max(5, Math.round(size * s * 0.86));
+        let k =
+          clamp(
+            1.02 -
+              Math.max(
+                0,
+                Math.hypot(x - w / 2 - pad, y - h / 2 - pad) / s - 4,
+              ) *
+                0.065,
+            0.47,
+            1,
+          ) * 235;
+        let color =
+          "rgb(" +
+          (Math.min(255, k * R + 8) & 240) +
+          "," +
+          (Math.min(255, k * G + 8) & 240) +
+          "," +
+          (Math.min(255, k * B + 8) & 240) +
+          ")";
+        let key = id + color + Math.round(rot * 5),
+          tile = this.tiles.get(key);
+        if (!tile) {
+          tile = document.createElement("canvas");
+          tile.width = tile.height = 36;
+          let k = tile.getContext("2d")!;
+          k.textAlign = "center";
+          k.textBaseline = "middle";
+          k.font = "bold 36px Plex, monospace";
+          k.fillStyle = color;
+          k.translate(18, 18);
+          k.rotate(-Math.round(rot * 5) / 5);
+          k.fillText(letters[id], 0, 0);
+          if (this.tiles.size > 2800) this.tiles.clear();
+          this.tiles.set(key, tile);
+        }
+        g.drawImage(tile, Math.round(x - f / 2), Math.round(y - f / 2), f, f);
+      }
+    }
+    this.bg.style.transform =
+      "translate3d(" +
+      Math.round((this.last.x - c.x) * s + (w - this.bg.width) / 2) +
+      "px," +
+      Math.round((this.last.z - c.z) * s * 0.7071 + (h - this.bg.height) / 2) +
+      "px,0)";
+    ctx.clearRect(0, 0, w, h);
+  }
+  resize() {
+    let a = innerWidth / innerHeight;
+    this.depth = Math.min(18, Math.max(11.9, 11.8 / a));
+    this.baseDepth = this.depth;
+    this.width = this.depth * a;
+    this.sprites.clear();
+    this.last.x = 1000;
+    if (this.soft) {
+      this.canvas.width = innerWidth;
+      this.canvas.height = innerHeight;
+    } else {
+      this.gl.setPixelRatio(Math.min(devicePixelRatio, this.low ? 1 : 1.6));
+      this.gl.setSize(innerWidth, innerHeight, false);
+    }
+    Object.assign(this.camera, {
+      left: -this.width / 2,
+      right: this.width / 2,
+      top: this.depth / 2,
+      bottom: -this.depth / 2,
+    });
+    this.camera.updateProjectionMatrix();
+  }
+  quality(low: boolean) {
+    this.low = low;
+    for (let b of this.chunks.values()) {
+      this.scene.remove(b.mesh);
+      b.mesh.geometry.dispose();
+    }
+    this.chunks.clear();
+    this.resize();
+  }
+  project(p: V, h = 0) {
+    return {
+      x: innerWidth * (0.5 + (p.x - this.center.x) / this.width),
+      y:
+        innerHeight *
+        (0.5 +
+          ((p.z - this.center.z - height(p.x, p.z) - h) * 0.7071) / this.depth),
+    };
+  }
+  render(
+    p: V,
+    enemies: any[],
+    time: number,
+    action = "",
+    clock = 0,
+    dir = pos(0, 1),
+    game?: Game,
+    dt = 0,
+    magnification = 1,
+  ) {
+    if (!this.soft) {
+      this.depth = this.baseDepth / magnification;
+      this.width = (this.depth * innerWidth) / innerHeight;
+      Object.assign(this.camera, {
+        left: -this.width / 2,
+        right: this.width / 2,
+        top: this.depth / 2,
+        bottom: -this.depth / 2,
+      });
+      this.camera.updateProjectionMatrix();
+    }
+    const c = this.center;
+    const velocity = game?.velocity ?? pos(0, 0);
+    const aheadX = p.x + velocity.x * B.cameraAhead;
+    const aheadZ = p.z - 1.04 + velocity.z * B.cameraAhead;
+    const smooth =
+      dt > 0 && dist(p, c) < 5 ? 1 - Math.exp(-dt * B.cameraFollow) : 1;
+    c.x += (aheadX - c.x) * smooth;
+    c.z += (aheadZ - c.z) * smooth;
+    this.trauma = Math.max(0, this.trauma - dt * B.traumaDecay);
+    const shake = this.trauma * this.trauma * 0.12;
+    c.x += Math.sin(time * 43) * shake;
+    c.z += Math.sin(time * 37 + 1.7) * shake;
+    const speed = Math.min(1, Math.hypot(velocity.x, velocity.z) / B.speed);
+    this.stride += (speed - this.stride) * (1 - Math.exp(-dt * 16));
+    this.gait += dt * speed * 12;
+    this.focus = { ...p };
+    this.camera.position.set(c.x, 32, c.z + 32);
+    this.camera.lookAt(c.x, 0, c.z);
+    this.mat.uniforms.clock.value = time;
+    this.mat.uniforms.player.value.set(p.x, p.z);
+    let seen = new Set<string>();
+    for (let i = -5; i <= 4; i++)
+      for (let j = -5; j <= 4; j++) {
+        let dx = Math.abs(i * 6 + 3 - c.x),
+          dz = Math.abs(j * 6 + 3 - c.z);
+        if (dx > this.width / 2 + 5.9 || dz > this.depth * 0.708 + 10) continue;
+        let low = this.low || Math.hypot(dx, dz) > 14,
+          key = i + "," + j + low;
+        seen.add(key);
+        let b = this.chunks.get(key);
+        if (!b) {
+          b = chunk(i, j, this.mat, low);
+          this.chunks.set(key, b);
+          this.scene.add(b.mesh);
+        }
+        b.mesh.visible = true;
+      }
+    for (let [key, b] of this.chunks)
+      if (!seen.has(key)) {
+        b.mesh.visible = false;
+        if (this.chunks.size > 85) {
+          this.scene.remove(b.mesh);
+          b.mesh.geometry.dispose();
+          this.chunks.delete(key);
+        }
+      }
+    const b = this.dynamic;
+    b.count = 0;
+    if (this.soft) this.paint();
+    const age = game?.age ?? -1;
+    for (let e of enemies)
+      if ((e.hp > 0 || e.deathAge < 0.7) && dist(e, p) < 14) {
+        actor(
+          b,
+          {
+            x:
+              e.x -
+              e.dir.x *
+                Math.sin(Math.PI * Math.min(1, e.flash / B.recoilDuration)) *
+                0.13,
+            z:
+              e.z -
+              e.dir.z *
+                Math.sin(Math.PI * Math.min(1, e.flash / B.recoilDuration)) *
+                0.13,
+          },
+          e.dir || pos(0, 1),
+          e.id === 5 ? "guardian" : "wraith",
+          time,
+          e.phase === "chase" || e.phase === "return",
+          e.hp > 0 ? e.flash > 0 : e.deathAge < 0.08,
+          e.phase === "wind" ? 0.83 : 0,
+          0,
+          -1,
+          0,
+          0,
+          undefined,
+          e.hp > 0 ? 0 : Math.max(0, Math.min(1, (e.deathAge - 0.08) / 0.62)),
+        );
+      }
+    if (game)
+      for (let a of game.shades)
+        actor(
+          b,
+          a,
+          a.dir,
+          "echo",
+          time,
+          a.walking,
+          false,
+          Math.sin((a.swing / 0.38) * Math.PI),
+          0,
+          age,
+          a.side,
+        );
+    actor(
+      b,
+      p,
+      game?.visualDir ?? dir,
+      "hero",
+      time,
+      this.stride,
+      action === "hit",
+      action === "heavy"
+        ? Math.sin((clock / 0.75) * Math.PI)
+        : action === "light"
+          ? Math.sin((clock / 0.4) * Math.PI)
+          : age >= 0 && age < 1.2
+            ? Math.sin(age * 2.62)
+            : 0,
+      action === "dodge" ? clock / 0.27 : 0,
+      -1,
+      0,
+      game?.lean ?? 0,
+      this.gait,
+    );
+    b.end();
+    if (!this.soft) this.gl.render(this.scene, this.camera);
+    else this.drawActors();
+  }
+  drawActors() {
+    const a = this.dynamic.data,
+      s = innerHeight / this.depth,
+      ctx = this.soft!,
+      u = this.center;
+    const list: number[] = [];
+    for (let i = 0; i < this.dynamic.count * 10; i += 10)
+      if (Math.abs(a[i] - u.x) < this.width * 0.5 + 0.1) list.push(i);
+    list.sort((i, j) => a[i + 1] + a[i + 2] - a[j + 1] - a[j + 2]);
+    for (let i of list) {
+      const x = (a[i] - u.x) * s + innerWidth * 0.5,
+        y = (a[i + 2] - u.z - a[i + 1]) * s * 0.7071 + innerHeight * 0.5;
+      if (y < -20 || y > innerHeight + 20) continue;
+      const rgb = [4, 5, 6].map((n) =>
+        Math.min(255, Math.round(a[i + n] * 11) * 25),
+      );
+      const id = a[i + 7],
+        key = id + ":" + rgb.join(",");
+      let tile = this.sprites.get(key);
+      if (!tile) {
+        tile = document.createElement("canvas");
+        tile.width = tile.height = 24;
+        let k = tile.getContext("2d")!;
+        k.textAlign = "center";
+        k.textBaseline = "middle";
+        k.font = "bold 21px Plex,monospace";
+        k.fillStyle = "rgb(" + rgb.join(",") + ")";
+        k.strokeStyle = "#050710dd";
+        k.lineWidth = 3;
+        k.strokeText(letters[id], 12, 12);
+        k.fillText(letters[id], 12, 12);
+        if (this.sprites.size > 1800) this.sprites.clear();
+        this.sprites.set(key, tile);
+      }
+      let f = Math.max(5, a[i + 3] * s * 1.16);
+      ctx.drawImage(tile, x - f / 2, y - f / 2, f, f);
+    }
+  }
+}
