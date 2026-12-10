@@ -1,0 +1,312 @@
+import { ritual } from "./ritual";
+import { Scene } from "./scene";
+import { Game } from "./game";
+import { B } from "./balance";
+import { V, pos, clamp, rng, dist, lamps, objects } from "./world";
+const tau = 2 * Math.PI;
+export class Effects {
+  ctx: CanvasRenderingContext2D;
+  hitTime = 0;
+  footsteps = 0;
+  health = new Map<number, number>();
+  next = 0;
+  pool = Array.from({ length: 180 }, () => ({
+    x: 0,
+    z: 0,
+    h: 0,
+    vx: 0,
+    vz: 0,
+    t: 0,
+    label: "",
+    color: "",
+    debris: false,
+  }));
+  constructor(public canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext("2d")!;
+    this.resize();
+  }
+  resize() {
+    this.canvas.width = innerWidth;
+    this.canvas.height = innerHeight;
+  }
+  add(msg: string, p: V, n = 0) {
+    if (msg === "hurt") this.hitTime = 0.32;
+    if (
+      !["vanish", "kill", "hit", "hurt", "eat", "impact", "save"].includes(msg)
+    )
+      return;
+    const debris = msg === "kill" || msg === "vanish";
+    for (let i = 0; i < (debris ? 48 : 12); i++) {
+      let a = Math.random() * tau,
+        speed = 0.6 + Math.random() * 3;
+      Object.assign(this.pool[this.next++ % this.pool.length], {
+        x: p.x,
+        z: p.z,
+        h: i ? 0.4 + Math.random() * 1.5 : 2,
+        vx: i ? Math.cos(a) * speed : 0,
+        vz: i ? Math.sin(a) * speed : 0,
+        t:
+          debris && i
+            ? 2.4 + Math.random() * 1.1
+            : i
+              ? 0.32 + Math.random() * 0.3
+              : 0.8,
+        debris: debris && i > 0,
+        label: i
+          ? ""
+          : msg == "eat"
+            ? "+42"
+            : msg == "impact" || msg == "save"
+              ? ""
+              : msg == "vanish"
+                ? ""
+                : msg == "kill"
+                  ? "+" + (n || 25) + " XP"
+                  : "−" + n,
+        color: debris
+          ? "#f47191"
+          : msg == "hurt" || msg == "impact"
+            ? "#ff6856"
+            : msg == "eat"
+              ? "#94ffae"
+              : "#ffe7a4",
+      });
+    }
+  }
+  draw(g: Game, sc: Scene, time: number, dt: number) {
+    const c = this.ctx,
+      w = innerWidth,
+      h = innerHeight,
+      u = h / sc.depth;
+    c.clearRect(0, 0, w, h);
+    let glow = (x: number, y: number, r: number, color: string) => {
+      let gr = c.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, color);
+      gr.addColorStop(1, "transparent");
+      c.fillStyle = gr;
+      c.fillRect(x - r, y - r, 2 * r, 2 * r);
+    };
+    for (let s of lamps) {
+      let a = sc.project(s, 1.35);
+      glow(a.x, a.y, 1.5 * u, "#ffb33e75");
+      c.fillStyle = "#ffe5a2";
+      c.font = "16px Plex";
+      c.textAlign = "center";
+      c.fillText("◇", a.x, a.y - 1.15 * u);
+    }
+    // Ground shadows and a moving wake keep the fighters grounded in the grass.
+    const shadow = (entity: V, radius: number, opacity: number) => {
+      const point = sc.project(entity, 0.05);
+      c.save();
+      c.fillStyle = `rgba(0, 4, 9, ${opacity})`;
+      c.beginPath();
+      c.ellipse(point.x, point.y, radius * u, radius * u * 0.29, 0, 0, tau);
+      c.fill();
+      c.restore();
+    };
+    shadow(g.p, 0.64, 0.35);
+    for (const enemy of g.enemies) {
+      if (enemy.hp > 0) shadow(enemy, enemy.id === 5 ? 0.9 : 0.54, 0.3);
+    }
+    for (const shade of g.shades) shadow(shade, 0.5, 0.2);
+    this.footsteps = Math.max(0, this.footsteps - dt);
+    if (g.state === "move" && this.footsteps === 0) {
+      this.footsteps = 0.22;
+      for (let i = 0; i < (sc.low ? 2 : 5); i++) {
+        const particle = this.pool[this.next++ % this.pool.length];
+        Object.assign(particle, {
+          x: g.p.x + (Math.random() - 0.5) * 0.7,
+          z: g.p.z + (Math.random() - 0.5) * 0.7,
+          h: 0.1,
+          vx: (Math.random() - 0.5) * 0.7,
+          vz: (Math.random() - 0.5) * 0.7,
+          t: 0.25 + Math.random() * 0.3,
+          label: "",
+          color: "#b6c99b",
+          debris: false,
+        });
+      }
+    }
+    let r = rng(717);
+    for (let i = 0; i < (sc.low ? 12 : 35); i++) {
+      let x = r() * w + Math.sin(time * 0.7 + i) * 25,
+        y = (r() * h + time * (5 + r() * 7)) % h;
+      c.fillStyle =
+        "rgba(197,221,255," + (0.4 + 0.36 * Math.cos(time * 2 + i)) + ")";
+      c.fillRect(x, y, 2, 2);
+    }
+    for (let e of g.enemies)
+      if (e.hp > 0) {
+        let a = sc.project(e),
+          bar = sc.project(e, e.id === 5 ? 4.33 : 2.64);
+        if (e.phase == "wind") {
+          let s = B[e.pattern],
+            k = 1 - e.timer / s.wind,
+            angle = Math.atan2(e.dir.z, e.dir.x),
+            arc = e.pattern == "pulse" ? Math.PI : 1.52;
+          c.save();
+          c.translate(a.x, a.y);
+          c.scale(1, 0.707);
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.arc(0, 0, u * s.radius, angle - arc, angle + arc);
+          c.closePath();
+          c.fillStyle = "rgba(255,48,27," + (0.13 + 0.25 * k) + ")";
+          c.fill();
+          c.strokeStyle = "#ff705b";
+          c.lineWidth = 2;
+          c.stroke();
+          c.beginPath();
+          c.arc(0, 0, u * s.radius * k, angle - arc, angle + arc);
+          c.strokeStyle = "#ffd6a4";
+          c.stroke();
+          c.restore();
+          c.font = "bold 24px Plex";
+          c.fillStyle = "#ff9971";
+          c.textAlign = "center";
+          c.fillText("!", bar.x, bar.y - 11);
+        }
+        if (e.id != 5) {
+          let y = bar.y;
+          const previousHp = this.health.get(e.id) ?? B.spirit.hp;
+          const delayedHp =
+            e.hp > previousHp
+              ? e.hp
+              : e.hp + (previousHp - e.hp) * Math.exp(-dt * 5);
+          this.health.set(e.id, delayedHp);
+          c.fillStyle = "#140b0a";
+          c.fillRect(bar.x - 24, y, 48, 6);
+          c.fillStyle = "#f4c5a3";
+          c.fillRect(bar.x - 23, y + 1, (46 * delayedHp) / B.spirit.hp, 4);
+          c.fillStyle = "#ff7960";
+          c.fillRect(bar.x - 23, y + 1, (46 * e.hp) / 60, 4);
+        }
+        if (e.phase === "return") {
+          c.font = "12px Plex";
+          c.textAlign = "center";
+          c.fillStyle = "#d4e4f0";
+          c.fillText("Kembali", bar.x, bar.y - 8);
+        }
+      }
+    let p = sc.project(g.p, 0.8),
+      a = g.state;
+    if (a == "light" || a == "heavy") {
+      let k = (g.elapsed - B[a].start + 0.055) / (B[a].active + 0.15),
+        ang = Math.atan2(g.dir.z, g.dir.x);
+      if (k >= 0 && k <= 1) {
+        c.save();
+        c.translate(p.x, p.y);
+        c.scale(1, 0.707);
+        c.rotate(ang);
+        c.globalAlpha = Math.min(1, (1 - k) * 4);
+        if (!sc.low) {
+          c.shadowColor = "#ff392a";
+          c.shadowBlur = 18;
+        }
+        for (let i = 0; i < 4; i++) {
+          c.beginPath();
+          c.arc(
+            0,
+            0,
+            u * (B[a].reach - 0.18 * i),
+            -1.36 + k * 0.85,
+            -1.18 + k * 3.15,
+          );
+          c.strokeStyle = ["#d9224b", "#ff6883", "#fff5e8", "#ffb7c7"][i];
+          c.lineWidth = [10, 6, 2.5, 1][i];
+          c.stroke();
+        }
+        c.restore();
+      } else if (k < 0) {
+        c.strokeStyle = "#f1d28c";
+        c.beginPath();
+        c.arc(
+          p.x,
+          p.y,
+          u * 0.96,
+          -1.57,
+          -1.57 + (tau * g.elapsed) / B[a].start,
+        );
+        c.stroke();
+      }
+    } else if (g.invincible) {
+      glow(p.x, p.y, u * 1.6, "#b6fffcaa");
+    }
+    ritual(c, g, sc, time);
+    for (let v of this.pool)
+      if (v.t > 0) {
+        v.t -= dt;
+        v.h = v.debris ? Math.max(0.06, v.h - dt * 2.2) : v.h + dt * 1.8;
+        const drift = v.debris ? Math.min(1, v.h * 2) : 1;
+        v.x += v.vx * dt * drift;
+        v.z += v.vz * dt * drift;
+        let q = sc.project(v, v.h);
+        c.globalAlpha = clamp(v.t * 4, 0, 1);
+        c.fillStyle = v.color;
+        c.font = v.label ? "bold 17px Plex" : "12px Plex";
+        c.textAlign = "center";
+        c.fillText(
+          v.label ||
+            (v.debris ? ".:x+"[Math.abs(Math.round(v.vx * 25)) % 4] : "+"),
+          q.x,
+          q.y,
+        );
+      }
+    c.globalAlpha = 1;
+    this.hitTime = Math.max(0, this.hitTime - dt);
+    let shade = c.createRadialGradient(
+      w / 2,
+      h / 2,
+      h * 0.2,
+      w / 2,
+      h / 2,
+      Math.hypot(w, h) * 0.55,
+    );
+    shade.addColorStop(0, "transparent");
+    shade.addColorStop(
+      1,
+      this.hitTime > 0
+        ? "rgba(225,36,12," + this.hitTime * 2 + ")"
+        : "#000907ed",
+    );
+    c.fillStyle = shade;
+    c.fillRect(0, 0, w, h);
+  }
+}
+export function map(c: CanvasRenderingContext2D, g: Game) {
+  const s = c.canvas.width / 42;
+  c.save();
+  c.scale(s, s);
+  c.translate(21, 21);
+  c.clearRect(-21, -21, 42, 42);
+  c.fillStyle = "#0a1b19e8";
+  c.fillRect(-21, -21, 42, 42);
+  c.fillStyle = "#375048";
+  for (let t of objects) c.fillRect(t.x - 0.35, t.z - 0.35, 0.75, 0.75);
+  c.strokeStyle = "#506b54";
+  c.lineWidth = 0.35;
+  c.strokeRect(-18, -18, 36, 36);
+  function diamond(o: V, size: number, color: string) {
+    c.save();
+    c.translate(o.x, o.z);
+    c.rotate(0.7854);
+    c.fillStyle = color;
+    c.fillRect(-size, -size, size * 2, size * 2);
+    c.restore();
+  }
+  for (let o of lamps) diamond(o, 0.86, "#f5c76c");
+  for (let o of g.enemies)
+    if (o.hp > 0) diamond(o, o.id === 5 ? 1.65 : 0.92, "#ff6450");
+  for (let a of g.shades) diamond(a, 0.7, "#83daff");
+  c.translate(g.p.x, g.p.z);
+  c.rotate(Math.atan2(g.dir.z, g.dir.x));
+  c.beginPath();
+  c.moveTo(2.2, 0);
+  c.lineTo(-1.5, 1.35);
+  c.lineTo(-0.82, 0);
+  c.lineTo(-1.5, -1.35);
+  c.closePath();
+  c.fillStyle = "#ffffef";
+  c.fill();
+  c.restore();
+}
