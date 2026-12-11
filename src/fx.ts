@@ -118,6 +118,31 @@ export class Effects {
       c.textAlign = "center";
       c.fillText("◇", a.x, a.y - 1.15 * u);
     }
+    // Low mist drifts across the valley floor: soft cold banks anchored in
+    // the world, so they slide past as the ronin walks.
+    if (!sc.low) {
+      const near = pos(Math.round(g.p.x / 4) * 4, Math.round(g.p.z / 4) * 4);
+      for (let i = -3; i <= 3; i++)
+        for (let j = -3; j <= 3; j++) {
+          const cx = near.x + i * 4,
+            cz = near.z + j * 4,
+            seed = Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453,
+            r = seed - Math.floor(seed);
+          if (r > 0.55) continue;
+          const drift = Math.sin(time * 0.07 + r * 40) * 1.6,
+            a = sc.project(pos(cx + drift + r * 2, cz + r * 1.5), 0.35);
+          c.save();
+          c.globalCompositeOperation = "screen";
+          c.translate(a.x, a.y);
+          c.scale(1, 0.32);
+          const m = c.createRadialGradient(0, 0, 0, 0, 0, (2.2 + r * 2.4) * u);
+          m.addColorStop(0, `rgba(120,150,170,${0.05 + 0.05 * r})`);
+          m.addColorStop(1, "rgba(120,150,170,0)");
+          c.fillStyle = m;
+          c.fillRect(-5 * u, -5 * u, 10 * u, 10 * u);
+          c.restore();
+        }
+    }
     // Ground shadows and a moving wake keep the fighters grounded in the grass.
     const shadow = (entity: V, radius: number, opacity: number) => {
       const point = sc.project(entity, 0.05);

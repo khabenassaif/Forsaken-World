@@ -80,6 +80,8 @@ export const B = {
   enemySpacing: 0.95,
   // Only this many enemies strike at once; the others circle at a distance.
   attackers: 1,
+  // Pose spring: how fast joints chase their pose and how much they overshoot.
+  spring: { frequency: 19, damping: 0.62 },
   // Exploring, the ronin walks; near a foe, or when told to, he runs.
   walk: 1.8,
   // The valley is graded down to moonlight: colour kept, light kept.

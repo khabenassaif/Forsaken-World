@@ -48,7 +48,11 @@ export type Look = {
   /** 0..1 stride weight, for cloth sway. */
   walk?: number;
   side?: number;
+  /** Ground velocity: hems, sleeves and the scarf trail behind it. */
+  drift?: { x: number; z: number };
 };
+// Moonlight comes from high behind the left shoulder of the view.
+const moon = { x: -0.45, y: 0.62, z: -0.64 };
 const { v3, add, sub, mul, dot, cross, norm, mix, len } = vec;
 // Unit circles by glyph count: cos a, sin a, cos 9a, sin 9a for each slot.
 const circles = new Map<number, Float64Array>();
@@ -88,7 +92,10 @@ export function figure(
     grip = true,
     walk = 0,
     side = 0,
+    drift = { x: 0, z: 0 },
   } = look;
+  const dragX = clamp(drift.x, -6, 6),
+    dragZ = clamp(drift.z, -6, 6);
   const hero = role === "hero",
     echo = role === "echo",
     boss = role === "guardian",
@@ -138,12 +145,13 @@ export function figure(
     const above = (y - ground) / s,
       cloth = Math.max(0, 1 - above / 1.15) * upright;
     if (cloth > 0) {
+      // Hems sway, and drag behind the way the body moves.
       x +=
-        Math.sin(t * 2.5 - above * 4.5 + side) *
+        (Math.sin(t * 2.5 - above * 4.5 + side) * (0.018 + walk * 0.035) -
+          dragX * 0.022) *
         cloth *
-        (0.018 + walk * 0.035) *
         s;
-      z += Math.sin(t * 2 - above * 5) * cloth * 0.025 * s;
+      z += (Math.sin(t * 2 - above * 5) * 0.025 - dragZ * 0.022) * cloth * s;
     }
     b.add(
       x,
@@ -183,11 +191,14 @@ export function figure(
         ny = u.y * cs + w.y * sn,
         nz = u.z * cs + w.z * sn;
       // cos(9a + 2y), expanded so no angle is evaluated per glyph.
+      // Key light plus a cold rim where the surface turns toward the moon.
+      const rim = Math.max(0, nx * moon.x + ny * moon.y + nz * moon.z);
       const light =
-        0.72 -
-        0.26 * nx +
-        0.21 * nz +
+        0.68 -
+        0.24 * nx +
+        0.19 * nz +
         0.1 * ny +
+        0.42 * rim * rim +
         0.12 * (table[j * 4 + 2] * bandCos - table[j * 4 + 3] * bandSin);
       put(
         C.x + (u.x * cs * rx + w.x * sn * rz) * s,
@@ -414,7 +425,14 @@ export function figure(
         glyph(
           add(
             anchor,
-            add(add(mul(right, x * s), v3(0, y * s, 0)), mul(fwd, z * s)),
+            // The tail streams against the way the body moves.
+            add(
+              add(
+                mul(right, x * s),
+                v3(-dragX * f * f * 0.11 * s, y * s, -dragZ * f * f * 0.11 * s),
+              ),
+              mul(fwd, z * s),
+            ),
           ),
           fold === 1 ? "~" : "=",
           hero ? (fold === 1 ? 0xff9a74 : 0xbe4d44) : edge,

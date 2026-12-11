@@ -143,3 +143,21 @@ Perubahan:
 Tes bertambah dari 54 menjadi 56: berjalan saat menjelajah, berlari bila
 diminta, dan berlari otomatis bila musuh dekat; katana dibawa rendah saat
 tenang. Keduanya diuji red-green.
+
+### Mengurangi kekakuan dan memperbaiki grafik · 11 Desember 2026
+
+| Area | Perubahan |
+| --- | --- |
+| Sendi | Pose dikejar lewat pegas sedikit di bawah redaman kritis (frekuensi 19, redaman 0,62) dengan substep 8 ms, menggantikan penghalusan eksponensial. Tebasan punya gerak susulan dan berhenti dengan mengendap |
+| Belok | Badan condong ke arah belokan sesuai laju putar arah hadap (maksimal 0,18) |
+| Kain | Ujung hakama dan lengan baju tertinggal di belakang kecepatan; ekor syal ikut terseret |
+| Diam | Berat badan berpindah antar kaki dengan siklus sekitar 10 detik, kecuali saat menyerang |
+| Cahaya | Cahaya tepi dari bulan pada figur (permukaan yang menghadap bulan lebih terang) |
+| Rumput | Tiupan angin bergelombang menyapu lembah, menekuk rumput, dan memberi kilau |
+| Kabut | Gumpalan kabut tipis tertambat di dunia dan bergeser pelan; dimatikan di kualitas rendah |
+
+Setelah perubahan ini: luminans rata-rata 46 (target 43), saturasi 59 (target
+64), dan geser layar saat berjalan 1,60 px/frame. Biaya satu figur 0,21 ms.
+Tes bertambah menjadi 57 dengan tes pergeseran berat saat diam (red-green).
+Pencarian skill: `cloudai-x/threejs-skills@threejs-shaders` (36 ribu install)
+ditemukan tetapi tidak dipasang tanpa izin.

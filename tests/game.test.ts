@@ -1170,3 +1170,17 @@ test("At rest the katana rides low and trailing; near a foe both hands take the 
   assert.equal(ready.grip, true);
   assert.ok(ready.blade.z > 0.5);
 });
+test("Standing at rest the weight drifts between the legs; a cut holds it still", () => {
+  const at = (t: number, act?: { kind: "light"; p: number }) =>
+    pose("hero", { t, walk: 0, gait: 0, act }).joints[0].x;
+  // At the two ends of the drift the pelvis has moved over to the other leg.
+  assert.ok(
+    Math.abs(at(Math.PI / 2 / 0.6) - at((3 * Math.PI) / 2 / 0.6)) > 0.03,
+  );
+  assert.ok(
+    Math.abs(
+      at(Math.PI / 2 / 0.6, { kind: "light", p: 0.5 }) -
+        at((3 * Math.PI) / 2 / 0.6, { kind: "light", p: 0.5 }),
+    ) < 1e-9,
+  );
+});

@@ -320,9 +320,12 @@ export function pose(role: Role, m: Motion): Rig {
     yaw = k.yaw * (1 - roll) + Math.sin(phase) * walk * 0.12,
     roll2 = (m.lean ?? 0) * 0.8 + Math.sin(phase) * walk * 0.03;
 
+  // Standing still, the weight drifts slowly from one leg to the other.
+  const idle = (1 - walk) * (act || roll || hit || m.fall ? 0 : 1),
+    shift = Math.sin(t * 0.6 + side * 2.3) * idle;
   // Pelvis: dips as each foot takes weight, sways toward the planted foot.
   const pelvis = v3(
-    Math.sin(phase) * walk * 0.025,
+    Math.sin(phase) * walk * 0.025 + shift * 0.035,
     body.pelvis -
       crouch -
       Math.abs(Math.cos(phase)) * walk * 0.035 +

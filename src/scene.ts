@@ -20,7 +20,13 @@ type Memory = {
   speed: number;
   gait: number;
   face: number;
+  /** Smoothed ground velocity and turn rate, for cloth drag and lean. */
+  vx: number;
+  vz: number;
+  spin: number;
   joints?: P3[];
+  /** Joint velocities of the spring that carries the pose. */
+  vel?: Float64Array;
   blade?: P3;
 };
 // Full-stride speed for each figure, in world units per second.
@@ -79,9 +85,12 @@ vec3 p=loc.xyz;
 float wind=style.y;
 float nearP=length(p.xz-player);
 float tilt=style.z;
+float gust=0.;
 if(wind>0.){
- float d=sin(clock*1.8+p.x*0.9+p.z*.6)*.15+(1.-smoothstep(.1,1.35,nearP))*sign(p.x-player.x)*.85;
- p.x+=d*wind*.5; tilt-=d;
+ gust=pow(.5+.5*sin(dot(p.xz,vec2(.42,.27))-clock*1.25),3.);
+ float d=sin(clock*1.8+p.x*.9+p.z*.6)*.12+sin(clock*3.1+p.x*1.7-p.z)*.04+gust*.34
+   +(1.-smoothstep(.1,1.35,nearP))*sign(p.x-player.x)*.85;
+ p.x+=d*wind*.5; p.z+=gust*wind*.1; tilt-=d;
 }
 float cs=cos(tilt),sn=sin(tilt);
 vec2 r=mat2(cs,sn,-sn,cs)*position.xy*loc.w;
@@ -92,7 +101,7 @@ float id=style.x;
 vUV=vec2((mod(id,16.)+uv.x)/16.,1.-(floor(id/16.)+1.-uv.y)/8.);
 float d=length(vec2(p.x-player.x,(p.z-player.y)*.78));
 col=mix(tint,vec3(.028,.045,.069),smoothstep(6.,18.,d)*.81);
-if(wind>0.)col*=.5+.5*smoothstep(.5,1.4,nearP);
+if(wind>0.)col*=(.5+.5*smoothstep(.5,1.4,nearP))*(1.+gust*.4);
 opacity=(wind<0. && p.z>player.y && p.z<player.y+6. && abs(p.x-player.x)<1.65 && p.y>1.)?.18:1.;
 }`;
 // grade.x keeps that much colour, grade.y scales the light: the valley is
@@ -948,19 +957,36 @@ export class Scene {
       facing = Math.atan2(dir.z || 0, dir.x || 0) || Math.PI / 2;
     let mem = this.memory.get(key);
     if (!mem || Math.hypot(at.x - mem.x, at.z - mem.z) > 2.5) {
-      mem = { x: at.x, z: at.z, speed: 0, gait: 0, face: facing };
+      mem = {
+        x: at.x,
+        z: at.z,
+        speed: 0,
+        gait: 0,
+        face: facing,
+        vx: 0,
+        vz: 0,
+        spin: 0,
+      };
       this.memory.set(key, mem);
     }
     if (dt > 0) {
-      const moved = Math.hypot(at.x - mem.x, at.z - mem.z) / dt;
-      mem.speed += (moved - mem.speed) * (1 - Math.exp(-dt * 12));
+      const moved = Math.hypot(at.x - mem.x, at.z - mem.z) / dt,
+        ease = 1 - Math.exp(-dt * 12);
+      mem.speed += (moved - mem.speed) * ease;
+      mem.vx += ((at.x - mem.x) / dt - mem.vx) * ease;
+      mem.vz += ((at.z - mem.z) / dt - mem.vz) * ease;
       const turn = Math.atan2(
         Math.sin(facing - mem.face),
         Math.cos(facing - mem.face),
       );
+      const before = mem.face;
       mem.face = exactFacing
         ? facing
         : mem.face + turn * (1 - Math.exp(-dt * 14));
+      const rate =
+        Math.atan2(Math.sin(mem.face - before), Math.cos(mem.face - before)) /
+        dt;
+      mem.spin += (rate - mem.spin) * (1 - Math.exp(-dt * 8));
     }
     mem.x = at.x;
     mem.z = at.z;
@@ -977,28 +1003,48 @@ export class Scene {
     const rig = pose(role, {
       ...m,
       run,
+      // The body leans into a turn; the hero's lean comes from his own input.
+      lean:
+        m.lean ?? clamp(-mem.spin * 0.04 * Math.min(1, mem.speed), -0.18, 0.18),
       walk: m.fall ? 0 : weight,
       gait: mem.gait,
       stride: Math.min(0.46, mem.speed / cadence / scale),
     });
-    const k = dt > 0 ? 1 - Math.exp(-dt * 30) : 1;
-    if (!mem.joints || k >= 1) {
+    // Each joint rides a lightly underdamped spring toward its pose, so a
+    // cut follows through and a stop settles instead of snapping.
+    if (!mem.joints || dt <= 0 || !mem.vel) {
       mem.joints = rig.joints.map((j) => ({ ...j }));
+      mem.vel = new Float64Array(rig.joints.length * 3);
       mem.blade = { ...rig.blade };
     } else {
-      mem.joints.forEach((j, i) => {
-        const t = rig.joints[i];
-        j.x += (t.x - j.x) * k;
-        j.y += (t.y - j.y) * k;
-        j.z += (t.z - j.z) * k;
-      });
-      mem.blade = vec.norm(vec.mix(mem.blade!, rig.blade, k));
+      const w = B.spring.frequency,
+        damp = 2 * B.spring.damping * w,
+        steps = Math.ceil(dt / 0.008),
+        h = dt / steps,
+        vel = mem.vel;
+      for (let s = 0; s < steps; s++)
+        mem.joints.forEach((j, i) => {
+          const t = rig.joints[i],
+            o = i * 3;
+          vel[o] += ((t.x - j.x) * w * w - vel[o] * damp) * h;
+          vel[o + 1] += ((t.y - j.y) * w * w - vel[o + 1] * damp) * h;
+          vel[o + 2] += ((t.z - j.z) * w * w - vel[o + 2] * damp) * h;
+          j.x += vel[o] * h;
+          j.y += vel[o + 1] * h;
+          j.z += vel[o + 2] * h;
+        });
+      // Feet never sink below the ground they stand on.
+      for (const j of mem.joints) j.y = Math.max(0.02, j.y);
+      mem.blade = vec.norm(
+        vec.mix(mem.blade!, rig.blade, 1 - Math.exp(-dt * 26)),
+      );
     }
     const way = { x: Math.cos(mem.face), z: Math.sin(mem.face) },
       world = place(mem.joints, at, way, scale, height(at.x, at.z));
     figure(this.dynamic, world, orient(mem.blade!, way), role, m.t, {
       grip: rig.grip,
       walk: weight,
+      drift: { x: mem.vx, z: mem.vz },
       ...look,
     });
   }

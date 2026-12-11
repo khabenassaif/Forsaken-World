@@ -111,6 +111,14 @@ gema, cakar roh (ancang-ancang lalu menerjang), serta sapuan dan hantaman
 Guardian. Langkah kaki dihitung dari jarak yang benar-benar ditempuh, jadi
 kaki tidak meluncur. Arah hadap dan pose dihaluskan antarframe.
 
+Gerakan tidak kaku: tiap sendi mengikuti posenya lewat pegas yang sedikit
+melewati target, jadi tebasan punya gerak susulan dan berhenti dengan
+mengendap. Badan condong saat berbelok. Ujung hakama, lengan baju, dan syal
+tertinggal di belakang arah gerak. Saat diam, berat badan berpindah pelan dari
+satu kaki ke kaki lain. Figur mendapat cahaya tepi dari bulan, rumput
+bergelombang oleh tiupan angin yang menyapu lembah, dan kabut tipis bergeser
+di atas tanah.
+
 Glyph digambar melingkari tiap tulang (`src/actors.ts`): hakama yang terbelah
 mengikuti kaki, kimono dengan obi, lengan baju yang menggantung, topi, syal,
 dan katana dua tangan. Ragdoll (`src/ragdoll.ts`) adalah simulasi Verlet
