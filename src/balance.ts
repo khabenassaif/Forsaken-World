@@ -2,15 +2,39 @@ export const B = {
   echo: {
     cost: 40,
     cooldown: 18,
-    duration: 9.4,
-    appear: 0.74,
-    release: 7.35,
-    power: 15,
-    reach: 1.7,
-    interval: 1.48,
+    // The rift tears open toward the nearest foe and holds the echoes in its
+    // light before they step out; it closes into a thin line behind them.
     anticipation: 0.3,
-    impact: 0.12,
-    decay: 0.38,
+    appear: 0.74,
+    form: 0.55,
+    emerge: 2.1,
+    riftClose: 0.75,
+    riftReach: 1.7,
+    // Spirits this close to the rift are thrown off their feet by its surge
+    // and stay down until the echoes step out.
+    riftRadius: 2.4,
+    riftLie: 1.6,
+    // Echoes look for foes this far from the ronin, until the release moment.
+    range: 8.5,
+    release: 8.6,
+    // Quick cuts keep a spirit off balance; damage per second matches the
+    // slower, heavier cuts they replaced.
+    power: 10,
+    reach: 1.7,
+    interval: 0.95,
+    // With nothing left to cut they keep vigil in front of the ronin, then
+    // fall apart into glyphs that rest on the ground through the afterglow.
+    ahead: 2,
+    apart: 0.55,
+    vigil: 3.2,
+    vigilCut: 0.45,
+    dissolve: 1,
+    afterglow: 4.2,
+    // Height of the world the cinematic lens frames at its closest, and the
+    // least width it keeps so a phone held upright still shows both sleeves.
+    closeTraining: 2.5,
+    closePlay: 2.8,
+    closeWidth: 2.3,
   },
   step: 1 / 60,
   speed: 5.2,
@@ -36,6 +60,11 @@ export const B = {
   xpPerLevel: 75,
   damagePerLevel: 4,
   spiritStagger: 0.18,
+  // An echo strike or the rift surge knocks a spirit down. Once it stands
+  // again it keeps its feet for a moment, so a fight is never a lock.
+  knockdown: { fall: 0.22, lie: 0.75, rise: 0.38, poise: 0.9, push: 2.6 },
+  // The fallen stay where they dropped before the valley takes them back.
+  corpse: { fall: 0.45, linger: 28, fade: 1.6 },
   hurtGrace: 0.32,
   hitstop: { light: 3, heavy: 5, echo: 1 },
   knockback: { light: 2.8, heavy: 4, echo: 1.8 },

@@ -5,7 +5,12 @@ export const pos = (x: number, z: number) => ({ x, z }),
     let n = Math.hypot(x, z) || 1;
     return pos(x / n, z / n);
   },
-  clamp = (a: number, l = 0, h = 100) => Math.min(h, Math.max(l, a));
+  clamp = (a: number, l = 0, h = 100) => Math.min(h, Math.max(l, a)),
+  /** Smoothstep over 0..1, clamped. */
+  ease = (t: number) => {
+    const v = clamp(t, 0, 1);
+    return v * v * (3 - 2 * v);
+  };
 export function rng(s: number) {
   return () =>
     ((s = (Math.imul(1664525, s) + 1013904223) | 0) >>> 0) / 4294967296;

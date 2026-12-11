@@ -3,6 +3,7 @@ import { Scene } from "./scene";
 import { Game } from "./game";
 import { B } from "./balance";
 import { V, pos, clamp, rng, dist, lamps, objects } from "./world";
+import { fallen } from "./game";
 const tau = 2 * Math.PI;
 export class Effects {
   ctx: CanvasRenderingContext2D;
@@ -32,11 +33,21 @@ export class Effects {
   add(msg: string, p: V, n = 0) {
     if (msg === "hurt") this.hitTime = 0.32;
     if (
-      !["vanish", "kill", "hit", "hurt", "eat", "impact", "save"].includes(msg)
+      ![
+        "vanish",
+        "kill",
+        "hit",
+        "hurt",
+        "eat",
+        "impact",
+        "save",
+        "topple",
+      ].includes(msg)
     )
       return;
-    const debris = msg === "kill" || msg === "vanish";
-    for (let i = 0; i < (debris ? 48 : 12); i++) {
+    // The body stays where it falls, so a death throws up a little dust only.
+    const debris = msg === "kill" || msg === "vanish" || msg === "topple";
+    for (let i = 0; i < (msg === "topple" ? 9 : debris ? 20 : 12); i++) {
       let a = Math.random() * tau,
         speed = 0.6 + Math.random() * 3;
       Object.assign(this.pool[this.next++ % this.pool.length], {
@@ -58,18 +69,21 @@ export class Effects {
             ? "+42"
             : msg == "impact" || msg == "save"
               ? ""
-              : msg == "vanish"
+              : msg == "vanish" || msg == "topple"
                 ? ""
                 : msg == "kill"
                   ? "+" + (n || 25) + " XP"
                   : "−" + n,
-        color: debris
-          ? "#f47191"
-          : msg == "hurt" || msg == "impact"
-            ? "#ff6856"
-            : msg == "eat"
-              ? "#94ffae"
-              : "#ffe7a4",
+        color:
+          msg === "topple"
+            ? "#a9bb98"
+            : debris
+              ? "#b86b86"
+              : msg == "hurt" || msg == "impact"
+                ? "#ff6856"
+                : msg == "eat"
+                  ? "#94ffae"
+                  : "#ffe7a4",
       });
     }
   }
@@ -106,7 +120,19 @@ export class Effects {
     };
     shadow(g.p, 0.64, 0.35);
     for (const enemy of g.enemies) {
-      if (enemy.hp > 0) shadow(enemy, enemy.id === 5 ? 0.9 : 0.54, 0.3);
+      const fall = fallen(enemy),
+        sink =
+          enemy.hp > 0
+            ? 0
+            : clamp((enemy.deathAge - B.corpse.linger) / B.corpse.fade, 0, 1);
+      if (sink >= 1) continue;
+      // A fallen body throws a longer shadow behind it, where its head lies.
+      const lie = 0.95 * fall * (enemy.id === 5 ? 1.46 : 0.84);
+      shadow(
+        pos(enemy.x - enemy.dir.x * lie, enemy.z - enemy.dir.z * lie),
+        (enemy.id === 5 ? 0.9 : 0.54) * (1 + 0.6 * fall),
+        0.3 * (1 - sink),
+      );
     }
     for (const shade of g.shades) shadow(shade, 0.5, 0.2);
     this.footsteps = Math.max(0, this.footsteps - dt);
@@ -180,6 +206,25 @@ export class Effects {
           c.fillRect(bar.x - 23, y + 1, (46 * delayedHp) / B.spirit.hp, 4);
           c.fillStyle = "#ff7960";
           c.fillRect(bar.x - 23, y + 1, (46 * e.hp) / 60, 4);
+        }
+        if (e.phase === "down") {
+          // Stars circle a downed spirit: it cannot strike, and it is open.
+          const lie = 0.8 * fallen(e),
+            over = sc.project(
+              pos(e.x - e.dir.x * lie, e.z - e.dir.z * lie),
+              0.75,
+            );
+          c.font = "bold 13px Plex";
+          c.textAlign = "center";
+          c.fillStyle = "#ffe08a";
+          for (let i = 0; i < 3; i++) {
+            const a = time * 4 + (i * tau) / 3;
+            c.fillText(
+              "*",
+              over.x + Math.cos(a) * u * 0.32,
+              over.y + Math.sin(a) * u * 0.1,
+            );
+          }
         }
         if (e.phase === "return") {
           c.font = "12px Plex";

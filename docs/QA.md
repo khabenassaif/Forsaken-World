@@ -57,3 +57,38 @@ baru. Gate rilis penuh masih terbuka.
 | UI | Satuan jarak diikat ke angkanya dengan spasi tanpa putus. | "9 m" terpecah dua baris di layar 390 piksel. |
 
 Diverifikasi di viewport 390 x 844 dengan sentuh aktif: tanpa error konsol, tanpa tumpang tindih antar tombol, dan jarak antar target sentuh minimal 10 piksel.
+
+### Gema Ronin mengikuti video target · 11 Desember 2026
+
+Acuan: rekaman `Recording_2026-12-07_171520.mp4` (34,5 detik, potret). Rekaman
+dibandingkan fase demi fase dengan build ini pada 1280 × 720 (dipotong ke rasio
+yang sama) dan 390 × 844.
+
+| Fase di video | Sebelumnya | Sekarang |
+| --- | --- | --- |
+| Celah lebar sekitar 3 detik, gema berdiri di dalamnya | Garis 0,8 detik di atas kepala Ronin; gema turun dari udara pada 1,3 detik | Celah terbuka di antara Ronin dan roh terdekat, ditahan sampai gema keluar pada 2,1 detik, lalu menipis menjadi garis dan menutup |
+| Musuh terjatuh oleh gema | Hanya stagger 0,18 detik | Gelombang celah dan tebasan gema menjatuhkan roh (jatuh, tergeletak, bangkit). Tidak bisa dijatuhkan ulang selagi jatuh, lalu ada jeda 0,9 detik setelah bangkit |
+| Mayat tetap tergeletak | Larut dalam 0,7 detik | Jatuh telentang menjauhi pukulan, tergeletak 28 detik, lalu hancur 1,6 detik |
+| Gema berjaga di depan Ronin | Berdiri di samping Ronin pada waktu tetap 7,35 detik | Berkumpul 2 unit di depan Ronin begitu tidak ada roh tersisa, berjaga 3,2 detik, dan kembali bertarung bila ada ancaman baru |
+| Gema memudar, serpihan merah di tanah | Partikel terbang 0,8 detik | Memudar 1 detik; serpihan glyph tertinggal di tanah selama close-up |
+| Close-up panjang dengan halo putih, lepas saat berjalan | Zoom 1,5 detik pada waktu tetap | Kamera mendekat bertahap, lalu menahan Ronin dari kepala sampai kaki selama 4,2 detik. Hanya terjadi saat Ronin diam dan aman, dan langsung lepas saat ia bergerak, menyerang, atau terluka |
+| Satu gema membawa obor | Tidak ada | Gema kiri membawa nyala kecil dengan cahaya hangat |
+
+Perubahan pendukung:
+
+- Tebasan gema lebih sering dan lebih ringan (10 damage tiap 0,95 detik).
+  Damage per detiknya sama dengan sebelumnya (15 tiap 1,48 detik).
+- Bila waktu gema habis saat pertarungan belum selesai, mereka memudar dalam
+  0,45 detik, tidak berdiri diam di samping boss.
+- Close-up menjaga lebar minimal 2,3 unit agar lengan Ronin tetap terlihat di
+  layar potret. Renderer cadangan 2D dibatasi zoom 2,2× agar tidak kabur.
+- HUD sekunder meredup selama close-up; tombol jeda tetap utuh.
+
+Tes bertambah dari 40 menjadi 49: celah dan gema di dalamnya, gelombang yang
+menjatuhkan roh tetapi bukan Guardian, larangan menjatuhkan ulang, mayat dan
+tidak ada hadiah ganda, berjaga lalu memudar, ancaman baru yang memanggil gema
+kembali, close-up yang hanya terjadi saat diam, target latihan yang tertahan
+selama celah, dan gema yang memudar saat waktunya habis di tengah pertarungan.
+
+Belum sama dengan video: pavilion besar dan kolam gelap di video adalah aset
+lingkungan, bukan logika. Wajah dan proporsi model glyph juga tidak diubah.

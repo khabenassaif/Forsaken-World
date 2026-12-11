@@ -1,12 +1,13 @@
 import { B } from "./balance";
 import { actor } from "./actors";
-import type { Game } from "./game";
+import { fallen, type Game } from "./game";
 import * as T from "three";
 import {
   V,
   pos,
   dist,
   clamp,
+  ease,
   height,
   objects,
   gates,
@@ -370,7 +371,7 @@ export class Scene {
   }
   width = 0;
   depth = 0;
-  private baseDepth = 0;
+  baseDepth = 0;
   bg = document.createElement("canvas");
   last = pos(1000, 1000);
   soft: CanvasRenderingContext2D | null = null;
@@ -558,10 +559,15 @@ export class Scene {
     const velocity = game?.velocity ?? pos(0, 0);
     const aheadX = p.x + velocity.x * B.cameraAhead;
     const aheadZ = p.z - 1.04 + velocity.z * B.cameraAhead;
+    // The close-up drifts from the vigil to the ronin as the lens closes in.
+    const lens = game && game.lens > 0 ? Math.min(1, game.lens * 1.25) : 0,
+      look = lens ? game!.lensPoint : undefined;
+    const wantX = look ? aheadX + (look.x - aheadX) * lens : aheadX,
+      wantZ = look ? aheadZ + (look.z - aheadZ) * lens : aheadZ;
     const smooth =
       dt > 0 && dist(p, c) < 5 ? 1 - Math.exp(-dt * B.cameraFollow) : 1;
-    c.x += (aheadX - c.x) * smooth;
-    c.z += (aheadZ - c.z) * smooth;
+    c.x += (wantX - c.x) * smooth;
+    c.z += (wantZ - c.z) * smooth;
     this.trauma = Math.max(0, this.trauma - dt * B.traumaDecay);
     const shake = this.trauma * this.trauma * 0.12;
     c.x += Math.sin(time * 43) * shake;
@@ -603,76 +609,104 @@ export class Scene {
     const b = this.dynamic;
     b.count = 0;
     if (this.soft) this.paint();
-    const age = game?.age ?? -1;
-    for (let e of enemies)
-      if ((e.hp > 0 || e.deathAge < 0.7) && dist(e, p) < 14) {
-        actor(
-          b,
-          {
-            x:
-              e.x -
-              e.dir.x *
-                Math.sin(Math.PI * Math.min(1, e.flash / B.recoilDuration)) *
-                0.13,
-            z:
-              e.z -
-              e.dir.z *
-                Math.sin(Math.PI * Math.min(1, e.flash / B.recoilDuration)) *
-                0.13,
-          },
-          e.dir || pos(0, 1),
-          e.id === 5 ? "guardian" : "wraith",
-          time,
-          e.phase === "chase" || e.phase === "return",
-          e.hp > 0 ? e.flash > 0 : e.deathAge < 0.08,
-          e.phase === "wind" ? 0.83 : 0,
-          0,
-          -1,
-          0,
-          0,
-          undefined,
-          e.hp > 0 ? 0 : Math.max(0, Math.min(1, (e.deathAge - 0.08) / 0.62)),
-        );
-      }
-    if (game)
+    const age = game?.age ?? -1,
+      gone = B.corpse.linger + B.corpse.fade;
+    for (let e of enemies) {
+      // On low quality only nearby bodies are drawn; each costs a full figure.
+      const reach = e.hp > 0 || !this.low ? 14 : 9;
+      if ((e.hp <= 0 && e.deathAge >= gone) || dist(e, p) >= reach) continue;
+      const fall = fallen(e),
+        recoil =
+          Math.sin(Math.PI * Math.min(1, e.flash / B.recoilDuration)) *
+          0.13 *
+          (1 - fall);
+      actor(
+        b,
+        { x: e.x - e.dir.x * recoil, z: e.z - e.dir.z * recoil },
+        e.dir || pos(0, 1),
+        e.id === 5 ? "guardian" : "wraith",
+        time,
+        {
+          walk: e.phase === "chase" || e.phase === "return",
+          flash: e.hp > 0 ? e.flash > 0 : e.deathAge < 0.08,
+          swing: e.phase === "wind" ? 0.83 : 0,
+          fall,
+          // A body lies dark where it fell, then crumbles back into the valley.
+          dissolve:
+            e.hp > 0
+              ? 0
+              : clamp((e.deathAge - B.corpse.linger) / B.corpse.fade, 0, 1),
+          dim: e.hp > 0 ? 1 : 1 - 0.28 * fall,
+        },
+      );
+    }
+    if (game) {
+      const form = game.form,
+        fade = game.fade;
       for (let a of game.shades)
-        actor(
-          b,
-          a,
-          a.dir,
-          "echo",
-          time,
-          a.walking,
-          false,
-          Math.sin((a.swing / 0.38) * Math.PI),
-          0,
-          age,
-          a.side,
-        );
-    actor(
-      b,
-      p,
-      game?.visualDir ?? dir,
-      "hero",
-      time,
-      this.stride,
-      action === "hit",
-      action === "heavy"
-        ? Math.sin((clock / 0.75) * Math.PI)
-        : action === "light"
-          ? Math.sin((clock / 0.4) * Math.PI)
-          : age >= 0 && age < 1.2
-            ? Math.sin(age * 2.62)
-            : 0,
-      action === "dodge" ? clock / 0.27 : 0,
-      -1,
-      0,
-      game?.lean ?? 0,
-      this.gait,
-    );
+        actor(b, a, a.dir, "echo", time, {
+          walk: a.walking,
+          swing: Math.sin((a.swing / 0.38) * Math.PI),
+          side: a.side,
+          dissolve: Math.max(1 - form, fade),
+          torch: a.side === -1,
+        });
+      if (game.after >= 0) this.remnants(game, time);
+    }
+    actor(b, p, game?.visualDir ?? dir, "hero", time, {
+      walk: this.stride,
+      flash: action === "hit",
+      swing:
+        action === "heavy"
+          ? Math.sin((clock / 0.75) * Math.PI)
+          : action === "light"
+            ? Math.sin((clock / 0.4) * Math.PI)
+            : age >= 0 && age < 1.2
+              ? Math.sin(age * 2.62)
+              : 0,
+      roll: action === "dodge" ? clock / 0.27 : 0,
+      lean: game?.lean ?? 0,
+      gait: this.gait,
+    });
     b.end();
     if (!this.soft) this.gl.render(this.scene, this.camera);
     else this.drawActors();
+  }
+  /** The echoes' glyphs, spilled where they fell apart and resting in the grass. */
+  remnants(g: Game, time: number) {
+    const k = B.echo,
+      settled = ease(g.after / 0.7),
+      left = 1 - ease(g.after - k.dissolve - k.afterglow);
+    if (left <= 0) return;
+    const count = this.low ? 70 : 180,
+      b = this.dynamic;
+    g.remains.forEach((spot, n) => {
+      const r = rng(911 + n * 37);
+      for (let i = 0; i < count; i++) {
+        // Draw every random value first so each glyph keeps its place.
+        const angle = r() * 2 * Math.PI,
+          reach = 0.12 + Math.pow(r(), 0.75) * 1.5,
+          airborne = r(),
+          keep = r(),
+          size = 0.1 + r() * 0.07,
+          spin = r() - 0.5;
+        if (keep > left) continue;
+        const spread = 0.3 + 0.7 * settled,
+          x = spot.x + Math.cos(angle) * reach * spread,
+          z = spot.z + Math.sin(angle) * reach * spread * 0.85;
+        b.add(
+          x,
+          height(x, z) + 0.13 + (1 - settled) * (0.25 + airborne * 1.1),
+          z,
+          size,
+          "o+~x.*"[i % 6],
+          i % 4 ? 0xef1b46 : 0xff99b4,
+          0.8 + 0.3 * Math.sin(time * 2.6 + i * 1.7),
+          0,
+          spin * 0.9,
+        );
+      }
+    });
   }
   drawActors() {
     const a = this.dynamic.data,

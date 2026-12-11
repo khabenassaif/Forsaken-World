@@ -69,6 +69,8 @@ function sound(name: string) {
         {
           rift: 0.3,
           surge: 0.24,
+          topple: 0.2,
+          rally: 0.22,
           arrive: 0.28,
           cut: 0.16,
           dissolve: 0.43,
@@ -506,7 +508,7 @@ const lines = Array.from(document.querySelectorAll<HTMLElement>(".line"));
 function draw(dt: number) {
   const rendered = g.renderState(dt > 0 ? acc / B.step : 1);
   let p = rendered.p;
-  const magnification = zoom(g, noZoom);
+  const magnification = zoom(g, noZoom, sc.baseDepth);
   sc.render(
     p,
     rendered.enemies,
@@ -518,21 +520,29 @@ function draw(dt: number) {
     dt,
     magnification,
   );
-  el("lens").style.transform = sc.soft ? "scale(" + magnification + ")" : "";
+  // The flat fallback scales a bitmap, so it stops short of a blurry close-up.
+  el("lens").style.transform = sc.soft
+    ? "scale(" + Math.min(2.2, magnification) + ")"
+    : "";
   el("play").classList.toggle("casting", g.age >= 0);
+  el("play").classList.toggle("vigil", g.lens > 0.3);
   write(
     "echoState",
-    g.age >= 0
-      ? "Aktif · " + Math.ceil(B.echo.duration - g.age) + " dtk"
-      : g.cooldown > 0
-        ? "Pulih · " + Math.ceil(g.cooldown) + " dtk"
-        : p.stamina < B.echo.cost
-          ? "Perlu 40 stamina"
-          : "Siap",
+    g.age >= 0 && g.fade > 0
+      ? "Memudar"
+      : g.age >= 0 && g.settle >= 0
+        ? "Berjaga"
+        : g.age >= 0
+          ? "Aktif · " + Math.ceil(B.echo.release - g.age) + " dtk"
+          : g.cooldown > 0
+            ? "Pulih · " + Math.ceil(g.cooldown) + " dtk"
+            : p.stamina < B.echo.cost
+              ? "Perlu 40 stamina"
+              : "Siap",
   );
   el("echo").classList.toggle(
     "ready",
-    g.cooldown === 0 && p.stamina >= B.echo.cost,
+    g.cooldown === 0 && g.age < 0 && p.stamina >= B.echo.cost,
   );
   fx.draw(rendered, sc, clock, dt);
   map(radar, g);

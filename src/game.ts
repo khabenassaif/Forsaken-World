@@ -8,6 +8,8 @@ import {
   spawns,
   lamps,
   clamp,
+  ease,
+  height,
   objects,
   clearPath,
 } from "./world";
@@ -54,11 +56,34 @@ function enemy(p: V, i: number) {
     flash: 0,
     turn: 0,
     patience: 0,
+    poise: 0,
+    span: 0,
     seen: { ...p },
     pattern: "claw" as "claw" | "sweep" | "pulse",
   };
 }
 type Enemy = ReturnType<typeof enemy>;
+export type Shade = V & {
+  side: number;
+  dir: V;
+  next: number;
+  swing: number;
+  walking: boolean;
+};
+/** How far a body has fallen: 0 standing, 1 lying on its back. */
+export function fallen(e: {
+  hp: number;
+  deathAge: number;
+  phase: string;
+  timer: number;
+  span: number;
+}) {
+  if (e.hp <= 0) return ease(e.deathAge / B.corpse.fall);
+  if (e.phase !== "down") return 0;
+  const k = B.knockdown,
+    left = Math.max(0, e.timer);
+  return Math.min(ease((e.span - left) / k.fall), ease(left / k.rise));
+}
 export type Save = {
   schemaVersion: number;
   timestamp: number;
@@ -131,15 +156,24 @@ export class Game {
   training = false;
   intro = 0;
   cooldown = 0;
+  /** Seconds since Gema Ronin was cast, or -1 when no echo walks the valley. */
   age = -1;
+  /** Centre of the rift; the echoes stand at the gates inside it. */
   origin = pos(0, 0);
-  shades: (V & {
-    side: number;
-    dir: V;
-    next: number;
-    swing: number;
-    walking: boolean;
-  })[] = [];
+  gates: V[] = [];
+  /** Age at which the echoes left the fight to keep vigil, or -1 while they fight. */
+  settle = -1;
+  /** How long this vigil lasts: the full rite after a won fight, a breath if time ran out. */
+  vigil = B.echo.vigil;
+  shades: Shade[] = [];
+  /** Where the echoes fell apart, and seconds since they began to. */
+  remains: V[] = [];
+  after = -1;
+  /** Weight of the cinematic close-up, 0..1, and how long the ronin has stood still. */
+  lens = 0;
+  still = 0;
+  /** Moving or fighting during the close-up ends it for the rest of this cast. */
+  broken = false;
   practice() {
     this.training = true;
     this.intro = 1.3;
@@ -167,11 +201,95 @@ export class Game {
     }
     this.intro = 0;
     this.age = 0;
-    this.cooldown = this.training ? B.echo.duration : B.echo.cooldown;
+    this.settle = -1;
+    this.shades = [];
+    this.remains = [];
+    this.after = -1;
+    this.broken = false;
+    // Practice recasts as soon as the echoes are gone; the field cooldown runs from the cast.
+    this.cooldown = this.training ? 0 : B.echo.cooldown;
     this.p.stamina -= B.echo.cost;
     this.staminaDelay = B.staminaRecoveryDelay;
-    this.origin = pos(this.p.x, this.p.z);
+    this.open();
     this.event("rift", this.origin);
+  }
+  /** Living foes an echo may engage: near the ronin and not retreating, closest to `from` first. */
+  foes(from: V) {
+    return this.enemies
+      .filter(
+        (e) =>
+          e.hp > 0 && e.phase !== "return" && dist(e, this.p) < B.echo.range,
+      )
+      .sort((l, r) => dist(from, l) - dist(from, r));
+  }
+  /** The rift opens between the ronin and the nearest foe, or ahead of him. */
+  open() {
+    const p = this.p,
+      skill = B.echo,
+      foe = this.foes(p)[0];
+    const ahead = foe
+      ? unit(foe.x - p.x, foe.z - p.z)
+      : unit(this.dir.x, this.dir.z);
+    const reach = foe
+      ? Math.min(skill.riftReach, Math.max(0, dist(foe, p) - 0.9))
+      : skill.riftReach;
+    const across = pos(-ahead.z, ahead.x);
+    // Each gate is walked out from the ronin so a wall or trunk is never crossed.
+    this.gates = [-1, 1].map((side) => {
+      const gate = pos(p.x, p.z),
+        x = ahead.x * reach + across.x * side * 0.62,
+        z = ahead.z * reach + across.z * side * 0.62;
+      for (let j = 0; j < 12; j++) this.move(gate, x / 12, z / 12);
+      return gate;
+    });
+    this.origin = pos(
+      (this.gates[0].x + this.gates[1].x) / 2,
+      (this.gates[0].z + this.gates[1].z) / 2,
+    );
+  }
+  /** The rift's shock throws nearby spirits off their feet. It wounds no one. */
+  surge() {
+    this.event("surge", this.origin);
+    for (const e of this.enemies)
+      if (
+        e.hp > 0 &&
+        e.phase !== "return" &&
+        dist(e, this.origin) <= B.echo.riftRadius &&
+        clearPath(this.origin, e)
+      )
+        this.topple(e, this.origin, B.echo.riftLie);
+  }
+  /** Knock a spirit onto its back, away from the source. A boss keeps its feet. */
+  topple(e: Enemy, source: V, lie = B.knockdown.lie) {
+    if (e.type !== "spirit" || e.hp <= 0 || e.phase === "down" || e.poise > 0)
+      return false;
+    const away = unit(e.x - source.x, e.z - source.z),
+      k = B.knockdown;
+    e.dir = pos(-away.x, -away.z);
+    e.recoil = pos(away.x * k.push, away.z * k.push);
+    e.phase = "down";
+    e.span = e.timer = k.fall + lie + k.rise;
+    this.event("topple", e);
+    return true;
+  }
+  /** The post an echo keeps during its vigil: in front of the ronin, facing out. */
+  post(a: Shade) {
+    return pos(this.p.x + a.side * B.echo.apart, this.p.z + B.echo.ahead);
+  }
+  /** 0 while an echo condenses inside the rift, 1 once it stands whole. */
+  get form() {
+    return this.age < 0 ? 0 : ease((this.age - B.echo.appear) / B.echo.form);
+  }
+  /** 0 until the vigil ends, then 1 as the echoes finish falling apart. */
+  get fade() {
+    if (this.age < 0 || this.settle < 0) return 0;
+    return clamp((this.age - this.settle - this.vigil) / B.echo.dissolve, 0, 1);
+  }
+  /** Where the close-up looks: the vigil first, then the ronin alone, head to heel. */
+  get lensPoint() {
+    const alone = this.after >= 0 ? ease(this.after / 1.4) : 0,
+      ground = height(this.p.x, this.p.z);
+    return pos(this.p.x, this.p.z - ground * alone - 0.15 - 1.2 * alone);
   }
   companions() {
     const dt = B.step,
@@ -182,46 +300,81 @@ export class Game {
       this.intro = Math.max(0, this.intro - dt);
       if (this.intro === 0) this.cast();
     }
+    this.afterglow(dt);
     if (this.age < 0) return;
     const previousAge = this.age;
-    this.age += dt;
-    if (previousAge < skill.anticipation && this.age >= skill.anticipation) {
-      this.event("surge", this.origin);
-    }
-    if (this.age >= skill.duration) {
-      this.shades = [];
-      this.age = -1;
-      this.event("fade", p);
-      return;
-    }
-    if (this.age < skill.appear) return;
+    const t = (this.age += dt);
+    if (previousAge < skill.anticipation && t >= skill.anticipation)
+      this.surge();
+    if (t < skill.appear) return;
     if (!this.shades.length) {
-      for (let side of [-1, 1]) {
-        const a = {
-          ...this.origin,
-          side,
-          dir: pos(0, -1),
-          next: 1.8 + side * 0.12,
+      this.gates.forEach((gate, i) => {
+        const foe = this.foes(gate)[0];
+        this.shades.push({
+          ...gate,
+          side: i ? 1 : -1,
+          dir: foe
+            ? unit(foe.x - gate.x, foe.z - gate.z)
+            : pos(this.dir.x, this.dir.z),
+          next: skill.emerge + i * 0.12,
           swing: 0,
           walking: false,
-        };
-        for (let j = 0; j < 10; j++) this.move(a, side * 0.084, -0.06);
-        this.shades.push(a);
-      }
+        });
+      });
       this.event("arrive", p);
     }
+    if (this.settle >= 0 && t >= this.settle + this.vigil) {
+      if (!this.remains.length) {
+        // The echoes fall apart where they stand and their glyphs spill toward
+        // the ronin, where they stay on the ground through the afterglow.
+        this.remains = this.shades.map((a) =>
+          pos(a.x + (p.x - a.x) * 0.45, a.z + (p.z - a.z) * 0.45),
+        );
+        this.after = 0;
+        for (const a of this.shades) {
+          a.walking = false;
+          this.event("dissolve", a);
+        }
+      }
+      if (t >= this.settle + this.vigil + skill.dissolve) {
+        this.shades = [];
+        this.age = -1;
+        this.settle = -1;
+        this.event("fade", p);
+      }
+      return;
+    }
+    if (t < skill.emerge) {
+      // Still inside the rift: they stand and watch the nearest foe.
+      for (const a of this.shades) {
+        const foe = this.foes(a)[0];
+        a.walking = false;
+        if (foe) a.dir = unit(foe.x - a.x, foe.z - a.z);
+      }
+      return;
+    }
+    const near = this.foes(p),
+      foes = t < skill.release ? near : [];
+    if (this.settle < 0 && !foes.length) {
+      this.settle = t;
+      // Out of time with the fight unfinished, they do not stand idle beside it.
+      this.vigil = near.length ? skill.vigilCut : skill.vigil;
+      this.event("rally", p);
+    } else if (this.settle >= 0 && foes.length) {
+      // A new threat before the vigil ends calls them back to the fight.
+      this.settle = -1;
+    } else if (this.settle >= 0 && near.length)
+      this.vigil = Math.min(this.vigil, t - this.settle + skill.vigilCut);
     const reserved = new Set<number>();
     for (let a of this.shades) {
       a.swing = Math.max(0, a.swing - dt);
-      const foes = this.enemies
-        .filter((e) => e.hp > 0 && e.phase !== "return" && dist(e, p) < 8.5)
-        .sort((l, r) => dist(a, l) - dist(a, r));
-      const target =
-        this.age < skill.release
-          ? foes.find((t) => !reserved.has(t.id)) || foes[0]
-          : undefined;
-      if (target) reserved.add(target.id);
-      let dest = pos(p.x + a.side * 0.87, p.z + 1.08);
+      let target: Enemy | undefined;
+      if (this.settle < 0) {
+        const mine = this.foes(a);
+        target = mine.find((e) => !reserved.has(e.id)) || mine[0];
+        if (target) reserved.add(target.id);
+      }
+      let dest = this.post(a);
       if (target) {
         const approach =
           Math.atan2(p.z - target.z, p.x - target.x) + a.side * 0.65;
@@ -238,26 +391,57 @@ export class Game {
           ? unit(target.x - a.x, target.z - a.z)
           : a.walking
             ? u
-            : this.dir;
-      if (this.age < 1.3 || this.age > 8.7) continue;
+            : unit(a.side * 0.3, 1);
       if (a.walking) {
         let speed = Math.min(d, dt * (target ? 4.6 : 7.6));
         this.move(a, u.x * speed, u.z * speed);
       }
       if (
         target &&
-        target.phase !== "return" &&
         dist(a, target) < skill.reach &&
         clearPath(a, target) &&
-        this.age >= a.next
+        t >= a.next
       ) {
-        a.next = this.age + skill.interval;
+        a.next = t + skill.interval;
         a.swing = 0.38;
         this.event("cut", a);
         this.damage(target, skill.power, a, "echo");
       }
-      if (this.age >= 8.7 - dt && this.age < 8.7) this.event("dissolve", a);
     }
+  }
+  /**
+   * The close-up after a won fight. It builds only while the ronin stands
+   * still and out of danger, and any step or blow lets it go for this cast.
+   */
+  afterglow(dt: number) {
+    const skill = B.echo;
+    if (this.after >= 0) {
+      this.after += dt;
+      if (this.after >= skill.dissolve + skill.afterglow + 1) {
+        this.after = -1;
+        this.remains = [];
+      }
+    }
+    // Only a vigil or its afterglow needs to know whether the ronin is at rest.
+    const watching = this.settle >= 0 || this.after >= 0 || this.lens > 0;
+    const calm =
+      watching &&
+      this.mode === "playing" &&
+      this.state === "idle" &&
+      Math.hypot(this.velocity.x, this.velocity.z) < 0.05 &&
+      !this.inCombat;
+    this.still = calm ? this.still + dt : 0;
+    if (!calm && this.lens > 0.25) this.broken = true;
+    // The vigil only leans in; the full close-up waits for the echoes to fall.
+    let want = 0;
+    if (this.after >= 0 && this.after < skill.dissolve + skill.afterglow)
+      want = 1;
+    else if (this.settle >= 0 && this.age >= 0)
+      want = 0.45 * ease((this.age - this.settle - 1) / 1.6);
+    if (this.broken || this.still < 0.35) want = 0;
+    const rate = want > this.lens ? 1.1 : 3.5;
+    this.lens += (want - this.lens) * (1 - Math.exp(-dt * rate));
+    if (this.lens < 1e-4) this.lens = 0;
   }
   enemies = spawns.map(enemy);
   defeated: number[] = [];
@@ -511,11 +695,16 @@ export class Game {
     this.hitstop = Math.max(this.hitstop, B.hitstop[impact]);
     e.flash = 0.13;
     this.event("hit", e, power);
-    if (e.hp > 0 && e.type === "spirit") {
-      e.phase = "stagger";
-      e.timer = B.spiritStagger;
+    // A downed spirit takes the blow where it lies; nothing keeps it down longer.
+    if (e.hp > 0 && e.type === "spirit" && e.phase !== "down") {
+      if (impact !== "echo" || !this.topple(e, source)) {
+        e.phase = "stagger";
+        e.timer = B.spiritStagger;
+      }
     }
     if (e.hp == 0) {
+      // The body falls onto its back, away from the blow that ended it.
+      e.dir = pos(-away.x, -away.z);
       this.defeated.push(e.id);
       if (this.training) {
         this.event("vanish", e);
@@ -537,7 +726,7 @@ export class Game {
       }
     }
   }
-  ai(e: Enemy) {
+  ai(e: Enemy, hold = false) {
     let t = B.step,
       p = this.p,
       d = dist(p, e),
@@ -553,6 +742,15 @@ export class Game {
     }
     e.timer -= t;
     e.patience = Math.max(0, e.patience - t);
+    e.poise = Math.max(0, e.poise - t);
+    if (e.phase === "down") {
+      if (e.timer > 0) return;
+      // Back on its feet, it cannot be thrown again for a moment.
+      e.phase = "idle";
+      e.timer = 0;
+      e.poise = B.knockdown.poise;
+    }
+    if (hold) return;
     if (
       e.phase === "chase" &&
       (d > def.aggro + B.enemyDisengageMargin ||
@@ -689,7 +887,11 @@ export class Game {
       return;
     }
     for (const enemy of this.enemies) {
-      if (enemy.hp <= 0) enemy.deathAge = Math.min(1, enemy.deathAge + B.step);
+      if (enemy.hp <= 0)
+        enemy.deathAge = Math.min(
+          B.corpse.linger + B.corpse.fade,
+          enemy.deathAge + B.step,
+        );
     }
     if (this.mode != "playing") return;
     this.previous.clear();
@@ -780,13 +982,11 @@ export class Game {
       ((this.state === "move" ? (-turn / (B.turnSpeed * dt)) * 0.14 : 0) -
         this.lean) *
       Math.min(1, dt * 10);
+    // Practice targets wait out the intro and the rift, though a fall still plays out.
+    const hold =
+      this.training &&
+      (this.intro > 0 || (this.age >= 0 && this.age < B.echo.emerge));
     for (let e of this.enemies)
-      if (
-        e.hp > 0 &&
-        this.mode == "playing" &&
-        (!this.training ||
-          (this.intro === 0 && (this.age < 0 || this.age > 1.35)))
-      )
-        this.ai(e);
+      if (e.hp > 0 && this.mode == "playing") this.ai(e, hold);
   }
 }

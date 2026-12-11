@@ -45,6 +45,30 @@ Serangan punya buffer input 0,28 detik, jadi tekanan di akhir recovery tetap
 terbaca. Recovery serangan boleh dibatalkan dengan menghindar, tapi active
 frame-nya tidak.
 
+## Gema Ronin
+
+`Q` memanggil dua gema merah (40 stamina, pulih 18 detik). Urutannya:
+
+1. **Celah terbuka** di antara Ronin dan roh terdekat, berupa garis cahaya
+   lebar. Gelombangnya menjatuhkan roh di dekatnya tanpa melukai.
+2. **Gema mewujud di dalam celah**, menunggu, lalu keluar sekitar 2 detik
+   setelah dipanggil. Celah menipis menjadi garis lalu menutup.
+3. **Bertarung** selama masih ada roh dalam jangkauan, paling lama sampai detik
+   ke-8,6. Tebasan gema menjatuhkan roh. Roh yang sedang jatuh tetap bisa
+   dilukai, tapi tidak bisa dijatuhkan lagi sampai sempat berdiri sebentar.
+4. **Berjaga** di depan Ronin setelah pertarungan dimenangkan. Kalau musuh baru
+   datang sebelum waktunya habis, gema kembali bertarung. Kalau waktunya habis
+   saat pertarungan belum selesai, gema langsung memudar.
+5. **Memudar** menjadi serpihan glyph merah yang tertinggal di tanah.
+6. **Close-up**: kamera mendekat ke Ronin dengan halo putih, selama Ronin diam
+   dan tidak ada musuh di dekatnya. Bergerak, menyerang, atau terkena serangan
+   langsung mengembalikan kamera. HUD meredup selama close-up.
+
+Musuh yang kalah jatuh telentang menjauhi pukulan terakhir dan tetap tergeletak
+sekitar 28 detik sebelum hancur menjadi debu. Mayat tidak dihitung sebagai
+musuh, tidak muncul di peta, dan tidak memberi hadiah lagi. Pengaturan
+_Gerak kamera · Tenang_ mematikan seluruh zoom.
+
 ## Progres dan souls
 
 - Tiap roh memberi 25 XP dan 5 souls; Ash Guardian memberi 100 XP dan 50 souls.
@@ -86,7 +110,9 @@ Sudah ada:
 
 - Chapter I penuh: lima roh, Ash Guardian dua fase, akhir chapter.
 - Empat lentera sebagai checkpoint, simpan/lanjutkan, ulang checkpoint.
-- Gema Ronin, stamina, kelaparan, ransum, XP, level, souls, boon.
+- Gema Ronin dengan celah, gema yang berjaga lalu memudar, close-up, roh yang
+  bisa dijatuhkan, dan mayat yang tertinggal.
+- Stamina, kelaparan, ransum, XP, level, souls, boon.
 - Peta kecil, penunjuk arah, HUD, tas, jeda, pengaturan grafis dan suara.
 - Latihan Gema, kontrol sentuh, jeda otomatis saat tab tidak aktif,
   pemulihan saat konteks WebGL hilang.

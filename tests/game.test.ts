@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, upgrade, valid } from "../src/game";
+import { Game, fallen, upgrade, valid } from "../src/game";
 import { physics } from "../src/physics";
 import {
   dist,
@@ -343,7 +343,8 @@ test("Obstacles block katana, enemy strikes, and summoned attacks", () => {
     e.dir = pos(1, 0);
     g.step();
     assert.equal(g.p.hp, 100);
-    g.age = 2;
+    // Out of the rift and fighting, an echo still cannot cut through a trunk.
+    g.age = B.echo.emerge + 0.5;
     g.shades = [
       { ...g.p, side: 1, dir: pos(-1, 0), next: 0, swing: 0, walking: false },
     ];
@@ -789,4 +790,213 @@ test("Guidance follows remaining objectives and directs endangered Ronin to rest
   g.p.hp = 100;
   g.enemies = [];
   assert.equal(g.guidance, null);
+});
+
+/** A ronin at (1, 5) with a single spirit two steps ahead of him. */
+function duel(events: string[] = []) {
+  const g = new Game(move, (message) => events.push(message));
+  g.enemies = g.enemies.slice(0, 1);
+  const spirit = g.enemies[0];
+  Object.assign(g.p, pos(1, 5));
+  Object.assign(spirit, pos(1, 3));
+  spirit.home = pos(1, 3);
+  return { g, spirit, events };
+}
+test("Gema Ronin opens a rift toward the foe and holds the echoes in it until they emerge", () => {
+  const { g, spirit, events } = duel();
+  g.press("echo");
+  g.step();
+  // The rift tears open between the ronin and the spirit, not on top of him.
+  assert.ok(g.origin.z < g.p.z && g.origin.z > spirit.z);
+  run(g, Math.ceil(B.echo.appear / B.step));
+  assert.equal(g.shades.length, 2);
+  const held = g.shades.map((a) => pos(a.x, a.z));
+  run(g, Math.floor((B.echo.emerge - B.echo.appear) / B.step) - 2);
+  g.shades.forEach((a, i) => assert.ok(dist(a, held[i]) < 1e-9));
+  assert.equal(events.includes("cut"), false);
+  assert.ok(g.form > 0.99);
+  run(g, 60);
+  assert.ok(events.includes("cut"));
+});
+test("The rift's surge topples a nearby spirit without wounding it, never the Guardian", () => {
+  const { g, spirit, events } = duel();
+  g.press("echo");
+  run(g, Math.ceil(B.echo.anticipation / B.step) + 2);
+  assert.equal(spirit.phase, "down");
+  assert.equal(spirit.hp, B.spirit.hp);
+  assert.ok(events.includes("topple"));
+  const k = B.knockdown,
+    span = k.fall + B.echo.riftLie + k.rise;
+  const winds = events.filter((m) => m === "wind").length;
+  run(g, Math.floor((span - 0.12) / B.step));
+  // Lying down it cannot start a strike, though the ronin stands in reach.
+  assert.equal(spirit.phase, "down");
+  assert.equal(events.filter((m) => m === "wind").length, winds);
+  assert.ok(fallen(spirit) > 0 && fallen(spirit) < 1);
+  run(g, 12);
+  assert.notEqual(spirit.phase, "down");
+  assert.ok(spirit.poise > 0);
+  assert.equal(g.p.hp, 100);
+  const guarded = boss(),
+    guardian = guarded.enemies[0];
+  Object.assign(guarded.p, pos(guardian.x, guardian.z + 2.4));
+  guarded.press("echo");
+  run(guarded, 40);
+  assert.notEqual(guardian.phase, "down");
+});
+test("Echo cuts topple a spirit, but a fallen spirit is wounded, never juggled", () => {
+  const g = new Game(move),
+    e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(e, pos(1, 3));
+  e.home = pos(1, 3);
+  g.damage(e, 10, pos(1, 5), "echo");
+  assert.equal(e.phase, "down");
+  // It falls onto its back, away from the echo that cut it.
+  assert.ok(e.dir.z > 0.99);
+  const timer = e.timer;
+  g.damage(e, 10, pos(1, 5), "echo");
+  g.damage(e, 5, pos(1, 5), "light");
+  assert.equal(e.phase, "down");
+  assert.equal(e.timer, timer);
+  assert.equal(e.hp, B.spirit.hp - 25);
+  run(g, Math.ceil(timer / B.step) + 12);
+  assert.notEqual(e.phase, "down");
+  // Just back on its feet, another cut only staggers it.
+  g.damage(e, 5, pos(1, 5), "echo");
+  assert.equal(e.phase, "stagger");
+});
+test("A defeated spirit lies where it fell and crumbles long after, granting nothing more", () => {
+  const g = new Game(move),
+    e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(e, pos(1, 3));
+  e.home = pos(1, 3);
+  g.damage(e, 100, pos(1, 5), "heavy");
+  assert.equal(e.hp, 0);
+  assert.ok(e.dir.z > 0.99);
+  run(g, 60);
+  assert.equal(fallen(e), 1);
+  Object.assign(g.p, pos(1, 4));
+  assert.equal(g.foes(g.p).length, 0);
+  assert.equal(g.inCombat, false);
+  run(g, Math.ceil(B.corpse.linger / B.step));
+  assert.ok(e.deathAge >= B.corpse.linger - 0.2);
+  assert.ok(e.deathAge <= B.corpse.linger + B.corpse.fade);
+  run(g, Math.ceil(B.corpse.fade / B.step) + 20);
+  assert.equal(e.deathAge, B.corpse.linger + B.corpse.fade);
+  assert.equal(g.p.xp, B.spirit.xp);
+  assert.equal(g.defeated.length, 1);
+});
+test("With the fight won the echoes keep vigil before the ronin, then fall into remnants", () => {
+  const { g, spirit, events } = duel();
+  g.press("echo");
+  let settled = -1;
+  for (let i = 0; i < 60 * 8 && settled < 0; i++) {
+    g.step();
+    if (g.settle >= 0) settled = g.age;
+  }
+  assert.equal(spirit.hp, 0);
+  assert.ok(events.includes("rally"));
+  run(g, 60);
+  for (const a of g.shades) {
+    assert.ok(dist(a, g.post(a)) < 0.15);
+    assert.ok(a.z > g.p.z);
+    assert.ok(a.dir.z > 0.9);
+  }
+  const posts = g.shades.map((a) => pos(a.x, a.z));
+  run(g, Math.ceil((settled + B.echo.vigil - g.age) / B.step) + 1);
+  assert.ok(g.fade > 0);
+  // Their glyphs spill from where each stood toward the ronin.
+  g.remains.forEach((r, i) =>
+    assert.ok(
+      Math.abs(dist(r, posts[i]) + dist(r, g.p) - dist(posts[i], g.p)) < 1e-9,
+    ),
+  );
+  assert.equal(events.filter((m) => m === "dissolve").length, 2);
+  run(g, Math.ceil(B.echo.dissolve / B.step) + 1);
+  assert.equal(g.age, -1);
+  assert.equal(g.shades.length, 0);
+  assert.equal(g.remains.length, 2);
+  assert.ok(g.after > 0);
+  run(g, Math.ceil((B.echo.afterglow + 1) / B.step) + 1);
+  assert.equal(g.after, -1);
+  assert.equal(g.remains.length, 0);
+  assert.equal(g.p.xp, B.spirit.xp);
+});
+test("A threat before the vigil ends calls the echoes back to the fight", () => {
+  const { g } = duel();
+  const late = new Game(move).enemies[1];
+  Object.assign(late, pos(-14, -14));
+  late.home = pos(-14, -14);
+  g.enemies.push(late);
+  g.press("echo");
+  for (let i = 0; i < 60 * 8 && g.settle < 0; i++) g.step();
+  assert.ok(g.settle >= 0 && g.age < B.echo.release);
+  Object.assign(late, pos(1, 2.6));
+  late.home = pos(1, 2.6);
+  g.step();
+  assert.equal(g.settle, -1);
+  assert.equal(g.fade, 0);
+});
+test("The close-up builds only on a still ronin and lets go for good once he moves", () => {
+  const { g } = duel();
+  g.press("echo");
+  g.step();
+  for (let i = 0; i < 60 * 14 && g.age >= 0; i++) g.step();
+  assert.equal(g.age, -1);
+  assert.ok(g.lens > 0.6);
+  run(g, 120);
+  assert.ok(g.lens > 0.9);
+  run(g, 20, 1, 0);
+  assert.ok(g.lens < 0.5);
+  run(g, 150);
+  assert.ok(g.lens < 0.01);
+  const restless = duel().g;
+  restless.press("echo");
+  restless.step();
+  for (let i = 0; i < 60 * 14 && restless.age >= 0; i++)
+    restless.step(Math.sin(i / 20) * 0.4, Math.cos(i / 20) * 0.4);
+  assert.ok(restless.lens < 0.05);
+});
+test("Practice targets hold through the rift while a toppled one still falls", () => {
+  const g = new Game(move);
+  g.practice();
+  run(g, Math.ceil(1.3 / B.step) + 1);
+  assert.equal(g.age >= 0, true);
+  // Each practice cast sets out fresh targets.
+  const [near, far] = g.enemies;
+  const farFrom = pos(far.x, far.z);
+  run(g, Math.ceil(B.echo.anticipation / B.step) + 30);
+  assert.equal(near.phase, "down");
+  assert.ok(fallen(near) > 0.99);
+  assert.equal(far.phase, "idle");
+  assert.ok(dist(far, farFrom) < 1e-9);
+  run(g, Math.ceil((B.echo.emerge - g.age) / B.step) + 60);
+  assert.ok(dist(far, farFrom) > 0.05 || far.phase !== "idle");
+});
+test("Echoes whose time runs out mid-fight fade at once instead of keeping vigil", () => {
+  const guarded = boss(),
+    guardian = guarded.enemies[0];
+  Object.assign(guarded.p, pos(guardian.x, guardian.z + 2.6));
+  guarded.press("echo");
+  guarded.step();
+  // Keep the ronin standing so only the echoes' timeline is under test.
+  for (let i = 0; i < 60 * 12 && guarded.settle < 0; i++) {
+    guarded.p.hp = 100;
+    guarded.step();
+  }
+  assert.ok(guardian.hp > 0);
+  assert.ok(guarded.age >= B.echo.release);
+  assert.equal(guarded.vigil, B.echo.vigilCut);
+  for (
+    let i = 0;
+    i < Math.ceil((B.echo.vigilCut + B.echo.dissolve) / B.step) + 2;
+    i++
+  ) {
+    guarded.p.hp = 100;
+    guarded.step();
+  }
+  assert.equal(guarded.age, -1);
+  assert.ok(guarded.lens < 0.05);
 });

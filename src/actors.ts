@@ -13,6 +13,23 @@ export type GlyphBatch = {
   ) => void;
 };
 export type Role = "hero" | "echo" | "wraith" | "guardian";
+export type Pose = {
+  walk?: boolean | number;
+  flash?: boolean;
+  swing?: number;
+  roll?: number;
+  side?: number;
+  lean?: number;
+  gait?: number;
+  /** 0..1: the glyphs scatter into dust that settles on the ground. */
+  dissolve?: number;
+  /** 0 standing, 1 lying on its back with the head away from the blow. */
+  fall?: number;
+  /** Brightness of the whole figure; the fallen read darker than the living. */
+  dim?: number;
+  /** A small flame carried low in the off hand. */
+  torch?: boolean;
+};
 // Ring samples are local joint cross-sections. Local +z looks towards the target.
 export function actor(
   b: GlyphBatch,
@@ -20,38 +37,46 @@ export function actor(
   dir: V,
   role: Role,
   t: number,
-  walk: boolean | number,
-  flash: boolean,
-  swing = 0,
-  roll = 0,
-  age = -1,
-  side = 0,
-  lean = 0,
-  gait?: number,
-  dissolve = 0,
+  pose: Pose = {},
 ) {
+  const {
+    walk = false,
+    flash = false,
+    swing = 0,
+    roll = 0,
+    side = 0,
+    lean = 0,
+    gait,
+    dissolve = 0,
+    fall = 0,
+    dim = 1,
+    torch = false,
+  } = pose;
   const hero = role === "hero",
     echo = role === "echo",
     boss = role === "guardian";
   const F = dir.x || dir.z ? dir : { x: 0, z: 1 },
     s = hero ? 1 : boss ? 1.46 : echo ? 0.88 : 0.84;
   const phase = (gait ?? t * 12) + side * 1.7,
-    weight = Number(walk),
+    weight = Number(walk) * (1 - fall),
     step = Math.sin(phase) * weight,
-    tilt = Math.sin(Math.PI * roll);
+    tilt = Math.sin(Math.PI * roll),
+    alive = 1 - fall,
+    // Lying on its back: rotate about the heels so the head lands behind.
+    tip = fall * 1.47,
+    tipCos = Math.cos(tip),
+    tipSin = Math.sin(tip);
   const base =
     height(v.x, v.z) +
     0.035 +
-    (0.042 * Math.abs(step) + (1 - weight) * 0.018 * Math.sin(t * 3)) +
-    (echo ? Math.max(0, 1.3 - age) * 3 : 0);
+    (0.042 * Math.abs(step) + (1 - weight) * 0.018 * Math.sin(t * 3)) * alive +
+    fall * 0.2;
   const ink = hero ? 0xbed8ea : echo ? 0xff405f : boss ? 0xee6541 : 0x867ea5;
   const edge = hero ? 0xf6ffff : echo ? 0xff9caa : boss ? 0xffdb89 : 0xc4bbee;
   const dark = hero ? 0x4e6895 : echo ? 0xa11433 : boss ? 0x98422d : 0x56476c;
   const accent = hero ? 0x78e4ff : echo ? 0xffede8 : 0xff5951;
-  const collapse = Math.max(
-    dissolve,
-    echo ? clamp((age - 8.65) / 0.68, 0, 1) : 0,
-  );
+  const collapse = clamp(dissolve, 0, 1),
+    ash = echo ? 0xd75676 : 0x3a3446;
   let n = 0;
   function dot(
     x: number,
@@ -75,7 +100,7 @@ export function actor(
         Math.sin(i * 24) * collapse * (1 - collapse) * 0.45;
       ch = i % 3 ? "o" : ".";
     }
-    const cloth = Math.max(0, 1 - y / 1.15);
+    const cloth = Math.max(0, 1 - y / 1.15) * alive;
     x += Math.sin(t * 2.5 - y * 4.5 + side) * cloth * (0.018 + weight * 0.035);
     z += Math.sin(t * 2 - y * 5) * cloth * 0.025;
     if (y > 0.9) {
@@ -86,6 +111,11 @@ export function actor(
     }
     z += tilt * (y - 0.4) * 0.47 + weight * 0.065 * y;
     x += lean * y;
+    if (fall) {
+      const lifted = y * tipCos + z * tipSin;
+      z = z * tipCos - y * tipSin;
+      y = Math.max(0.02, lifted);
+    }
     const X = (x * F.z + z * F.x) * s,
       Z = (z * F.z - x * F.x) * s;
     b.add(
@@ -94,8 +124,8 @@ export function actor(
       v.z + Z,
       size * s,
       ch,
-      flash ? 0xffffff : dissolve > 0 ? 0xd75676 : c,
-      k,
+      flash ? 0xffffff : collapse > 0 ? ash : c,
+      k * dim,
     );
   }
   function ring(
@@ -224,6 +254,28 @@ export function actor(
           edge,
           0.145,
         );
+  }
+  if (torch) {
+    // A teardrop of flame above the off hand: a white-gold core, an orange
+    // body and red tongues that flicker at the tip.
+    for (let i = 0; i < 18; i++) {
+      const f = (i % 6) / 5,
+        ring = Math.floor(i / 6),
+        flick = Math.sin(t * 19 + i * 2.1),
+        a = i * 2.4 + t * 6,
+        r =
+          (0.03 + 0.06 * Math.sin(Math.PI * Math.min(1, f + 0.15))) *
+          (1 - ring * 0.3);
+      dot(
+        -0.47 + Math.cos(a) * r + 0.03 * flick * f,
+        0.97 + f * 0.36 + 0.035 * Math.sin(t * 23 + i),
+        0.11 + Math.sin(a) * r * 0.6,
+        f < 0.3 ? "*" : f < 0.8 ? "^" : "'",
+        ring === 2 || f < 0.25 ? 0xfff2c2 : f < 0.65 ? 0xffa13a : 0xff5a28,
+        0.15 - f * 0.06,
+        1.8,
+      );
+    }
   }
   if (hero || echo || boss) {
     for (let i = 0; i < 27; i++) {
