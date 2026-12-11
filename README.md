@@ -135,6 +135,14 @@ mengikuti langkah, dan cakarnya membuka dan menutup. Pukulan melempar badan
 menjauh dari sisi datangnya: dari kanan badan miring ke kiri, dari belakang
 badan terdorong ke depan.
 
+Saat berjalan, pinggul berputar berlawanan arah dengan bahu, dan pinggul di
+atas kaki yang terayun turun sedikit. Saat berbalik di tempat, kaki ikut
+melangkah memutar, jadi badan tidak lagi berputar di atas kaki yang diam.
+Katana punya pegas sendiri yang lebih longgar daripada tangan: bilahnya
+tertinggal saat tebasan dimulai dan sedikit melewati target di akhir. Setelah
+bertarung atau berlari, napas figur lebih dalam dan cepat, lalu tenang
+kembali dalam beberapa detik.
+
 Glyph digambar melingkari tiap tulang (`src/actors.ts`): hakama yang terbelah
 mengikuti kaki, kimono dengan obi, lengan baju yang menggantung, topi, syal,
 dan katana dua tangan. Ragdoll (`src/ragdoll.ts`) adalah simulasi Verlet

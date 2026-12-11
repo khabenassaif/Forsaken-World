@@ -112,6 +112,8 @@ export type Motion = {
   run?: number;
   /** No foe near: the blade rides low at the side and the off hand swings free. */
   relaxed?: boolean;
+  /** 0..1: how hard the figure has been working; it breathes harder after. */
+  effort?: number;
   /** Where the head turns, relative to the body: yaw left-positive, pitch down-positive. */
   look?: { yaw: number; pitch: number };
   /** Local direction a blow came from; the body is thrown away from it. */
@@ -306,7 +308,10 @@ export function pose(role: Role, m: Motion): Rig {
   }
   const roll = Math.sin(Math.PI * Math.min(1, Math.max(0, m.roll ?? 0))),
     hit = Math.min(1, Math.max(0, m.hit ?? 0)),
-    breath = Math.sin(t * 2.6 + side * 1.7);
+    effort = Math.min(1, Math.max(0, m.effort ?? 0)),
+    // Breath quickens and deepens after a fight.
+    breath =
+      Math.sin(t * (2.6 + 2.2 * effort) + side * 1.7) * (1 + 2.2 * effort);
   const lunge = Math.max(k.lunge, Math.abs(claws) * (claws > 0 ? 1 : 0), roll),
     crouch =
       k.crouch +
@@ -320,7 +325,8 @@ export function pose(role: Role, m: Motion): Rig {
       body.hunch +
       walk * (wraith ? 0.2 : 0.04) +
       run * 0.12 +
-      roll * 0.55 -
+      roll * 0.55 +
+      effort * 0.06 -
       hit * 0.38 * (m.hitFrom ? m.hitFrom.z : 1) +
       (claws > 0 ? claws * 0.55 : claws * 0.3),
     yaw = k.yaw * (1 - roll) + Math.sin(phase) * walk * 0.12,
@@ -375,10 +381,14 @@ export function pose(role: Role, m: Motion): Rig {
   const shoulderL = add(shoulderBase, mul(right, -body.shoulder)),
     shoulderR = add(shoulderBase, mul(right, body.shoulder));
 
-  // Hips turn only a little with the shoulders.
-  const hipRight = norm(v3(Math.cos(yaw * 0.3), 0, Math.sin(yaw * 0.3)));
-  const hipL = add(pelvis, mul(hipRight, -body.hip)),
-    hipR = add(pelvis, mul(hipRight, body.hip));
+  // Hips turn only a little with a cut, and against the shoulders in a walk:
+  // the hip of the leg swinging forward goes with it. The hip over the
+  // swinging leg drops a little as the other takes the weight.
+  const hipYaw = k.yaw * (1 - roll) * 0.3 - Math.sin(phase) * walk * 0.16,
+    hipRight = norm(v3(Math.cos(hipYaw), 0, Math.sin(hipYaw))),
+    drop = Math.cos(phase) * walk * 0.025;
+  const hipL = add(add(pelvis, mul(hipRight, -body.hip)), v3(0, -drop, 0)),
+    hipR = add(add(pelvis, mul(hipRight, body.hip)), v3(0, drop, 0));
 
   // Feet: a planted stance, a stride while moving, a lunge for a cut.
   const ankle = 0.07,
@@ -538,6 +548,17 @@ export function place(
       ground + p.y * scale,
       at.z + (p.z * F.z - p.x * F.x) * scale,
     ),
+  );
+}
+/**
+ * How much stepping to show. Moving, it grows with speed; turning on the
+ * spot, the feet still shuffle round instead of the body spinning on them.
+ */
+export function stepWeight(speed: number, spin: number, planted: boolean) {
+  if (planted) return 0;
+  return Math.max(
+    Math.min(1, speed / 1.1),
+    Math.min(0.6, Math.max(0, Math.abs(spin) - 1) * 0.3),
   );
 }
 /** Turn a local direction to the world (no scale, no offset). */

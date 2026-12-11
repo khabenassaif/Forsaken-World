@@ -6,6 +6,7 @@ import {
   place,
   orient,
   scaleOf,
+  stepWeight,
   vec,
   ELBOW_R,
   HAND_R,
@@ -27,6 +28,10 @@ type Memory = {
   /** Smoothed head turn and tilt. */
   yaw?: number;
   pitch?: number;
+  /** Recent exertion, 0..1, for heavier breathing after a fight. */
+  effort?: number;
+  /** Blade direction velocity, so a cut's blade follows through. */
+  spinBlade?: P3;
   joints?: P3[];
   /** Joint velocities of the spring that carries the pose. */
   vel?: Float64Array;
@@ -60,6 +65,15 @@ function toward(dir: V, x: number, z: number) {
   const F = dir.x || dir.z ? dir : { x: 0, z: 1 },
     l = Math.hypot(x, z) || 1;
   return { x: (x * F.z - z * F.x) / l, z: (x * F.x + z * F.z) / l };
+}
+/** Where the nearest foe stands, in the hero's own frame: the blow came from there. */
+function struck(
+  enemies: { x: number; z: number; hp: number }[],
+  at: V,
+  dir: V,
+) {
+  const e = nearest(enemies, at, 4);
+  return e ? toward(dir, e.x - at.x, e.z - at.z) : undefined;
 }
 /** The closest living foe within range, if any. */
 function nearest(
@@ -981,6 +995,10 @@ export class Scene {
                 : undefined,
         roll: action === "dodge" ? clock / B.dodge.end : 0,
         hit: action === "hit" ? clamp(1 - clock / 0.22, 0, 1) : 0,
+        hitFrom:
+          action === "hit"
+            ? struck(enemies, p, game?.visualDir ?? dir)
+            : undefined,
         relaxed: !!game && !game.inCombat && game.age < 0,
       },
       { flash: action === "hit" },
@@ -1076,9 +1094,18 @@ export class Scene {
     // A walk reaches full stride at a stroll; running only quickens it.
     const full = pace[role],
       run = clamp((mem.speed - B.walk) / Math.max(0.1, full - B.walk), 0, 1),
-      weight = planted ? 0 : Math.min(1, mem.speed / 1.1),
+      weight = stepWeight(mem.speed, mem.spin, planted),
       cadence = 6.4 + 6.4 * run;
     if (weight > 0.02) mem.gait += cadence * dt;
+    // Strikes and running tire the body; it recovers over a few seconds.
+    if (dt > 0) {
+      const work = (m.act || m.roll ? 0.45 : 0) + run * 0.12;
+      mem.effort = clamp(
+        (mem.effort ?? 0) + (work > 0 ? work : -0.14) * dt,
+        0,
+        1,
+      );
+    }
     const rig = pose(role, {
       ...m,
       run,
@@ -1089,6 +1116,7 @@ export class Scene {
       gait: mem.gait,
       stride: Math.min(0.46, mem.speed / cadence / scale),
       look: m.look ?? { yaw: mem.yaw!, pitch: mem.pitch! },
+      effort: m.effort ?? mem.effort ?? 0,
     });
     // Each joint rides a lightly underdamped spring toward its pose, so a
     // cut follows through and a stop settles instead of snapping.
@@ -1118,9 +1146,22 @@ export class Scene {
         });
       // Feet never sink below the ground they stand on.
       for (const j of mem.joints) j.y = Math.max(0.02, j.y);
-      mem.blade = vec.norm(
-        vec.mix(mem.blade!, rig.blade, 1 - Math.exp(-dt * 26)),
-      );
+      // The blade rides its own looser spring: it trails into a cut and
+      // overshoots a touch at the end before settling.
+      const bv = (mem.spinBlade ??= { x: 0, y: 0, z: 0 }),
+        bw = B.spring.frequency * 1.25,
+        bd = 2 * 0.55 * bw;
+      for (let s = 0; s < steps; s++) {
+        const bl = mem.blade!;
+        bv.x += ((rig.blade.x - bl.x) * bw * bw - bv.x * bd) * h;
+        bv.y += ((rig.blade.y - bl.y) * bw * bw - bv.y * bd) * h;
+        bv.z += ((rig.blade.z - bl.z) * bw * bw - bv.z * bd) * h;
+        mem.blade = vec.norm({
+          x: bl.x + bv.x * h,
+          y: bl.y + bv.y * h,
+          z: bl.z + bv.z * h,
+        });
+      }
     }
     const way = { x: Math.cos(mem.face), z: Math.sin(mem.face) },
       world = place(mem.joints, at, way, scale, height(at.x, at.z));

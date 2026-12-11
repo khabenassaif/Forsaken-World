@@ -1137,7 +1137,7 @@ test("The pond and pavilion are solid ground features, and water hides no one", 
     false,
   );
 });
-import { pose } from "../src/skeleton";
+import { pose, stepWeight } from "../src/skeleton";
 test("The ronin walks while exploring and runs near a foe or when asked", () => {
   const stroll = new Game(move);
   stroll.enemies = [];
@@ -1274,4 +1274,44 @@ test("A stalking spirit's head bobs and its shoulders heave with the step", () =
   // Bob and heave run out of step with each other.
   assert.ok(Math.abs(head(at(q - 0.6)) - head(at(3 * q - 0.6))) > 0.03);
   assert.ok(Math.abs(shoulder(at(q)) - shoulder(at(3 * q))) > 0.03);
+});
+test("Walking, the hips turn against the shoulders and drop over the swinging leg", () => {
+  const at = (gait: number) =>
+    pose("hero", { t: 0, walk: 1, gait, stride: 0.3 }).joints;
+  const angle = (j: { x: number; z: number }[], a: number, b: number) =>
+    Math.atan2(j[b].z - j[a].z, j[b].x - j[a].x);
+  for (const g of [Math.PI / 2, (3 * Math.PI) / 2]) {
+    const j = at(g),
+      shoulders = angle(j, 4, 7),
+      hips = angle(j, 10, 13);
+    assert.ok(shoulders * hips < 0, "turned in opposite directions");
+    assert.ok(Math.abs(hips) > 0.08);
+  }
+  const j = at(0);
+  assert.ok(Math.abs(j[10].y - j[13].y) > 0.03);
+});
+test("After hard work the body breathes deeper and faster", () => {
+  const swing = (effort: number) => {
+    let lo = Infinity,
+      hi = -Infinity;
+    for (let t = 0; t < 3; t += 0.02) {
+      const y = pose("hero", {
+        t,
+        walk: 0,
+        gait: 0,
+        effort,
+        act: { kind: "light", p: 0 },
+      }).joints[4].y;
+      lo = Math.min(lo, y);
+      hi = Math.max(hi, y);
+    }
+    return hi - lo;
+  };
+  assert.ok(swing(1) > swing(0) * 2);
+});
+test("Turning on the spot the feet still step; standing still or striking they do not", () => {
+  assert.equal(stepWeight(0, 0.5, false), 0);
+  assert.ok(stepWeight(0, 4, false) > 0.3);
+  assert.equal(stepWeight(0, 4, true), 0);
+  assert.equal(stepWeight(1.1, 0, false), 1);
 });

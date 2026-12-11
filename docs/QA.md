@@ -215,3 +215,26 @@ Verifikasi:
 - Jumlah tes bertambah menjadi 63. Empat tes baru menguji tolehan kepala tanpa
   memutar badan, punggung yang melengkung, sentakan menjauh dari pukulan, serta
   ayunan kepala dan bahu roh. Masing-masing diuji red-green dengan enam mutasi.
+
+### Artikulasi putaran kedua · 11 Desember 2026
+
+Perubahan:
+
+- Pinggul berputar berlawanan arah dengan bahu saat berjalan, dan pinggul di
+  atas kaki yang terayun turun sedikit.
+- Kaki ikut melangkah saat figur berbalik di tempat.
+- Katana punya pegas sendiri, jadi bilahnya tertinggal lalu sedikit melewati
+  target.
+- Napas lebih dalam dan cepat setelah bertarung atau berlari.
+- Saat ronin terkena pukulan, badannya terlempar menjauh dari roh terdekat.
+
+Verifikasi:
+
+- Ada 66 tes. Tiga tes baru menguji putaran pinggul dan turunnya pinggul,
+  napas setelah bekerja keras, serta langkah saat berbalik di tempat.
+  Masing-masing diuji red-green dengan empat mutasi.
+- Pemeriksaan 5.808 pose, kini dengan napas setelah bertarung, tidak
+  menemukan pose rusak.
+- Rekaman dekat 30 fps v0.11.0 dan v0.12.0 tidak menghasilkan error konsol.
+- Artifact belum dipublikasikan ulang untuk v0.11.0 maupun v0.12.0. Langkah
+  itu menunggu persetujuan pemilik.
