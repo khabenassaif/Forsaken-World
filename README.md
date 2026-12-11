@@ -48,8 +48,15 @@ frame-nya tidak.
 Saat menjelajah, Ronin **berjalan** tenang (1,8 unit/detik) dengan katana
 dibawa rendah di sisi kanan. Tahan `Shift` atau dorong joystick penuh untuk
 berlari (5,2 unit/detik). Begitu musuh dekat, ia otomatis berlari dan memasang
-kuda-kuda dua tangan. Saat tenang beberapa detik, HUD meredup supaya lembah
-terlihat; HUD kembali penuh begitu ada musuh atau Ronin terluka.
+kuda-kuda dua tangan. Saat tenang beberapa detik, HUD hampir hilang seperti di
+video target; HUD kembali penuh begitu ada musuh atau Ronin terluka. Selama HP
+belum penuh, bar tetap cukup terbaca, dan saat HP rendah bar tampil penuh.
+
+Saat HP atau stamina berkurang, bar menyala sesaat. Bagian yang baru hilang
+tertinggal sebagai jejak pucat, menunggu 0,2 detik, lalu menyusut ke nilai
+baru. Pukulan berikutnya memulai ulang jeda itu, jadi kerusakan beruntun
+terbaca sebagai satu potongan. Di 25 HP atau kurang, bar HP diberi cincin
+merah dan tanda `!`, jadi peringatannya tidak hanya bergantung pada warna.
 
 Serangan ringan bisa dirangkai jadi tiga tebasan: kanan atas ke kiri bawah,
 kebalikannya, lalu tebasan dari atas kepala. Tekan lagi paling lambat 0,32
@@ -163,6 +170,7 @@ sebagai blok abu-abu.
 | `src/game.ts`                                | Simulasi 60 Hz: pemain, musuh, boss, damage, save, boon |
 | `src/balance.ts`                             | Seluruh angka keseimbangan, terpisah dari logika        |
 | `src/world.ts`                               | Peta lembah, rintangan, lentera, titik spawn            |
+| `src/hud.ts`                                 | Jejak bar HP/stamina dan kilatan saat berkurang         |
 | `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |
 | `src/scene.ts`, `src/actors.ts`, `src/fx.ts` | Render glyph Three.js dan efek                          |
 | `src/skeleton.ts`                            | Rangka sendi, pose per aksi, IK dua tulang              |

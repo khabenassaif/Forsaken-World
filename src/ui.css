@@ -398,6 +398,7 @@ h2 {
   text-align: right;
 }
 i:has(em) {
+  position: relative;
   display: block;
   flex: 1;
   height: 8px;
@@ -417,6 +418,43 @@ em {
     inset 0 1px 0 #ffffff59,
     0 0 7px #ef654c5c;
   transition: width 0.18s ease-out;
+}
+/* The trail of what was just lost sits behind the bar, pale, and drains. */
+i:has(em) s {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: #f3e6c8b3;
+}
+i:has(em) em {
+  position: relative;
+  /* A loss lights the bar for a tenth of a second. */
+  filter: brightness(calc(1 + var(--flash, 0) * 1.4));
+}
+/* Low HP warns by shape and words as well as colour: a ring and a mark. */
+.line.low i:has(em) {
+  box-shadow:
+    inset 0 1px 3px #000d,
+    0 0 0 1px #0009,
+    0 0 0 2px #ff6a4fcc;
+  animation: low 1.1s ease-in-out infinite;
+}
+.line.low label::after {
+  content: " !";
+  color: #ff8a6f;
+}
+@keyframes low {
+  50% {
+    box-shadow:
+      inset 0 1px 3px #000d,
+      0 0 0 1px #0009,
+      0 0 0 2px #ff6a4f44;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line.low i:has(em) {
+    animation: none;
+  }
 }
 .line:nth-child(3) em {
   background: linear-gradient(#bdf2c4, #4fae69);
@@ -1260,9 +1298,17 @@ em {
 #play.calm :is(#keys, #tips) {
   opacity: 0;
 }
+/* The footage walks with no HUD at all. Here it nearly vanishes, but a
+   wounded ronin keeps his bars readable. */
 #play.calm :is(.where, #stats, #echo) {
-  opacity: 0.32;
+  opacity: 0.14;
+}
+#play.calm #stats.wounded {
+  opacity: 0.5;
+}
+#play.calm #stats:has(.low) {
+  opacity: 1;
 }
 #play.calm #radar {
-  opacity: 0.5;
+  opacity: 0.22;
 }

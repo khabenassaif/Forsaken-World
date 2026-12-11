@@ -238,3 +238,43 @@ Verifikasi:
 - Rekaman dekat 30 fps v0.11.0 dan v0.12.0 tidak menghasilkan error konsol.
 - Artifact belum dipublikasikan ulang untuk v0.11.0 maupun v0.12.0. Langkah
   itu menunggu persetujuan pemilik.
+
+### HUD mengikuti video target · 12 Desember 2026
+
+Video target (diperiksa ulang, md5 sama dengan unggahan sebelumnya) tidak
+menampilkan HUD sama sekali selama bermain, hanya kursor `+` kecil. Teks "What
+do you think of this ability?" adalah keterangan video, bukan bagian dari game.
+
+Pencarian skill (`npx skills find`) untuk HUD dan UI game:
+
+| Skill | Install |
+| --- | --- |
+| gamedev-skills/awesome-gamedev-agent-skills@game-ui-ux | 30,3K |
+| majidmanzarpour/threejs-game-skills@threejs-game-ui-designer | 5,9K |
+| omer-metin/skills-for-antigravity@game-ui-design | 5,2K |
+
+Tidak ada yang dipasang. Pola bar HP dari skill game-ui-patterns (bar bayangan
+yang tertinggal dan kilatan saat terkena pukulan) diterapkan langsung di
+`src/hud.ts`, tanpa DOM supaya bisa diuji.
+
+Perubahan:
+
+- Bar HP dan stamina punya jejak pucat yang menunggu 0,2 detik lalu
+  menyusut, serta kilatan 0,12 detik saat nilainya berkurang. Pukulan kedua
+  memulai ulang jeda. Penyembuhan langsung menggeser jejak tanpa kilatan.
+- HP 25 atau kurang memberi cincin merah dan tanda `!` pada bar HP. Denyut
+  cincinnya mati bila pengguna memilih gerak dikurangi.
+- HUD saat tenang turun dari opasitas 0,32 ke 0,14, dan radar ke 0,22. Saat HP
+  belum penuh, bar tetap di 0,5. Saat HP rendah, bar tampil penuh.
+- Gaya bar hanya ditulis ke DOM bila nilainya berubah.
+
+Verifikasi:
+
+- Jumlah tes bertambah menjadi 68. Dua tes baru menguji jejak, jeda, kilatan,
+  pukulan beruntun, dan penyembuhan, dengan tiga mutasi red-green.
+- Uji di browser dilakukan dengan berdiri di dekat roh sampai terkena pukulan
+  (HP 100 ke 84). Kilatan 0,72 terlihat di frame pertama dan hilang di frame
+  berikutnya. Jejak bertahan di 100% selama sekitar 0,2 detik, lalu turun ke
+  84%. Tidak ada error konsol.
+- Gaya HP rendah dirender dengan gerak dikurangi: tanda `!` muncul dan tidak
+  ada animasi.

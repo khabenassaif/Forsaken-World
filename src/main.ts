@@ -8,6 +8,7 @@ import { B } from "./balance";
 import { HomeScene } from "./home";
 import { load, persist } from "./storage";
 import { pos, dist, V, joystickInput } from "./world";
+import { follow, lowHp, trail, type Trail } from "./hud";
 const el = (id: string) => document.getElementById(id)!,
   cn = (id: string) => el(id) as HTMLCanvasElement;
 let g: Game,
@@ -505,6 +506,16 @@ function write(id: string, value: string) {
   if (n.textContent !== value) n.textContent = value;
 }
 const lines = Array.from(document.querySelectorAll<HTMLElement>(".line"));
+// HP and stamina keep a pale trail of what was just lost, and flash on a loss.
+const ghosts = lines.slice(0, 2).map((line) => {
+  const s = document.createElement("s");
+  s.setAttribute("aria-hidden", "true");
+  line.querySelector("i")!.prepend(s);
+  return s;
+});
+let trails: Trail[] = [],
+  trailsOf: Game | undefined,
+  shown: string[] = [];
 // Seconds of peace: no foe near, nothing hurting, the echo not walking.
 let calm = 0;
 function draw(dt: number) {
@@ -557,6 +568,21 @@ function draw(dt: number) {
   );
   fx.draw(rendered, sc, clock, dt);
   map(radar, g);
+  // A new or loaded game starts its trails where its bars are, without a flash.
+  if (trailsOf !== g) {
+    trails = [trail(p.hp), trail(p.stamina)];
+    trailsOf = g;
+  }
+  trails = trails.map((t, i) => follow(t, i ? p.stamina : p.hp, dt));
+  trails.forEach((t, i) => {
+    const look = t.at.toFixed(1) + "|" + t.flash.toFixed(2);
+    if (shown[i] === look) return;
+    shown[i] = look;
+    ghosts[i].style.width = t.at + "%";
+    lines[i].style.setProperty("--flash", t.flash.toFixed(2));
+  });
+  lines[0].classList.toggle("low", p.hp > 0 && p.hp <= lowHp);
+  el("stats").classList.toggle("wounded", p.hp < 100);
   [p.hp, p.stamina, p.hunger].forEach((v, i) => {
     lines[i].querySelector("em")!.style.width = v + "%";
     let output = lines[i].querySelector("output")!;

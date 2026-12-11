@@ -1315,3 +1315,27 @@ test("Turning on the spot the feet still step; standing still or striking they d
   assert.equal(stepWeight(0, 4, true), 0);
   assert.equal(stepWeight(1.1, 0, false), 1);
 });
+import { follow, trail, trailDelay } from "../src/hud";
+test("The HP bar keeps a pale trail of a loss, waits, then drains to meet it", () => {
+  let t = trail(100);
+  t = follow(t, 60, 1 / 60);
+  assert.equal(t.at, 100, "the trail stays where the bar was");
+  assert.equal(t.flash > 0.8, true, "and the bar flashes");
+  for (let s = 0; s < trailDelay - 0.05; s += 1 / 60) t = follow(t, 60, 1 / 60);
+  assert.equal(t.at, 100, "still waiting");
+  assert.equal(t.flash, 0, "the flash is brief");
+  for (let s = 0; s < 0.6; s += 1 / 60) t = follow(t, 60, 1 / 60);
+  assert.equal(t.at, 60, "drained to the bar within about half a second");
+});
+test("A second blow restarts the wait; healing moves the trail at once", () => {
+  let t = trail(100);
+  for (let s = 0; s < 0.15; s += 1 / 60) t = follow(t, 80, 1 / 60);
+  t = follow(t, 70, 1 / 60);
+  for (let s = 0; s < 0.15; s += 1 / 60) t = follow(t, 70, 1 / 60);
+  assert.equal(t.at, 100, "the chunk from both blows still shows");
+  t = follow(t, 100, 1 / 60);
+  assert.equal(t.at, 100);
+  t = follow(trail(40), 90, 1 / 60);
+  assert.equal(t.at, 90);
+  assert.equal(t.flash, 0, "no flash on a gain");
+});
