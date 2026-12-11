@@ -2,7 +2,17 @@ import { ritual } from "./ritual";
 import { Scene } from "./scene";
 import { Game } from "./game";
 import { B } from "./balance";
-import { V, pos, clamp, rng, dist, lamps, objects } from "./world";
+import {
+  V,
+  pos,
+  clamp,
+  rng,
+  dist,
+  lamps,
+  objects,
+  pond,
+  pavilion,
+} from "./world";
 import { fallen } from "./game";
 const tau = 2 * Math.PI;
 export class Effects {
@@ -126,10 +136,13 @@ export class Effects {
             ? 0
             : clamp((enemy.deathAge - B.corpse.linger) / B.corpse.fade, 0, 1);
       if (sink >= 1) continue;
-      // A fallen body throws a longer shadow behind it, where its head lies.
-      const lie = 0.95 * fall * (enemy.id === 5 ? 1.46 : 0.84);
+      // A fallen body throws a longer shadow under its chest, wherever it slid.
+      const lie = 0.95 * fall * (enemy.id === 5 ? 1.46 : 0.84),
+        chest = enemy.body?.joints()[1];
       shadow(
-        pos(enemy.x - enemy.dir.x * lie, enemy.z - enemy.dir.z * lie),
+        chest
+          ? pos(chest.x, chest.z)
+          : pos(enemy.x - enemy.dir.x * lie, enemy.z - enemy.dir.z * lie),
         (enemy.id === 5 ? 0.9 : 0.54) * (1 + 0.6 * fall),
         0.3 * (1 - sink),
       );
@@ -327,7 +340,25 @@ export function map(c: CanvasRenderingContext2D, g: Game) {
   c.fillStyle = "#0a1b19e8";
   c.fillRect(-21, -21, 42, 42);
   c.fillStyle = "#375048";
-  for (let t of objects) c.fillRect(t.x - 0.35, t.z - 0.35, 0.75, 0.75);
+  for (let t of objects)
+    if (t.type !== "pond" && t.type !== "pavilion")
+      c.fillRect(t.x - 0.35, t.z - 0.35, 0.75, 0.75);
+  // The pond reads as still black water, the pavilion as a roofed block.
+  c.fillStyle = "#02080b";
+  c.beginPath();
+  c.ellipse(pond.x, pond.z, pond.rx, pond.rz, pond.turn, 0, 2 * Math.PI);
+  c.fill();
+  c.save();
+  c.translate(pavilion.x, pavilion.z);
+  c.rotate(pavilion.turn);
+  c.fillStyle = "#4d5468";
+  c.fillRect(
+    -pavilion.w - 0.6,
+    -pavilion.d - 0.6,
+    (pavilion.w + 0.6) * 2,
+    (pavilion.d + 0.6) * 2,
+  );
+  c.restore();
   c.strokeStyle = "#506b54";
   c.lineWidth = 0.35;
   c.strokeRect(-18, -18, 36, 36);

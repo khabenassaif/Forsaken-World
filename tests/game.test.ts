@@ -1000,3 +1000,140 @@ test("Echoes whose time runs out mid-fight fade at once instead of keeping vigil
   assert.equal(guarded.age, -1);
   assert.ok(guarded.lens < 0.05);
 });
+import { bones, HEAD, PELVIS } from "../src/skeleton";
+import {
+  height as ground,
+  objects as props,
+  pond,
+  pavilion,
+  shore,
+  spawns,
+} from "../src/world";
+function slain(at = pos(1, 3), from = pos(1, 5)) {
+  const g = new Game(move),
+    e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(e, at);
+  e.home = { ...at };
+  g.damage(e, 100, from, "heavy");
+  return { g, e };
+}
+test("A fallen spirit becomes a ragdoll that keeps its bones, lies on the ground and sleeps", () => {
+  const { g, e } = slain();
+  assert.ok(e.body);
+  const first = e.body!.joints();
+  const rest = bones.map(([a, b]) =>
+    Math.hypot(
+      first[a].x - first[b].x,
+      first[a].y - first[b].y,
+      first[a].z - first[b].z,
+    ),
+  );
+  run(g, 60 * 4);
+  assert.ok(e.body!.asleep);
+  const last = e.body!.joints();
+  bones.forEach(([a, b], i) => {
+    const d = Math.hypot(
+      last[a].x - last[b].x,
+      last[a].y - last[b].y,
+      last[a].z - last[b].z,
+    );
+    assert.ok(Math.abs(d - rest[i]) / rest[i] < 0.04, `bone ${i} stretched`);
+  });
+  for (const j of last) assert.ok(j.y >= ground(j.x, j.z) - 0.01);
+  // Thrown away from the blow: the head lands further from the striker than it stood.
+  assert.ok(last[HEAD].z < first[HEAD].z - 0.4);
+  assert.ok(last[HEAD].y < first[PELVIS].y);
+  // The same blow always lands the same way.
+  const again = slain();
+  run(again.g, 60 * 4);
+  assert.deepEqual(again.e.body!.joints(), last);
+});
+test("A ragdoll never sinks into a trunk", () => {
+  const tree = props.find(
+    (o) => o.type === "tree" && Math.abs(o.x) < 15 && Math.abs(o.z) < 15,
+  )!;
+  const { g, e } = slain(
+    pos(tree.x, tree.z + tree.r + 0.5),
+    pos(tree.x, tree.z + tree.r + 2.5),
+  );
+  run(g, 60 * 4);
+  for (const j of e.body!.joints())
+    assert.ok(Math.hypot(j.x - tree.x, j.z - tree.z) >= tree.r - 1e-6);
+});
+test("Three light cuts chain into a combo whose last cut throws a spirit down", () => {
+  const g = new Game(move),
+    e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(g.p, pos(1, 4.6));
+  Object.assign(e, pos(1, 3));
+  e.home = pos(1, 3);
+  e.hp = 500;
+  const combos: number[] = [],
+    marks: number[] = [];
+  for (let cut = 0; cut < 3; cut++) {
+    g.press("light");
+    g.step();
+    combos.push(g.combo);
+    const before = e.hp;
+    for (let i = 0; i < 60 && g.state === "light"; i++) {
+      // Press again late in the recovery, as a player would.
+      if (cut < 2 && g.elapsed > B.light.end - 0.15 && g.queue === null)
+        g.press("light");
+      g.step();
+    }
+    marks.push(before - e.hp);
+    if (cut === 2) assert.equal(e.phase, "down");
+    else assert.notEqual(e.phase, "down");
+    g.p.stamina = 100;
+  }
+  assert.deepEqual(combos, [0, 1, 2]);
+  assert.equal(marks[2], B.light.power * B.finisher);
+  // A pause longer than the window starts the chain over.
+  run(g, Math.ceil(B.comboWindow / B.step) + 30);
+  g.press("light");
+  g.step();
+  assert.equal(g.combo, 0);
+});
+test("Only one spirit strikes at a time; the others circle at a distance and wait", () => {
+  const g = new Game(move),
+    [a, b] = g.enemies;
+  g.enemies = [a, b];
+  Object.assign(g.p, pos(1, 4.4));
+  Object.assign(a, pos(0.2, 3.4));
+  Object.assign(b, pos(1.9, 3.4));
+  a.home = pos(0.2, 3.4);
+  b.home = pos(1.9, 3.4);
+  let both = 0,
+    circled = 0,
+    second = false;
+  for (let i = 0; i < 60 * 4; i++) {
+    g.p.hp = 100;
+    g.step();
+    const winding = g.enemies.filter((e) => e.phase === "wind").length;
+    if (winding > 1) both++;
+    if (g.enemies.some((e) => e.phase === "circle")) circled++;
+    if (b.phase === "wind" && a.phase !== "wind") second = true;
+  }
+  assert.equal(both, 0);
+  assert.ok(circled > 0);
+  assert.ok(second || g.enemies.every((e) => e.phase !== "circle"));
+});
+test("The pond and pavilion are solid ground features, and water hides no one", () => {
+  // Nothing that matters sits in the water or under the roof.
+  for (const p of [...spawns, ...lamps, start])
+    assert.ok(shore(p.x, p.z) > 1.2, "marker in the pond");
+  const g = new Game(move);
+  Object.assign(g.p, pos(pond.x + pond.rx + 1.2, pond.z));
+  run(g, 90, -1, 0);
+  assert.ok(shore(g.p.x, g.p.z) > 0.95, "walked into the pond");
+  // Sight crosses water but not the pavilion.
+  const north = pos(pond.x, pond.z - pond.rz - 0.8),
+    south = pos(pond.x, pond.z + pond.rz + 0.8);
+  assert.ok(shore(pond.x, pond.z) < 0.1);
+  assert.ok(clearPath(north, south));
+  assert.equal(
+    clearPath(pos(pavilion.x - 4, pavilion.z), pos(pavilion.x + 4, pavilion.z)),
+    false,
+  );
+});

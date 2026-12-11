@@ -92,3 +92,25 @@ selama celah, dan gema yang memudar saat waktunya habis di tengah pertarungan.
 
 Belum sama dengan video: pavilion besar dan kolam gelap di video adalah aset
 lingkungan, bukan logika. Wajah dan proporsi model glyph juga tidak diubah.
+
+### Rangka, ragdoll, kombo, dan peta · 11 Desember 2026
+
+| Area | Perubahan | Alasan |
+| --- | --- | --- |
+| Figur | Rangka 16 sendi dengan IK dua tulang menggantikan figur kaku. Pose untuk diam, berjalan, tiga tebasan kombo, tebasan berat, menghindar, tersentak, memanggil gema, cakar roh, serta sapuan dan hantaman Guardian | Sebelumnya hanya kaki dan lengan baju yang bergeser sedikit, dan semua serangan memakai satu ayunan yang sama |
+| Gerak | Fase langkah dihitung dari jarak yang benar-benar ditempuh, arah hadap musuh dan gema dihaluskan, dan pose di-blend dengan konstanta sekitar 33 ms | Kaki meluncur di tanah, musuh memutar badan seketika, dan pergantian state langsung patah |
+| Ragdoll | Musuh yang kalah menjadi ragdoll Verlet: terlempar oleh pukulan, panjang tulang dijaga, lutut dan siku tidak terlipat rata, bertumpu di tanah, tertahan pohon dan batu, lalu tidur | Mayat sebelumnya hanya diputar rebah seperti papan |
+| Kombo | Tiga tebasan ringan berantai dalam jendela 0,32 detik. Tebasan ketiga memberi damage 1,35× dan menjatuhkan roh | Serangan ringan selalu sama, tanpa ritme |
+| Musuh | Hanya satu roh yang menyerang dalam satu waktu. Yang lain berputar di sekitar Ronin sekitar 2,5 unit dan berbalik arah bila terhalang | Dua roh bisa memulai ancang-ancang di saat yang sama |
+| Peta | Kolam gelap di samping jalan pembuka dan paviliun beratap genteng, sesuai video target. Keduanya padat dan tampil di peta kecil. Pohon dan batu yang menimpa keduanya dipindahkan; tiang gerbang dan lentera tidak diubah | Lingkungan di video belum ada |
+| Kinerja | Satu figur sekitar 1.700 glyph dan 0,17 ms CPU. Sinus dan cosinus per glyph diganti tabel | Versi pertama rangka butuh 0,27 ms per figur |
+
+Tes bertambah dari 49 menjadi 54: ragdoll menjaga panjang tulang, rebah di
+atas tanah, tidur, terlempar menjauhi pukulan, dan deterministik; ragdoll
+tidak masuk ke batang pohon; kombo tiga tebasan dan jendelanya; satu penyerang
+dalam satu waktu; kolam dan paviliun padat, air tidak menghalangi pandangan,
+dan paviliun menghalangi.
+
+Diverifikasi di 1280 × 720 dan 390 × 844 tanpa error konsol: berjalan,
+kombo, tebasan berat, menghindar, roh yang mencakar, ragdoll, urutan Gema
+Ronin lengkap, kolam, dan paviliun.

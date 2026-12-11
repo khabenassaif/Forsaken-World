@@ -45,6 +45,15 @@ Serangan punya buffer input 0,28 detik, jadi tekanan di akhir recovery tetap
 terbaca. Recovery serangan boleh dibatalkan dengan menghindar, tapi active
 frame-nya tidak.
 
+Serangan ringan bisa dirangkai jadi tiga tebasan: kanan atas ke kiri bawah,
+kebalikannya, lalu tebasan dari atas kepala. Tekan lagi paling lambat 0,32
+detik setelah tebasan sebelumnya selesai. Tebasan ketiga memberi damage 1,35×
+dan menjatuhkan roh.
+
+Hanya satu roh yang menyerang dalam satu waktu. Roh lain berputar mengelilingi
+Ronin sekitar 2,5 unit sambil menunggu giliran, dan berbalik arah kalau
+terhalang.
+
 ## Gema Ronin
 
 `Q` memanggil dua gema merah (40 stamina, pulih 18 detik). Urutannya:
@@ -64,8 +73,9 @@ frame-nya tidak.
    dan tidak ada musuh di dekatnya. Bergerak, menyerang, atau terkena serangan
    langsung mengembalikan kamera. HUD meredup selama close-up.
 
-Musuh yang kalah jatuh telentang menjauhi pukulan terakhir dan tetap tergeletak
-sekitar 28 detik sebelum hancur menjadi debu. Mayat tidak dihitung sebagai
+Musuh yang kalah menjadi **ragdoll**: tubuhnya terlempar menjauhi pukulan
+terakhir, jatuh mengikuti tanah, tertahan oleh batang pohon dan batu, lalu
+diam. Mayat tetap tergeletak sekitar 28 detik sebelum hancur menjadi debu. Mayat tidak dihitung sebagai
 musuh, tidak muncul di peta, dan tidak memberi hadiah lagi. Pengaturan
 _Gerak kamera · Tenang_ mematikan seluruh zoom.
 
@@ -84,6 +94,30 @@ sudah dibelanjakan, boon, posisi, dan status quest harus cocok satu sama lain,
 sehingga simpanan yang diubah-ubah ditolak. Simpanan skema lama (v1) otomatis
 diangkat ke v2, tidak dibuang.
 
+## Figur dan animasi
+
+Ronin, gema, roh, dan Ash Guardian memakai rangka 16 sendi (`src/skeleton.ts`):
+panggul, dada, leher, kepala, bahu, siku, tangan, pinggul, lutut, dan
+pergelangan kaki. Tangan dan kaki ditempatkan dengan IK dua tulang, jadi siku
+dan lutut mengikuti sendiri. Ada pose untuk diam, berjalan, tiga tebasan
+kombo, tebasan berat, menghindar, tersentak, mengangkat pedang saat memanggil
+gema, cakar roh (ancang-ancang lalu menerjang), serta sapuan dan hantaman
+Guardian. Langkah kaki dihitung dari jarak yang benar-benar ditempuh, jadi
+kaki tidak meluncur. Arah hadap dan pose dihaluskan antarframe.
+
+Glyph digambar melingkari tiap tulang (`src/actors.ts`): hakama yang terbelah
+mengikuti kaki, kimono dengan obi, lengan baju yang menggantung, topi, syal,
+dan katana dua tangan. Ragdoll (`src/ragdoll.ts`) adalah simulasi Verlet
+deterministik di atas sendi yang sama.
+
+## Peta
+
+Di samping jalan pembuka ada kolam gelap berbibir batu. Di baliknya berdiri
+paviliun beratap genteng dengan tiang merah dan lentera. Keduanya padat dan
+tidak bisa dilewati. Air tidak menghalangi pandangan, sedangkan paviliun
+menghalangi. Di peta kecil, kolam tampil sebagai elips hitam dan paviliun
+sebagai blok abu-abu.
+
 ## Struktur
 
 | Berkas                                       | Isi                                                     |
@@ -93,6 +127,8 @@ diangkat ke v2, tidak dibuang.
 | `src/world.ts`                               | Peta lembah, rintangan, lentera, titik spawn            |
 | `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |
 | `src/scene.ts`, `src/actors.ts`, `src/fx.ts` | Render glyph Three.js dan efek                          |
+| `src/skeleton.ts`                            | Rangka sendi, pose per aksi, IK dua tulang              |
+| `src/ragdoll.ts`                             | Ragdoll Verlet untuk musuh yang kalah                   |
 | `src/landscape.ts`, `src/paint.ts`           | Lukisan lembah prosedural berlapis                      |
 | `src/valley.ts`                              | Bidang parallax beranda                                 |
 | `src/home.ts`, `src/home-depth.ts`           | Beranda dan kamera 2.5D                                 |

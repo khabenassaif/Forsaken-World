@@ -65,11 +65,26 @@ export const B = {
   knockdown: { fall: 0.22, lie: 0.75, rise: 0.38, poise: 0.9, push: 2.6 },
   // The fallen stay where they dropped before the valley takes them back.
   corpse: { fall: 0.45, linger: 28, fade: 1.6 },
+  // The killing blow throws the body; the ground takes most of its slide.
+  ragdoll: {
+    gravity: 14,
+    drag: 0.996,
+    friction: 0.45,
+    lift: 1.7,
+    push: { light: 3.2, heavy: 4.8, echo: 2.6 },
+  },
   hurtGrace: 0.32,
   hitstop: { light: 3, heavy: 5, echo: 1 },
   knockback: { light: 2.8, heavy: 4, echo: 1.8 },
   knockbackDecay: 14,
   enemySpacing: 0.95,
+  // Only this many enemies strike at once; the others circle at a distance.
+  attackers: 1,
+  circle: { radius: 2.5, pace: 0.62 },
+  // A light cut pressed within this window after the last chains into the
+  // next stroke; the third lands harder and throws a spirit down.
+  comboWindow: 0.32,
+  finisher: 1.35,
   enemyDisengageMargin: 1,
   // A press is held this long so an action started late in a recovery still lands.
   inputBuffer: 0.28,

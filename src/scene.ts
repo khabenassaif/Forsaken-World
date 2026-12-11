@@ -1,6 +1,35 @@
 import { B } from "./balance";
-import { actor } from "./actors";
+import { figure, type Look } from "./actors";
 import { fallen, type Game } from "./game";
+import {
+  pose,
+  place,
+  orient,
+  scaleOf,
+  vec,
+  ELBOW_R,
+  HAND_R,
+  type Motion,
+  type P3,
+  type Role,
+} from "./skeleton";
+/** What a figure remembers between frames so it can move smoothly. */
+type Memory = {
+  x: number;
+  z: number;
+  speed: number;
+  gait: number;
+  face: number;
+  joints?: P3[];
+  blade?: P3;
+};
+// Full-stride speed for each figure, in world units per second.
+const pace: Record<Role, number> = {
+  hero: 5.2,
+  echo: 4.6,
+  wraith: 2.12,
+  guardian: 2.7,
+};
 import * as T from "three";
 import {
   V,
@@ -11,6 +40,9 @@ import {
   height,
   objects,
   gates,
+  pond,
+  pavilion,
+  shore,
   path,
   rng,
 } from "./world";
@@ -128,7 +160,9 @@ class Batch {
   }
 }
 function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
-  let b = new Batch(22000, mat),
+  const hall =
+    Math.floor(pavilion.x / 6) == i && Math.floor(pavilion.z / 6) == j;
+  let b = new Batch(hall ? 30000 : 22000, mat),
     r = rng(5883 + i * 65 + j * 1201),
     pick = (s: string) => s[Math.floor(r() * s.length)];
   const step = low ? 0.19 : 0.112,
@@ -140,6 +174,32 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
         z = j * 6 + v * pitch,
         y = height(x, z);
       const water = Math.max(Math.abs(x), Math.abs(z)) > 18;
+      // The pond: black still water with faint ripples, ringed by stones.
+      const wet = shore(x, z);
+      if (wet < 1.14) {
+        const level = height(pond.x, pond.z) - 0.16;
+        if (wet < 1)
+          b.add(
+            x,
+            level,
+            z,
+            pitch * 1.4,
+            r() < 0.012 ? "'" : wet > 0.86 ? "-" : pick("~~-. "),
+            r() < 0.012 ? 0x9ec0cf : 0x0b161d,
+            0.45 + 0.3 * r() + 0.25 * (wet > 0.86 ? 1 : 0),
+          );
+        else
+          b.add(
+            x,
+            y + 0.05,
+            z,
+            pitch * 1.9,
+            pick("oO0@"),
+            0x4f5c5e,
+            0.55 + 0.4 * r(),
+          );
+        continue;
+      }
       const trail = path(x, z),
         k =
           0.63 +
@@ -185,6 +245,7 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
     }
   for (let o of objects) {
     let { x, z, s, type } = o;
+    if (type === "pond" || type === "pavilion") continue;
     if (Math.floor(x / 6) != i || Math.floor(z / 6) != j) continue;
     let y = height(x, z);
     const dot = (
@@ -351,8 +412,126 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
             -1,
           );
     }
+  if (hall) building(b, low);
   b.end();
   return b;
+}
+/**
+ * The pavilion: a stone plinth, vermilion pillars and a wide hip-and-gable
+ * roof of tile rows whose eaves lift at the corners, lanterns at the front.
+ */
+function building(b: Batch, low: boolean) {
+  const { x: cx, z: cz, w, d, turn } = pavilion,
+    c = Math.cos(turn),
+    sn = Math.sin(turn),
+    base = height(cx, cz);
+  const at = (
+    X: number,
+    Y: number,
+    Z: number,
+    ch: string,
+    color: number,
+    k = 1,
+    size = 0.24,
+  ) =>
+    b.add(
+      cx + X * c - Z * sn,
+      base + Y,
+      cz + X * sn + Z * c,
+      size,
+      ch,
+      color,
+      k,
+      -1,
+    );
+  const step = low ? 0.16 : 0.1;
+  // Plinth and floor boards.
+  for (let X = -w - 0.3; X <= w + 0.3; X += step)
+    for (let Z = -d - 0.3; Z <= d + 0.3; Z += step) {
+      const rim = Math.abs(X) > w + 0.15 || Math.abs(Z) > d + 0.15;
+      at(
+        X,
+        rim ? 0.22 : 0.34,
+        Z,
+        rim ? "#" : Math.round(X * 10) % 4 ? "-" : "=",
+        rim ? 0x5f6468 : 0x6e4c3d,
+        rim ? 0.8 : 0.6 + 0.1 * Math.sin(Z * 9),
+      );
+    }
+  for (let Y = 0; Y < 0.34; Y += step)
+    for (let X = -w - 0.3; X <= w + 0.3; X += step * 1.5)
+      for (const Z of [-d - 0.3, d + 0.3]) at(X, Y, Z, "#", 0x50575b, 0.7);
+  // Pillars and the beams that tie them.
+  for (const X of [-w, 0, w])
+    for (const Z of [-d, d])
+      for (let Y = 0.34; Y < 2.7; Y += 0.13)
+        for (const t of [-1, 0, 1])
+          at(
+            X + t * 0.07,
+            Y,
+            Z,
+            "|",
+            Y < 0.6 ? 0x5b3a33 : 0xa5423a,
+            1 - 0.15 * t,
+            0.3,
+          );
+  for (const Z of [-d, d])
+    for (let X = -w - 0.2; X <= w + 0.2; X += 0.12)
+      for (const Y of [2.5, 2.66]) at(X, Y, Z, "=", 0x8c3832, 0.9, 0.28);
+  for (const X of [-w, w])
+    for (let Z = -d; Z <= d; Z += 0.12)
+      at(X, 2.62, Z, "=", 0x8c3832, 0.85, 0.28);
+  // Roof: two great slopes rising to a ridge, hipped at the ends.
+  const ew = w + 0.95,
+    ed = d + 0.95;
+  for (let X = -ew; X <= ew + 1e-6; X += step)
+    for (let Z = -ed; Z <= ed + 1e-6; Z += step) {
+      const across = Math.abs(Z) / ed,
+        along = Math.abs(X) / ew,
+        hip = Math.max(0, (along - 0.72) / 0.28);
+      const rise = Math.min(1 - across, 1 - hip) * 1.55;
+      const lift =
+        0.16 * across ** 4 + 0.16 * along ** 4 + 0.22 * (across * along) ** 3;
+      const eave = across > 0.95 || along > 0.97,
+        row = Math.round(Z / step) % 3 === 0,
+        y = 2.78 + rise + lift;
+      // Rounded tile rows over a solid underlay, so no grass shows through.
+      at(X, y - 0.06, Z, "#", 0x262b38, 0.7, 0.3);
+      at(
+        X,
+        y,
+        Z,
+        eave ? "=" : row ? "#" : "=",
+        eave ? 0x8c909c : row ? 0x66708a : 0x404a5e,
+        0.62 + 0.3 * (1 - across) + (Z < 0 ? 0.08 : -0.05),
+        0.3,
+      );
+    }
+  for (let X = -ew * 0.74; X <= ew * 0.74; X += 0.1)
+    at(X, 2.78 + 1.6, 0, "#", 0x9ba1ab, 1, 0.3);
+  for (const s of [-1, 1])
+    for (let i = 0; i < 5; i++)
+      at(
+        s * (ew * 0.74 + i * 0.03),
+        4.45 + i * 0.09,
+        0,
+        "^",
+        0xb9b2a0,
+        1.1,
+        0.26,
+      );
+  // Two paper lanterns hang under the front eave and glow.
+  for (const X of [-w * 0.55, w * 0.55])
+    for (let i = 0; i < 9; i++)
+      at(
+        X + ((i % 3) - 1) * 0.07,
+        2.05 + Math.floor(i / 3) * 0.1,
+        d + 0.12,
+        "#",
+        0xffb35c,
+        1.6,
+        0.2,
+      );
 }
 export class Scene {
   gl!: T.WebGLRenderer;
@@ -364,8 +543,7 @@ export class Scene {
   focus = pos(0, 11);
   center = pos(0, 11);
   trauma = 0;
-  stride = 0;
-  gait = 0;
+  memory = new Map<string, Memory>();
   addTrauma(amount: number) {
     this.trauma = Math.min(1, this.trauma + amount);
   }
@@ -572,9 +750,6 @@ export class Scene {
     const shake = this.trauma * this.trauma * 0.12;
     c.x += Math.sin(time * 43) * shake;
     c.z += Math.sin(time * 37 + 1.7) * shake;
-    const speed = Math.min(1, Math.hypot(velocity.x, velocity.z) / B.speed);
-    this.stride += (speed - this.stride) * (1 - Math.exp(-dt * 16));
-    this.gait += dt * speed * 12;
     this.focus = { ...p };
     this.camera.position.set(c.x, 32, c.z + 32);
     this.camera.lookAt(c.x, 0, c.z);
@@ -610,67 +785,207 @@ export class Scene {
     b.count = 0;
     if (this.soft) this.paint();
     const age = game?.age ?? -1,
-      gone = B.corpse.linger + B.corpse.fade;
+      gone = B.corpse.linger + B.corpse.fade,
+      alpha = game?.alpha ?? 1;
     for (let e of enemies) {
       // On low quality only nearby bodies are drawn; each costs a full figure.
       const reach = e.hp > 0 || !this.low ? 14 : 9;
       if ((e.hp <= 0 && e.deathAge >= gone) || dist(e, p) >= reach) continue;
-      const fall = fallen(e),
-        recoil =
-          Math.sin(Math.PI * Math.min(1, e.flash / B.recoilDuration)) *
-          0.13 *
-          (1 - fall);
-      actor(
-        b,
-        { x: e.x - e.dir.x * recoil, z: e.z - e.dir.z * recoil },
-        e.dir || pos(0, 1),
-        e.id === 5 ? "guardian" : "wraith",
-        time,
-        {
-          walk: e.phase === "chase" || e.phase === "return",
+      const role: Role = e.id === 5 ? "guardian" : "wraith",
+        look: Look = {
           flash: e.hp > 0 ? e.flash > 0 : e.deathAge < 0.08,
-          swing: e.phase === "wind" ? 0.83 : 0,
-          fall,
           // A body lies dark where it fell, then crumbles back into the valley.
           dissolve:
             e.hp > 0
               ? 0
               : clamp((e.deathAge - B.corpse.linger) / B.corpse.fade, 0, 1),
-          dim: e.hp > 0 ? 1 : 1 - 0.28 * fall,
+          dim: e.hp > 0 ? 1 : 0.74,
+          grip: true,
+        };
+      if (e.hp <= 0 && e.body) {
+        const joints = e.body.joints(alpha);
+        figure(
+          b,
+          joints,
+          vec.norm(vec.sub(joints[HAND_R], joints[ELBOW_R])),
+          role,
+          time,
+          look,
+        );
+        continue;
+      }
+      const pattern = e.pattern as "claw" | "sweep" | "pulse",
+        act: Motion["act"] =
+          e.phase === "wind"
+            ? { kind: pattern, p: 1 - e.timer / B[pattern].wind }
+            : e.phase === "recover"
+              ? {
+                  kind: `${pattern}Rest` as const,
+                  p: 1 - e.timer / B[pattern].rest,
+                }
+              : undefined;
+      const hit = Math.max(
+        e.phase === "stagger" ? clamp(e.timer / B.spiritStagger, 0, 1) : 0,
+        (e.flash / 0.13) * 0.6,
+      );
+      const recoil =
+        Math.sin(Math.PI * Math.min(1, e.flash / B.recoilDuration)) * 0.13;
+      this.animate(
+        "e" + e.id,
+        role,
+        { x: e.x - e.dir.x * recoil, z: e.z - e.dir.z * recoil },
+        e.dir,
+        {
+          t: time,
+          walk: 1,
+          gait: 0,
+          act,
+          hit,
+          fall: e.hp > 0 ? fallen(e) : 1,
+          side: e.id,
         },
+        look,
+        dt,
+        false,
       );
     }
     if (game) {
       const form = game.form,
         fade = game.fade;
       for (let a of game.shades)
-        actor(b, a, a.dir, "echo", time, {
-          walk: a.walking,
-          swing: Math.sin((a.swing / 0.38) * Math.PI),
-          side: a.side,
-          dissolve: Math.max(1 - form, fade),
-          torch: a.side === -1,
-        });
+        this.animate(
+          "s" + a.side,
+          "echo",
+          a,
+          a.dir,
+          {
+            t: time,
+            walk: 1,
+            gait: 0,
+            side: a.side,
+            torch: a.side === -1,
+            act:
+              a.swing > 0
+                ? {
+                    kind: "cut",
+                    p: 1 - a.swing / 0.38,
+                    combo: a.side < 0 ? 0 : 1,
+                  }
+                : undefined,
+          },
+          {
+            dissolve: Math.max(1 - form, fade),
+            torch: a.side === -1,
+            side: a.side,
+          },
+          dt,
+          false,
+        );
       if (game.after >= 0) this.remnants(game, time);
     }
-    actor(b, p, game?.visualDir ?? dir, "hero", time, {
-      walk: this.stride,
-      flash: action === "hit",
-      swing:
-        action === "heavy"
-          ? Math.sin((clock / 0.75) * Math.PI)
-          : action === "light"
-            ? Math.sin((clock / 0.4) * Math.PI)
-            : age >= 0 && age < 1.2
-              ? Math.sin(age * 2.62)
-              : 0,
-      roll: action === "dodge" ? clock / 0.27 : 0,
-      lean: game?.lean ?? 0,
-      gait: this.gait,
-    });
+    const busy =
+      action === "light" ||
+      action === "heavy" ||
+      action === "dodge" ||
+      action === "hit";
+    this.animate(
+      "hero",
+      "hero",
+      p,
+      game?.visualDir ?? dir,
+      {
+        t: time,
+        walk: busy ? 0 : 1,
+        gait: 0,
+        lean: game?.lean ?? 0,
+        act:
+          action === "light"
+            ? { kind: "light", p: clock / B.light.end, combo: game?.combo ?? 0 }
+            : action === "heavy"
+              ? { kind: "heavy", p: clock / B.heavy.end }
+              : age >= 0 && age < 1.2
+                ? { kind: "cast", p: age / 1.2 }
+                : undefined,
+        roll: action === "dodge" ? clock / B.dodge.end : 0,
+        hit: action === "hit" ? clamp(1 - clock / 0.22, 0, 1) : 0,
+      },
+      { flash: action === "hit" },
+      dt,
+      true,
+    );
     b.end();
     if (!this.soft) this.gl.render(this.scene, this.camera);
     else this.drawActors();
+  }
+  /**
+   * Pose a figure and draw it. Stride phase comes from the ground it actually
+   * covers, so feet do not skate; facing and pose are eased between frames
+   * so a change of state blends instead of snapping.
+   */
+  animate(
+    key: string,
+    role: Role,
+    at: V,
+    dir: V,
+    m: Motion,
+    look: Look,
+    dt: number,
+    exactFacing: boolean,
+  ) {
+    const scale = scaleOf(role),
+      facing = Math.atan2(dir.z || 0, dir.x || 0) || Math.PI / 2;
+    let mem = this.memory.get(key);
+    if (!mem || Math.hypot(at.x - mem.x, at.z - mem.z) > 2.5) {
+      mem = { x: at.x, z: at.z, speed: 0, gait: 0, face: facing };
+      this.memory.set(key, mem);
+    }
+    if (dt > 0) {
+      const moved = Math.hypot(at.x - mem.x, at.z - mem.z) / dt;
+      mem.speed += (moved - mem.speed) * (1 - Math.exp(-dt * 12));
+      const turn = Math.atan2(
+        Math.sin(facing - mem.face),
+        Math.cos(facing - mem.face),
+      );
+      mem.face = exactFacing
+        ? facing
+        : mem.face + turn * (1 - Math.exp(-dt * 14));
+    }
+    mem.x = at.x;
+    mem.z = at.z;
+    // Cadence rises with speed; the stride covers exactly the ground moved.
+    // Strikes, falls and dodges plant the feet; casting can still walk.
+    const planted =
+      m.walk <= 0 || !!m.roll || !!m.fall || (!!m.act && m.act.kind !== "cast");
+    const full = pace[role],
+      weight = planted ? 0 : Math.min(1, mem.speed / full),
+      cadence = 7 + 6 * Math.min(1, mem.speed / full);
+    if (weight > 0.02) mem.gait += cadence * dt;
+    const rig = pose(role, {
+      ...m,
+      walk: m.fall ? 0 : weight,
+      gait: mem.gait,
+      stride: Math.min(0.46, mem.speed / cadence / scale),
+    });
+    const k = dt > 0 ? 1 - Math.exp(-dt * 30) : 1;
+    if (!mem.joints || k >= 1) {
+      mem.joints = rig.joints.map((j) => ({ ...j }));
+      mem.blade = { ...rig.blade };
+    } else {
+      mem.joints.forEach((j, i) => {
+        const t = rig.joints[i];
+        j.x += (t.x - j.x) * k;
+        j.y += (t.y - j.y) * k;
+        j.z += (t.z - j.z) * k;
+      });
+      mem.blade = vec.norm(vec.mix(mem.blade!, rig.blade, k));
+    }
+    const way = { x: Math.cos(mem.face), z: Math.sin(mem.face) },
+      world = place(mem.joints, at, way, scale, height(at.x, at.z));
+    figure(this.dynamic, world, orient(mem.blade!, way), role, m.t, {
+      grip: rig.grip,
+      walk: weight,
+      ...look,
+    });
   }
   /** The echoes' glyphs, spilled where they fell apart and resting in the grass. */
   remnants(g: Game, time: number) {

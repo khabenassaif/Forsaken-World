@@ -13,6 +13,8 @@ import {
   objects,
   clearPath,
 } from "./world";
+import { Ragdoll } from "./ragdoll";
+import { pose, place, scaleOf } from "./skeleton";
 import { B } from "./balance";
 export type Action = "echo" | "dodge" | "light" | "heavy" | "eat" | "save";
 export type Boon = "edge" | "pouch";
@@ -58,6 +60,10 @@ function enemy(p: V, i: number) {
     patience: 0,
     poise: 0,
     span: 0,
+    /** Which way it circles while it waits its turn to strike. */
+    orbit: i % 2 ? 1 : -1,
+    /** Ragdoll once it has fallen for good. */
+    body: undefined as Ragdoll | undefined,
     seen: { ...p },
     pattern: "claw" as "claw" | "sweep" | "pulse",
   };
@@ -169,6 +175,11 @@ export class Game {
   /** Where the echoes fell apart, and seconds since they began to. */
   remains: V[] = [];
   after = -1;
+  /** Where between two fixed steps this state is drawn (set by renderState). */
+  alpha = 1;
+  /** Which cut of the light combo is playing, and how long a chain stays open. */
+  combo = 0;
+  chain = 0;
   /** Weight of the cinematic close-up, 0..1, and how long the ronin has stood still. */
   lens = 0;
   still = 0;
@@ -628,6 +639,9 @@ export class Game {
     }
     let skill = B[a];
     if (p.stamina < skill.cost) return this.event("tired", p);
+    // A light cut pressed as the last one ends chains into the next stroke.
+    this.combo = a === "light" && this.chain > 0 ? (this.combo + 1) % 3 : 0;
+    this.chain = 0;
     p.stamina -= skill.cost;
     this.staminaDelay = B.staminaRecoveryDelay;
     this.velocity = pos(0, 0);
@@ -647,7 +661,7 @@ export class Game {
         .sort((a, b) => dist(a, p) - dist(b, p))[0];
       if (target) this.dir = unit(target.x - p.x, target.z - p.z);
     }
-    this.event(a, p);
+    this.event(a, p, a === "light" ? this.combo : undefined);
   }
   strike(a: "light" | "heavy") {
     let s = B[a],
@@ -666,8 +680,50 @@ export class Game {
       )
         continue;
       this.hit.add(e.id);
-      this.damage(e, s.power + this.damageBonus, p, a);
+      // The third cut of a chain lands harder and throws a spirit down.
+      const finisher = a === "light" && this.combo === 2;
+      this.damage(
+        e,
+        s.power * (finisher ? B.finisher : 1) + this.damageBonus,
+        p,
+        finisher ? "heavy" : a,
+      );
+      if (finisher && e.hp > 0) this.topple(e, p);
     }
+  }
+  /** The blow that ends a fight throws the body: a ragdoll seeded from its last pose. */
+  fell(e: Enemy, away: V, impact: "light" | "heavy" | "echo") {
+    const role = e.type === "boss" ? "guardian" : "wraith",
+      scale = scaleOf(role),
+      rig = pose(role, { t: 0, walk: 0, gait: 0, hit: 1 }),
+      joints = place(rig.joints, e, e.dir, scale, height(e.x, e.z)),
+      force = B.ragdoll.push[impact] * (e.type === "boss" ? 0.45 : 1);
+    e.body = new Ragdoll(
+      joints,
+      { x: away.x * force, y: B.ragdoll.lift, z: away.z * force },
+      scale,
+    );
+  }
+  /** Others already committed to a strike on the ronin. */
+  attackers(except: Enemy) {
+    return this.enemies.filter(
+      (o) => o !== except && o.hp > 0 && o.phase === "wind",
+    ).length;
+  }
+  /** A spirit waiting its turn keeps its distance and circles the ronin. */
+  circle(e: Enemy, d: number) {
+    e.phase = "circle";
+    const toward = e.dir,
+      radial = clamp((d - B.circle.radius) * 1.6, -1, 1),
+      way = unit(
+        -toward.z * e.orbit * 0.8 + toward.x * radial,
+        toward.x * e.orbit * 0.8 + toward.z * radial,
+      ),
+      stride = B.spirit.speed * B.circle.pace * B.step,
+      before = pos(e.x, e.z);
+    this.move(e, way.x * stride, way.z * stride);
+    // Blocked by a trunk or a rock: circle the other way.
+    if (dist(before, e) < stride * 0.3) e.orbit = -e.orbit;
   }
   damage(
     e: Enemy,
@@ -705,6 +761,7 @@ export class Game {
     if (e.hp == 0) {
       // The body falls onto its back, away from the blow that ended it.
       e.dir = pos(-away.x, -away.z);
+      this.fell(e, away, impact);
       this.defeated.push(e.id);
       if (this.training) {
         this.event("vanish", e);
@@ -752,7 +809,7 @@ export class Game {
     }
     if (hold) return;
     if (
-      e.phase === "chase" &&
+      (e.phase === "chase" || e.phase === "circle") &&
       (d > def.aggro + B.enemyDisengageMargin ||
         dist(e, e.home) > (e.type === "boss" ? B.bossLeash : B.spiritLeash) ||
         e.trail.length >= 64)
@@ -803,10 +860,17 @@ export class Game {
       // so stepping behind one trunk no longer resets an entire fight.
       const searching =
         e.patience > 0 &&
-        (e.phase === "chase" || e.phase === "stagger") &&
+        (e.phase === "chase" ||
+          e.phase === "stagger" ||
+          e.phase === "circle") &&
         d <= def.aggro + B.enemyDisengageMargin;
       if (!searching) {
-        if (e.phase === "chase" || e.phase === "stagger") e.phase = "return";
+        if (
+          e.phase === "chase" ||
+          e.phase === "stagger" ||
+          e.phase === "circle"
+        )
+          e.phase = "return";
         else e.phase = "idle";
         return;
       }
@@ -820,7 +884,10 @@ export class Game {
       return;
     }
     e.dir = unit(p.x - e.x, p.z - e.z);
-    if (d <= (e.id === 5 ? 2.35 : 1.52)) {
+    // One spirit strikes at a time; the rest wait their turn at a distance.
+    const waiting = e.type === "spirit" && this.attackers(e) >= B.attackers;
+    if (waiting && d < B.circle.radius + 0.9) this.circle(e, d);
+    else if (d <= (e.id === 5 ? 2.35 : 1.52)) {
       e.phase = "wind";
       e.pattern =
         e.id !== 5
@@ -875,6 +942,7 @@ export class Game {
       };
     };
     return Object.assign(Object.create(this), {
+      alpha,
       p: { ...this.p, ...blend(this.p) },
       enemies: this.enemies.map((enemy) => ({ ...enemy, ...blend(enemy) })),
       shades: this.shades.map((shade) => ({ ...shade, ...blend(shade) })),
@@ -887,11 +955,13 @@ export class Game {
       return;
     }
     for (const enemy of this.enemies) {
-      if (enemy.hp <= 0)
+      if (enemy.hp <= 0) {
         enemy.deathAge = Math.min(
           B.corpse.linger + B.corpse.fade,
           enemy.deathAge + B.step,
         );
+        enemy.body?.step();
+      }
     }
     if (this.mode != "playing") return;
     this.previous.clear();
@@ -903,6 +973,7 @@ export class Game {
       m = unit(x, z);
     const strength = Math.min(1, Math.hypot(x, z));
     this.hurtGrace = Math.max(0, this.hurtGrace - dt);
+    this.chain = Math.max(0, this.chain - dt);
     this.staminaDelay = Math.max(0, this.staminaDelay - dt);
     this.companions();
     if (this.mode !== "playing") return;
@@ -951,8 +1022,10 @@ export class Game {
         let n = Math.min(dt, B.dodge.end - this.elapsed + dt) * B.dodge.speed;
         this.move(p, this.dir.x * n, this.dir.z * n);
       } else this.strike(a);
-      if (this.elapsed + 1e-8 >= B[a].end) this.state = "idle";
-      else if (
+      if (this.elapsed + 1e-8 >= B[a].end) {
+        this.state = "idle";
+        if (a === "light") this.chain = B.comboWindow;
+      } else if (
         a !== "dodge" &&
         this.queue === "dodge" &&
         this.elapsed >= B[a].start + B[a].active &&

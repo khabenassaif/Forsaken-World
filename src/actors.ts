@@ -1,4 +1,27 @@
-import { V, clamp, height, rng } from "./world";
+import { clamp, height } from "./world";
+import {
+  P3,
+  Role,
+  vec,
+  scaleOf,
+  armed,
+  PELVIS,
+  NECK,
+  HEAD,
+  SHOULDER_L,
+  ELBOW_L,
+  HAND_L,
+  SHOULDER_R,
+  ELBOW_R,
+  HAND_R,
+  HIP_L,
+  KNEE_L,
+  ANKLE_L,
+  HIP_R,
+  KNEE_R,
+  ANKLE_R,
+} from "./skeleton";
+export type { Role } from "./skeleton";
 export type GlyphBatch = {
   add: (
     x: number,
@@ -12,231 +35,387 @@ export type GlyphBatch = {
     rot?: number,
   ) => void;
 };
-export type Role = "hero" | "echo" | "wraith" | "guardian";
-export type Pose = {
-  walk?: boolean | number;
+export type Look = {
   flash?: boolean;
-  swing?: number;
-  roll?: number;
-  side?: number;
-  lean?: number;
-  gait?: number;
   /** 0..1: the glyphs scatter into dust that settles on the ground. */
   dissolve?: number;
-  /** 0 standing, 1 lying on its back with the head away from the blow. */
-  fall?: number;
   /** Brightness of the whole figure; the fallen read darker than the living. */
   dim?: number;
-  /** A small flame carried low in the off hand. */
+  /** A small flame carried in the off hand. */
   torch?: boolean;
+  /** Both hands on the hilt. */
+  grip?: boolean;
+  /** 0..1 stride weight, for cloth sway. */
+  walk?: number;
+  side?: number;
 };
-// Ring samples are local joint cross-sections. Local +z looks towards the target.
-export function actor(
+const { v3, add, sub, mul, dot, cross, norm, mix, len } = vec;
+// Unit circles by glyph count: cos a, sin a, cos 9a, sin 9a for each slot.
+const circles = new Map<number, Float64Array>();
+function circle(num: number) {
+  let table = circles.get(num);
+  if (!table) {
+    table = new Float64Array(num * 4);
+    for (let j = 0; j < num; j++) {
+      const a = (j * 6.283185) / num;
+      table.set(
+        [Math.cos(a), Math.sin(a), Math.cos(9 * a), Math.sin(9 * a)],
+        j * 4,
+      );
+    }
+    circles.set(num, table);
+  }
+  return table;
+}
+
+/**
+ * Draw a figure in glyphs around world-space joints. Every ring is laid
+ * across its bone, so the same drawing serves an animated pose and a ragdoll.
+ */
+export function figure(
   b: GlyphBatch,
-  v: V,
-  dir: V,
+  J: P3[],
+  blade: P3,
   role: Role,
   t: number,
-  pose: Pose = {},
+  look: Look = {},
 ) {
   const {
-    walk = false,
     flash = false,
-    swing = 0,
-    roll = 0,
-    side = 0,
-    lean = 0,
-    gait,
     dissolve = 0,
-    fall = 0,
     dim = 1,
     torch = false,
-  } = pose;
+    grip = true,
+    walk = 0,
+    side = 0,
+  } = look;
   const hero = role === "hero",
     echo = role === "echo",
-    boss = role === "guardian";
-  const F = dir.x || dir.z ? dir : { x: 0, z: 1 },
-    s = hero ? 1 : boss ? 1.46 : echo ? 0.88 : 0.84;
-  const phase = (gait ?? t * 12) + side * 1.7,
-    weight = Number(walk) * (1 - fall),
-    step = Math.sin(phase) * weight,
-    tilt = Math.sin(Math.PI * roll),
-    alive = 1 - fall,
-    // Lying on its back: rotate about the heels so the head lands behind.
-    tip = fall * 1.47,
-    tipCos = Math.cos(tip),
-    tipSin = Math.sin(tip);
-  const base =
-    height(v.x, v.z) +
-    0.035 +
-    (0.042 * Math.abs(step) + (1 - weight) * 0.018 * Math.sin(t * 3)) * alive +
-    fall * 0.2;
+    boss = role === "guardian",
+    s = scaleOf(role);
   const ink = hero ? 0xbed8ea : echo ? 0xff405f : boss ? 0xee6541 : 0x867ea5;
   const edge = hero ? 0xf6ffff : echo ? 0xff9caa : boss ? 0xffdb89 : 0xc4bbee;
   const dark = hero ? 0x4e6895 : echo ? 0xa11433 : boss ? 0x98422d : 0x56476c;
   const accent = hero ? 0x78e4ff : echo ? 0xffede8 : 0xff5951;
   const collapse = clamp(dissolve, 0, 1),
     ash = echo ? 0xd75676 : 0x3a3446;
+  const root = J[PELVIS],
+    ground = height(root.x, root.z);
+  // Body frame from the joints themselves, so it holds for a ragdoll too.
+  let right = norm(sub(J[SHOULDER_R], J[SHOULDER_L]));
+  const up = norm(sub(J[NECK], J[PELVIS]));
+  let fwd = norm(cross(right, up));
+  right = norm(cross(up, fwd));
+  const upright = clamp(up.y, 0, 1);
   let n = 0;
-  function dot(
+  function glyph(p: P3, ch: string, c: number, size = 0.113, k = 1) {
+    put(p.x, p.y, p.z, ch, c, size, k);
+  }
+  // Scalars only: this runs for every glyph of every figure, every frame.
+  function put(
     x: number,
     y: number,
     z: number,
     ch: string,
     c: number,
-    size = 0.113,
-    k = 1,
+    size: number,
+    k: number,
   ) {
     let i = n++;
     if (collapse) {
       let a = i * 2.4,
-        r = collapse * (0.28 + 0.96 * Math.sin(i * 43));
+        r = collapse * (0.28 + 0.96 * Math.sin(i * 43)) * s;
       if (((i * 313) % 499) / 499 < collapse * 0.92) return;
       x += Math.cos(a) * r;
       z += Math.sin(a) * r;
       y =
         y * (1 - collapse) +
-        collapse * 0.08 +
+        collapse * (ground + 0.08) +
         Math.sin(i * 24) * collapse * (1 - collapse) * 0.45;
       ch = i % 3 ? "o" : ".";
     }
-    const cloth = Math.max(0, 1 - y / 1.15) * alive;
-    x += Math.sin(t * 2.5 - y * 4.5 + side) * cloth * (0.018 + weight * 0.035);
-    z += Math.sin(t * 2 - y * 5) * cloth * 0.025;
-    if (y > 0.9) {
-      const twist = swing * 0.35 * Math.min(1, (y - 0.9) / 0.5);
-      const rotatedX = x * Math.cos(twist) - z * Math.sin(twist);
-      z = x * Math.sin(twist) + z * Math.cos(twist);
-      x = rotatedX;
+    // Hems stir in the wind; the higher the cloth, the less it moves.
+    const above = (y - ground) / s,
+      cloth = Math.max(0, 1 - above / 1.15) * upright;
+    if (cloth > 0) {
+      x +=
+        Math.sin(t * 2.5 - above * 4.5 + side) *
+        cloth *
+        (0.018 + walk * 0.035) *
+        s;
+      z += Math.sin(t * 2 - above * 5) * cloth * 0.025 * s;
     }
-    z += tilt * (y - 0.4) * 0.47 + weight * 0.065 * y;
-    x += lean * y;
-    if (fall) {
-      const lifted = y * tipCos + z * tipSin;
-      z = z * tipCos - y * tipSin;
-      y = Math.max(0.02, lifted);
-    }
-    const X = (x * F.z + z * F.x) * s,
-      Z = (z * F.z - x * F.x) * s;
     b.add(
-      v.x + X,
-      base + y * s * (1 - 0.56 * tilt),
-      v.z + Z,
+      x,
+      y,
+      z,
       size * s,
       ch,
       flash ? 0xffffff : collapse > 0 ? ash : c,
       k * dim,
     );
   }
+  /** Axes across a bone running along `d`, keeping `ref` as the ring's width. */
+  function across(d: P3, ref: P3): [P3, P3] {
+    let u = sub(ref, mul(d, dot(ref, d)));
+    if (len(u) < 1e-4) u = sub(fwd, mul(d, dot(fwd, d)));
+    u = norm(u);
+    return [u, cross(u, d)];
+  }
   function ring(
-    y: number,
+    C: P3,
+    u: P3,
+    w: P3,
     rx: number,
     rz: number,
-    ox: number,
-    oz: number,
     c: number,
     chars: string,
     num: number,
-    sz = 0.113,
+    size = 0.113,
   ) {
+    const table = circle(num),
+      bandCos = Math.cos(C.y * 2),
+      bandSin = Math.sin(C.y * 2);
     for (let j = 0; j < num; j++) {
-      let a = (j * 6.283185) / num,
-        cs = Math.cos(a),
-        sn = Math.sin(a);
-      let nx = cs * F.z + sn * F.x,
-        nz = sn * F.z - cs * F.x;
-      let light = 0.72 - 0.26 * nx + 0.21 * nz + 0.12 * Math.cos(9 * a + y * 2);
-      dot(ox + cs * rx, y, oz + sn * rz, chars[j % chars.length], c, sz, light);
+      const cs = table[j * 4],
+        sn = table[j * 4 + 1];
+      const nx = u.x * cs + w.x * sn,
+        ny = u.y * cs + w.y * sn,
+        nz = u.z * cs + w.z * sn;
+      // cos(9a + 2y), expanded so no angle is evaluated per glyph.
+      const light =
+        0.72 -
+        0.26 * nx +
+        0.21 * nz +
+        0.1 * ny +
+        0.12 * (table[j * 4 + 2] * bandCos - table[j * 4 + 3] * bandSin);
+      put(
+        C.x + (u.x * cs * rx + w.x * sn * rz) * s,
+        C.y + (u.y * cs * rx + w.y * sn * rz) * s,
+        C.z + (u.z * cs * rx + w.z * sn * rz) * s,
+        chars[j % chars.length],
+        c,
+        size,
+        light,
+      );
     }
   }
-  // Separate feet, split lower robe, obi, overlapping collar and wide sleeves.
-  for (let sign of [-1, 1]) {
-    const stride = step * sign * 0.29;
-    for (let j = 0; j < 9; j++)
+  /** Rings along a bone, the radius easing from one end to the other. */
+  function tube(
+    A: P3,
+    B: P3,
+    count: number,
+    rx: [number, number],
+    rz: [number, number],
+    ref: P3,
+    color: (f: number) => number,
+    chars: string,
+    num: number,
+    size = 0.113,
+    sag = 0,
+  ) {
+    const d = norm(sub(B, A)),
+      [u, w] = across(d, ref);
+    for (let i = 0; i < count; i++) {
+      const f = count > 1 ? i / (count - 1) : 0;
+      let C = mix(A, B, f);
+      if (sag) C = add(C, v3(0, -sag * f * f * s, 0));
       ring(
-        0.065 + j * 0.05 + 0.12 * Math.max(0, sign * step) * (1 - j / 9),
-        0.092,
-        j < 2 ? 0.18 : 0.1,
-        0.15 * sign,
-        stride * (1 - j / 10) + (j < 2 ? 0.06 : 0),
-        j < 2 ? dark : ink,
-        "HV|",
-        9,
+        C,
+        u,
+        w,
+        rx[0] + (rx[1] - rx[0]) * f,
+        rz[0] + (rz[1] - rz[0]) * f,
+        color(f),
+        chars,
+        num,
+        size,
       );
+    }
   }
-  for (let j = 0; j < 31; j++) {
-    let y = 0.29 + j * 0.049,
-      skirt = Math.max(0, 1 - j / 16),
-      shoulder = Math.max(0, (j - 20) / 10);
-    let rad = 0.245 + 0.117 * skirt + shoulder * 0.096;
+
+  // Feet point the way the body faces, flattened onto the ground.
+  let foot = v3(fwd.x, 0, fwd.z);
+  foot = len(foot) > 0.2 ? norm(foot) : fwd;
+  for (const a of [J[ANKLE_L], J[ANKLE_R]])
+    tube(
+      add(a, mul(foot, -0.07 * s)),
+      add(a, mul(foot, 0.17 * s)),
+      3,
+      [0.08, 0.07],
+      [0.07, 0.06],
+      v3(0, 1, 0),
+      () => dark,
+      "HV|",
+      9,
+    );
+  // Hakama: wide trouser legs below the knee, a pleated skirt that follows
+  // both thighs above it and parts when the legs spread.
+  for (const [k, a] of [
+    [J[KNEE_L], J[ANKLE_L]],
+    [J[KNEE_R], J[ANKLE_R]],
+  ])
+    tube(
+      k,
+      add(a, v3(0, 0.03 * s, 0)),
+      7,
+      [0.17, 0.2],
+      [0.15, 0.18],
+      right,
+      (f) => (f > 0.9 ? edge : ink),
+      "=i===:",
+      14,
+    );
+  const waist = add(J[PELVIS], mul(up, 0.1 * s));
+  for (let i = 0; i < 11; i++) {
+    const f = i / 10;
+    const L =
+        f < 0.2
+          ? mix(waist, J[HIP_L], f / 0.2)
+          : mix(J[HIP_L], J[KNEE_L], (f - 0.2) / 0.8),
+      R =
+        f < 0.2
+          ? mix(waist, J[HIP_R], f / 0.2)
+          : mix(J[HIP_R], J[KNEE_R], (f - 0.2) / 0.8);
+    const spread = len(sub(R, L)) / s,
+      d = norm(add(sub(J[KNEE_L], J[HIP_L]), sub(J[KNEE_R], J[HIP_R]))),
+      [u, w] = across(d, len(sub(R, L)) > 1e-3 ? sub(R, L) : right);
     ring(
-      y,
-      rad,
-      0.188 + 0.104 * skirt,
-      Math.sin(phase * 0.5) * skirt * 0.032,
-      -skirt * (0.065 + Math.abs(step) * 0.09),
-      j == 16 || j == 19 ? edge : j > 16 && j < 19 ? dark : j < 2 ? edge : ink,
-      j < 16 ? "=i===:" : "x%#=",
+      mix(L, R, 0.5),
+      u,
+      w,
+      spread / 2 + 0.19 + 0.05 * f,
+      0.19 + 0.08 * f,
+      i < 2 ? edge : ink,
+      "=i===:",
       26,
     );
-    if (j > 19) {
-      let x = (j - 25) * 0.035;
-      dot(x, y, 0.198, "/", edge, 0.145);
-    }
   }
-  for (let sign of [-1, 1]) {
-    let punch = sign === 1 ? swing : 0,
-      reach = -sign * step * 0.2 + punch * 0.48;
-    for (let j = 0; j < 16; j++) {
-      let f = j / 15,
-        off = 0.29 + f * (0.146 + Math.abs(step) * 0.07);
-      ring(
-        1.71 - f * (0.7 - 0.29 * punch),
-        0.113 + 0.092 * f,
-        0.11 + f * 0.058,
-        off * sign,
-        f * reach,
-        j === 15 || j == 1 ? edge : ink,
-        "=v#|",
-        13,
-        0.105,
+  // Kimono: an obi at the waist, the body widening into the shoulders.
+  const neck = J[NECK],
+    top = sub(neck, mul(up, 0.04 * s));
+  const [tu, tw] = across(norm(sub(top, waist)), right);
+  for (let i = 0; i < 15; i++) {
+    const f = i / 14,
+      C = mix(waist, top, f),
+      shoulder = Math.max(0, (f - 0.55) / 0.45);
+    const color = i === 1 || i === 4 ? edge : i > 1 && i < 4 ? dark : ink;
+    ring(
+      C,
+      tu,
+      tw,
+      0.25 + 0.1 * shoulder,
+      0.19 + 0.02 * f,
+      color,
+      i < 5 ? "=i===:" : "x%#=",
+      26,
+    );
+    if (f > 0.5)
+      glyph(
+        add(C, add(mul(tw, 0.2 * s), mul(tu, (f - 0.78) * 0.5 * s))),
+        "/",
+        edge,
+        0.145,
       );
-    }
   }
-  ring(1.77, 0.265, 0.226, 0, 0, edge, "@", 26, 0.143);
+  ring(neck, tu, tw, 0.2, 0.18, edge, "@", 26, 0.143);
+  // Sleeves hang from the arm and belly out toward the cuff.
+  for (const [sh, el, hd] of [
+    [J[SHOULDER_L], J[ELBOW_L], J[HAND_L]],
+    [J[SHOULDER_R], J[ELBOW_R], J[HAND_R]],
+  ]) {
+    tube(
+      sh,
+      el,
+      6,
+      [0.12, 0.15],
+      [0.11, 0.14],
+      up,
+      (f) => (f < 0.1 ? edge : ink),
+      "=v#|",
+      12,
+      0.105,
+    );
+    tube(
+      el,
+      hd,
+      8,
+      [0.15, 0.21],
+      [0.14, 0.18],
+      up,
+      (f) => (f > 0.9 ? edge : ink),
+      "=v#|",
+      12,
+      0.105,
+      0.08,
+    );
+    for (let i = 0; i < 5; i++)
+      glyph(
+        add(
+          hd,
+          v3(
+            Math.cos(i * 1.3) * 0.04 * s,
+            -0.03 * s,
+            Math.sin(i * 1.3) * 0.04 * s,
+          ),
+        ),
+        "o",
+        edge,
+        0.08,
+      );
+  }
+  // Head: a dome over the collar, eyes toward its facing, then hat or horns.
+  const hd = norm(sub(J[HEAD], neck)),
+    [hr, hf] = across(hd, right);
+  const base = add(neck, mul(hd, 0.03 * s));
   for (let i = 0; i < 10; i++)
     ring(
-      1.8 + i * 0.044,
+      add(base, mul(hd, i * 0.044 * s)),
+      hr,
+      hf,
       0.192 * Math.sqrt(1 - (i / 10) ** 2),
-      0.19,
-      0,
-      0,
+      0.19 * Math.sqrt(1 - (i / 10) ** 2),
       i === 4 ? dark : hero ? 0x324660 : dark,
       "#/M",
       15,
     );
-  for (let j of [-1, 1]) dot(0.075 * j, 1.992, 0.19, "=", accent, 0.155, 1.5);
+  for (const j of [-1, 1])
+    glyph(
+      add(
+        add(base, mul(hd, 0.19 * s)),
+        add(mul(hf, 0.19 * s), mul(hr, 0.075 * j * s)),
+      ),
+      "=",
+      accent,
+      0.155,
+      1.5,
+    );
   if (hero || echo) {
     for (let j = 0; j <= 6; j++)
       ring(
-        2.062 + 0.045 * j,
+        add(base, mul(hd, (0.262 + 0.045 * j) * s)),
+        hr,
+        hf,
         0.443 - 0.061 * j,
         0.443 - 0.061 * j,
-        0,
-        0,
         j === 0 ? edge : hero ? 0x688fb9 : ink,
         "/^=",
         36 - j * 4,
         0.114,
       );
-    // A trailing scarf flexes along its length.
+    // The scarf streams behind and droops toward the ground.
+    const anchor = add(neck, mul(hd, 0.12 * s));
     for (let i = 0; i < 25; i++) {
-      let f = i / 24;
+      const f = i / 24;
       for (let fold = -1; fold <= 1; fold++) {
-        dot(
-          -0.11 - 0.37 * f - 0.15 * Math.sin(5 * f + t * 3) * f,
-          1.76 - 0.25 * f + 0.085 * Math.sin(8 * f - t * 4) + fold * 0.045,
-          -0.18 - 0.83 * f,
+        const x = -0.11 - 0.37 * f - 0.15 * Math.sin(5 * f + t * 3) * f,
+          y = -0.25 * f + 0.085 * Math.sin(8 * f - t * 4) + fold * 0.045,
+          z = -0.18 - 0.83 * f;
+        glyph(
+          add(
+            anchor,
+            add(add(mul(right, x * s), v3(0, y * s, 0)), mul(fwd, z * s)),
+          ),
           fold === 1 ? "~" : "=",
           hero ? (fold === 1 ? 0xff9a74 : 0xbe4d44) : edge,
           0.105,
@@ -244,50 +423,102 @@ export function actor(
       }
     }
   } else {
-    for (let sign of [-1, 1])
+    for (const sign of [-1, 1])
       for (let i = 0; i < 10; i++)
-        dot(
-          sign * (0.144 + 0.015 * i),
-          2 + i * 0.047,
-          -0.05 - i * 0.014,
+        glyph(
+          add(
+            base,
+            add(
+              add(
+                mul(hr, sign * (0.144 + 0.015 * i) * s),
+                mul(hd, (0.2 + i * 0.047) * s),
+              ),
+              mul(hf, (-0.05 - i * 0.014) * s),
+            ),
+          ),
           "V",
           edge,
           0.145,
         );
   }
+  if (armed(role)) {
+    // Katana: wrapped hilt, guard, then a long edge with a slight curve.
+    const hand = J[HAND_R],
+      bd = norm(blade),
+      [bu] = across(bd, up);
+    for (let i = 0; i < 6; i++)
+      glyph(add(hand, mul(bd, (-0.18 + i * 0.045) * s)), "#", dark, 0.12);
+    for (const j of [-1, 0, 1])
+      glyph(
+        add(hand, add(mul(bd, 0.08 * s), mul(bu, j * 0.05 * s))),
+        "=",
+        accent,
+        0.11,
+      );
+    for (let i = 0; i < 24; i++) {
+      const f = i / 23;
+      glyph(
+        add(
+          hand,
+          add(mul(bd, (0.12 + f * 0.95) * s), mul(bu, 0.05 * f * f * s)),
+        ),
+        "/",
+        edge,
+        0.127,
+      );
+    }
+    if (grip && hero) {
+      // The off hand closes over the hilt.
+      for (let i = 0; i < 4; i++)
+        glyph(add(J[HAND_L], v3(0, 0.02 * i * s, 0)), "o", edge, 0.08);
+    }
+  } else {
+    // Spirit claws: three hooked strokes from each hand.
+    for (const [el, h] of [
+      [J[ELBOW_L], J[HAND_L]],
+      [J[ELBOW_R], J[HAND_R]],
+    ]) {
+      const d = norm(sub(h, el)),
+        [u] = across(d, right);
+      for (let c = -1; c <= 1; c++)
+        for (let i = 1; i <= 4; i++)
+          glyph(
+            add(
+              h,
+              add(mul(d, i * 0.07 * s), mul(u, c * (0.04 + i * 0.012) * s)),
+            ),
+            i === 4 ? "V" : "/",
+            edge,
+            0.1,
+            1.2,
+          );
+    }
+  }
   if (torch) {
-    // A teardrop of flame above the off hand: a white-gold core, an orange
-    // body and red tongues that flicker at the tip.
+    // A teardrop of flame over the off hand: white-gold core, orange body,
+    // red tongues flickering at the tip.
+    const hand = J[HAND_L];
     for (let i = 0; i < 18; i++) {
       const f = (i % 6) / 5,
-        ring = Math.floor(i / 6),
+        band = Math.floor(i / 6),
         flick = Math.sin(t * 19 + i * 2.1),
         a = i * 2.4 + t * 6,
         r =
           (0.03 + 0.06 * Math.sin(Math.PI * Math.min(1, f + 0.15))) *
-          (1 - ring * 0.3);
-      dot(
-        -0.47 + Math.cos(a) * r + 0.03 * flick * f,
-        0.97 + f * 0.36 + 0.035 * Math.sin(t * 23 + i),
-        0.11 + Math.sin(a) * r * 0.6,
+          (1 - band * 0.3);
+      glyph(
+        add(
+          hand,
+          v3(
+            (Math.cos(a) * r + 0.03 * flick * f) * s,
+            (0.05 + f * 0.36 + 0.035 * Math.sin(t * 23 + i)) * s,
+            Math.sin(a) * r * 0.6 * s,
+          ),
+        ),
         f < 0.3 ? "*" : f < 0.8 ? "^" : "'",
-        ring === 2 || f < 0.25 ? 0xfff2c2 : f < 0.65 ? 0xffa13a : 0xff5a28,
+        band === 2 || f < 0.25 ? 0xfff2c2 : f < 0.65 ? 0xffa13a : 0xff5a28,
         0.15 - f * 0.06,
         1.8,
-      );
-    }
-  }
-  if (hero || echo || boss) {
-    for (let i = 0; i < 27; i++) {
-      let f = i / 26,
-        az = 0.82 + 1.76 * swing;
-      dot(
-        0.445 + Math.sin(az) * f,
-        1.06 + 0.29 * swing + f * (0.05 + 0.42 * swing),
-        -0.19 * step + 0.5 * swing + Math.cos(az) * f,
-        i < 5 ? "#" : "/",
-        i < 5 ? dark : edge,
-        0.127,
       );
     }
   }

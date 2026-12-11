@@ -45,12 +45,35 @@ export const path = (x: number, z: number) =>
     Math.abs(z + 9 - 2 * Math.cos(x * 0.5)),
   );
 export const objects: (V & { r: number; type: string; s: number })[] = [];
+// Beside the opening path lies a dark pond, and beyond it an old pavilion.
+// Sizes are half-extents; `turn` rotates each in plan.
+export const pond = { x: -4.7, z: 8.8, rx: 1.95, rz: 1.3, turn: -0.35 },
+  pavilion = { x: -9.4, z: 9.7, w: 2.1, d: 1.6, turn: 0.3 };
+/** Coordinates of `x, z` in a landmark's own rotated frame. */
+export function local(
+  m: { x: number; z: number; turn: number },
+  x: number,
+  z: number,
+) {
+  const c = Math.cos(m.turn),
+    s = Math.sin(m.turn),
+    dx = x - m.x,
+    dz = z - m.z;
+  return pos(dx * c + dz * s, dz * c - dx * s);
+}
+/** 0 at the pond's centre, 1 on its shore. */
+export function shore(x: number, z: number) {
+  const q = local(pond, x, z);
+  return Math.hypot(q.x / pond.rx, q.z / pond.rz);
+}
 export function clearPath(from: V, to: V) {
   const dx = to.x - from.x,
     dz = to.z - from.z;
   const lengthSquared = dx * dx + dz * dz;
   if (lengthSquared === 0) return true;
   return objects.every((object) => {
+    // Water does not hide anyone.
+    if (object.type === "pond") return true;
     const along = clamp(
       ((object.x - from.x) * dx + (object.z - from.z) * dz) / lengthSquared,
       0,
@@ -85,4 +108,33 @@ for (let k = 0; k < 400; k++) {
   let tree = outer || random() < 0.64,
     s = 0.7 + 0.7 * random();
   make(p, tree ? "tree" : "rock", (tree ? 0.49 : 0.78) * s, s);
+}
+
+// Clear the trees and rocks that the pond and pavilion now stand on, then
+// give both solid footprints made of circles.
+{
+  const roof = (o: V) => {
+    const q = local(pavilion, o.x, o.z);
+    return Math.abs(q.x) < pavilion.w + 1.4 && Math.abs(q.z) < pavilion.d + 1.4;
+  };
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const o = objects[i];
+    if (o.type !== "tree" && o.type !== "rock") continue;
+    if (shore(o.x, o.z) < 1 + (o.r + 0.6) / pond.rz || roof(o))
+      objects.splice(i, 1);
+  }
+  const along = (m: typeof pond | typeof pavilion, x: number, z: number) =>
+    pos(
+      m.x + x * Math.cos(m.turn) - z * Math.sin(m.turn),
+      m.z + x * Math.sin(m.turn) + z * Math.cos(m.turn),
+    );
+  for (const k of [-1, 0, 1])
+    make(along(pond, k * (pond.rx - pond.rz), 0), "pond", pond.rz * 0.92);
+  for (const x of [-1, 1])
+    for (const z of [-1, 1])
+      make(
+        along(pavilion, x * pavilion.w * 0.48, z * pavilion.d * 0.4),
+        "pavilion",
+        1.18,
+      );
 }
