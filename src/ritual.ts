@@ -23,7 +23,8 @@ export function focus(
       g.training ? k.closeTraining : k.closePlay,
       k.closeWidth / Math.max(0.3, aspect),
     );
-  return (1 + pulse * 0.105) * Math.pow(Math.max(1, base / close), g.lens);
+  // The vigil shot plays as measured, but a narrow screen keeps both sleeves.
+  return (1 + pulse * 0.105) * Math.min(g.zoom, Math.max(1, base / close));
 }
 export function ritual(
   c: CanvasRenderingContext2D,
@@ -62,7 +63,7 @@ export function ritual(
       0,
       u * 0.67,
       u * 0.38,
-      red ? "#d2072b38" : `rgba(20,110,255,${0.4 - 0.28 * white})`,
+      red ? "#d2072b1c" : `rgba(20,110,255,${0.22 - 0.19 * white})`,
     );
     c.lineWidth = Math.max(1.2, u * 0.011) * (1 + 1.3 * white);
     c.strokeStyle = col;
@@ -79,13 +80,13 @@ export function ritual(
     c.restore();
   }
   const head = sc.project(g.p, 2.53),
-    crown = sc.project(g.p, 2.24);
+    crown = sc.project(g.p, 1.98);
   mist(
     head.x,
     head.y,
     0.5 * u,
     0.52 * u,
-    `rgba(57,137,255,${0.41 * (1 - 0.65 * glow)})`,
+    `rgba(57,137,255,${0.3 * (1 - 0.85 * glow)})`,
   );
   // Blue sparks rise from the crown like a flame; they grow with the lens.
   const spark = Math.max(1, u * 0.008);
@@ -104,7 +105,7 @@ export function ritual(
   c.globalAlpha = 1;
   const on = t < 0 ? 0 : ease(t / 0.33) * (1 - g.fade),
     lift = Math.max(on, glow * 0.62);
-  halo(crown.x, crown.y, 0.62 + 0.84 * lift, false, glow);
+  halo(crown.x, crown.y, 0.46 + 0.4 * lift, false, glow);
   if (t >= 0 && t < k.emerge + k.riftClose) {
     // The rift: a lens of light that opens, holds the echoes, then thins to a
     // line and closes once they step out.
@@ -173,11 +174,11 @@ export function ritual(
   }
   const whole = g.form * (1 - g.fade) ** 3;
   for (let a of g.shades) {
-    const h = sc.project(a, 2.0),
+    const h = sc.project(a, 1.78),
       p = sc.project(a, 0.88);
     if (whole > 0.05) {
       c.globalAlpha = whole;
-      halo(h.x, h.y, 0.94, true);
+      halo(h.x, h.y, 0.7, true);
       mist(p.x, p.y, 0.7 * u, 1.1 * u, "#ed0a353c");
       if (a.side === -1) {
         // Warm light from the flame in the off hand.

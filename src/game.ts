@@ -184,6 +184,10 @@ export class Game {
   chain = 0;
   /** Weight of the cinematic close-up, 0..1, and how long the ronin has stood still. */
   lens = 0;
+  /** Camera magnification of the vigil shot, and where a pull-back started. */
+  zoom = 1;
+  pull = 0;
+  pulled = 0;
   still = 0;
   /** Moving or fighting during the close-up ends it for the rest of this cast. */
   broken = false;
@@ -426,6 +430,28 @@ export class Game {
    * The close-up after a won fight. It builds only while the ronin stands
    * still and out of danger, and any step or blow lets it go for this cast.
    */
+  /**
+   * The camera's choreography for a vigil, measured from the footage: two
+   * quick punch-ins as the echoes stand guard, a third as they fall apart,
+   * a small settle back, then a slow creep. `t` counts from the rally.
+   */
+  shot(t: number) {
+    const k = B.echo,
+      fallen = k.vigil + k.dissolve + 0.2;
+    let zoom = 1;
+    for (const [at, span, factor] of [
+      [1, 0.3, 1.62],
+      [1.6, 0.17, 1.45],
+      [fallen, 0.3, 1.62],
+      [fallen + 0.87, 0.15, 0.91],
+      [fallen + 4.1, 0.7, 1.08],
+    ]) {
+      // Each move eases out: it lunges, then lands.
+      const p = clamp((t - at) / span, 0, 1);
+      zoom *= factor ** (1 - (1 - p) ** 3);
+    }
+    return zoom;
+  }
   afterglow(dt: number) {
     const skill = B.echo;
     if (this.after >= 0) {
@@ -444,17 +470,32 @@ export class Game {
       Math.hypot(this.velocity.x, this.velocity.z) < 0.05 &&
       !this.inCombat;
     this.still = calm ? this.still + dt : 0;
-    if (!calm && this.lens > 0.25) this.broken = true;
-    // The vigil only leans in; the full close-up waits for the echoes to fall.
-    let want = 0;
-    if (this.after >= 0 && this.after < skill.dissolve + skill.afterglow)
-      want = 1;
-    else if (this.settle >= 0 && this.age >= 0)
-      want = 0.45 * ease((this.age - this.settle - 1) / 1.6);
-    if (this.broken || this.still < 0.35) want = 0;
-    const rate = want > this.lens ? 1.1 : 3.5;
-    this.lens += (want - this.lens) * (1 - Math.exp(-dt * rate));
-    if (this.lens < 1e-4) this.lens = 0;
+    if (!calm && this.zoom > 1.05) this.broken = true;
+    // Where the shot stands: counted from the rally, through the afterglow.
+    let t = -1;
+    if (this.settle >= 0 && this.age >= 0) t = this.age - this.settle;
+    else if (this.after >= 0 && this.after < skill.dissolve + skill.afterglow)
+      t = skill.vigil + this.after;
+    const holding = t >= 0 && !this.broken && this.still >= 0.35;
+    if (holding) {
+      this.zoom = this.shot(t);
+      this.pull = 0;
+    } else if (this.zoom > 1) {
+      // Let go fast and smooth: the footage pulls out in about a fifth of a
+      // second, quickest in the middle of the move.
+      if (!this.pull) {
+        this.pull = this.zoom;
+        this.pulled = 0;
+      }
+      this.pulled += dt;
+      const p = ease(this.pulled / B.echo.pullBack);
+      this.zoom = Math.exp(Math.log(this.pull) * (1 - p));
+      if (p >= 1) {
+        this.zoom = 1;
+        this.pull = 0;
+      }
+    }
+    this.lens = Math.log(this.zoom) / Math.log(B.echo.closeZoom);
   }
   enemies = spawns.map(enemy);
   defeated: number[] = [];

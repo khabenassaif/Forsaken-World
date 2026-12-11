@@ -75,9 +75,13 @@ terhalang.
    datang sebelum waktunya habis, gema kembali bertarung. Kalau waktunya habis
    saat pertarungan belum selesai, gema langsung memudar.
 5. **Memudar** menjadi serpihan glyph merah yang tertinggal di tanah.
-6. **Close-up**: kamera mendekat ke Ronin dengan halo putih, selama Ronin diam
-   dan tidak ada musuh di dekatnya. Bergerak, menyerang, atau terkena serangan
-   langsung mengembalikan kamera. HUD meredup selama close-up.
+6. **Close-up**: kamera mengikuti koreografi yang diukur dari video target.
+   Sekitar 1 detik setelah gema berbaris, kamera menyentak masuk ×1,62 (0,3
+   detik), lalu ×1,45 lagi 0,6 detik kemudian. Saat gema pecah, kamera
+   menyentak ke sekitar ×3,8, mundur sedikit (×0,91), lalu maju pelan. Close-up
+   hanya terjadi saat Ronin diam dan aman. Bergerak, menyerang, atau terkena
+   serangan menarik kamera keluar dalam sekitar 0,2 detik. HUD meredup selama
+   close-up.
 
 Musuh yang kalah menjadi **ragdoll**: tubuhnya terlempar menjauhi pukulan
 terakhir, jatuh mengikuti tanah, tertahan oleh batang pohon dan batu, lalu

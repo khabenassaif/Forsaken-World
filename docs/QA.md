@@ -161,3 +161,27 @@ Setelah perubahan ini: luminans rata-rata 46 (target 43), saturasi 59 (target
 Tes bertambah menjadi 57 dengan tes pergeseran berat saat diam (red-green).
 Pencarian skill: `cloudai-x/threejs-skills@threejs-shaders` (36 ribu install)
 ditemukan tetapi tidak dipasang tanpa izin.
+
+### Transisi kamera dan siluet mengikuti video · 11 Desember 2026
+
+Zoom kamera di video diukur per frame (ORB + transformasi afin) pada kedua
+pemanggilan gema. Hasilnya sama di keduanya, lalu diterapkan sebagai
+koreografi tetap.
+
+| Momen setelah gema berbaris | Video | Game |
+| --- | --- | --- |
+| Punch-in 1 | +1,0 s, ×1,62 dalam 0,3 s | +0,93 s, ×1,62 |
+| Punch-in 2 | 0,6 s kemudian, total ×2,35 | 0,6 s kemudian, ×2,35 |
+| Punch-in 3 (gema pecah) | total ×3,8 dalam 0,3 s | ×3,84 |
+| Mundur sedikit | ×0,91 | ×0,91 |
+| Tarik keluar saat melangkah | sekitar 0,2 s | sekitar 0,17 s |
+
+Sebelumnya zoom naik dan turun secara eksponensial (1,1/s dan 3,5/s), sehingga
+terasa melayang. Vigil 2,8 detik dan pecah 0,7 detik disamakan dengan video.
+
+Siluet dirampingkan agar mendekati figur di video: hakama, badan, lengan baju,
+dan topi lebih sempit. Halo diperkecil, dibuat berongga, dan dipasang di
+kepala, bukan mengambang di atas topi.
+
+Tes bertambah menjadi 59: koreografi kamera mengikuti angka dari video, dan
+tarik keluar selesai dalam sekitar seperlima detik. Keduanya diuji red-green.

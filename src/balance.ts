@@ -26,10 +26,13 @@ export const B = {
     // fall apart into glyphs that rest on the ground through the afterglow.
     ahead: 2,
     apart: 0.55,
-    vigil: 3.2,
+    vigil: 2.8,
     vigilCut: 0.45,
-    dissolve: 1,
-    afterglow: 4.2,
+    dissolve: 0.7,
+    afterglow: 4.6,
+    // The shot's closest magnification and how long it takes to let go.
+    closeZoom: 3.8,
+    pullBack: 0.22,
     // Height of the world the cinematic lens frames at its closest, and the
     // least width it keeps so a phone held upright still shows both sleeves.
     closeTraining: 2.5,

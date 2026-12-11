@@ -1184,3 +1184,35 @@ test("Standing at rest the weight drifts between the legs; a cut holds it still"
     ) < 1e-9,
   );
 });
+test("The vigil shot follows the footage: two punch-ins, a third as the echoes fall, a settle", () => {
+  const g = new Game(move),
+    k = B.echo,
+    fallen = k.vigil + k.dissolve + 0.2,
+    near = (a: number, b: number) => Math.abs(a - b) < 0.02;
+  assert.equal(g.shot(0.99), 1);
+  assert.ok(near(g.shot(1.3), 1.62));
+  assert.ok(near(g.shot(1.8), 1.62 * 1.45));
+  assert.ok(near(g.shot(fallen - 0.01), 1.62 * 1.45));
+  assert.ok(near(g.shot(fallen + 0.3), 1.62 * 1.45 * 1.62));
+  assert.ok(near(g.shot(fallen + 1.1), 1.62 * 1.45 * 1.62 * 0.91));
+  // Each move lunges then lands: most of it happens in its first third.
+  const begin = g.shot(1),
+    third = g.shot(1.1),
+    end = g.shot(1.3);
+  assert.ok(Math.log(third / begin) / Math.log(end / begin) > 0.65);
+});
+test("Stepping out of the close-up pulls the camera back in about a fifth of a second", () => {
+  const { g } = duel();
+  g.press("echo");
+  g.step();
+  for (let i = 0; i < 60 * 14 && g.age >= 0; i++) g.step();
+  run(g, 60);
+  assert.ok(g.zoom > 3);
+  let frames = 0;
+  while (g.zoom > 1 && frames < 60) {
+    g.step(1, 0);
+    frames++;
+  }
+  assert.ok(frames * B.step <= B.echo.pullBack + 0.05, `took ${frames} frames`);
+  assert.equal(g.zoom, 1);
+});
