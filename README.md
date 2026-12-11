@@ -123,6 +123,18 @@ satu kaki ke kaki lain. Figur mendapat cahaya tepi dari bulan, rumput
 bergelombang oleh tiupan angin yang menyapu lembah, dan kabut tipis bergeser
 di atas tanah.
 
+Gerak mengalir dari inti ke ujung tubuh: panggul dan pinggul bergerak lebih
+dulu, dada menyusul, lalu kepala dan tangan tiba paling akhir dengan sedikit
+ayunan lebih. Pergelangan kaki paling kaku agar kaki yang menapak tidak
+tergelincir. Punggung melengkung, bukan miring sebagai satu balok: punggung
+bawah menekuk lebih sedikit daripada punggung atas. Kepala menoleh lebih dulu
+daripada badan. Ronin melirik roh terdekat, gema melihat lawannya, roh
+mengawasi ronin, dan tanpa sasaran kepala menoleh ke arah belokan. Kaki yang
+terangkat berjinjit. Roh yang mengendap menggerakkan bahu dan kepalanya
+mengikuti langkah, dan cakarnya membuka dan menutup. Pukulan melempar badan
+menjauh dari sisi datangnya: dari kanan badan miring ke kiri, dari belakang
+badan terdorong ke depan.
+
 Glyph digambar melingkari tiap tulang (`src/actors.ts`): hakama yang terbelah
 mengikuti kaki, kimono dengan obi, lengan baju yang menggantung, topi, syal,
 dan katana dua tangan. Ragdoll (`src/ragdoll.ts`) adalah simulasi Verlet

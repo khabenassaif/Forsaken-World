@@ -24,11 +24,61 @@ type Memory = {
   vx: number;
   vz: number;
   spin: number;
+  /** Smoothed head turn and tilt. */
+  yaw?: number;
+  pitch?: number;
   joints?: P3[];
   /** Joint velocities of the spring that carries the pose. */
   vel?: Float64Array;
   blade?: P3;
 };
+/**
+ * Spring frequency and damping per joint, relative to B.spring. The core is
+ * stiff, the extremities loose, so motion travels outward through the body.
+ * Ankles are stiffest of all: planted feet must not slide.
+ */
+const springs: [number, number][] = [
+  [1.3, 1], // pelvis
+  [1.1, 1], // chest
+  [1, 1], // neck
+  [0.8, 0.95], // head
+  [1, 1], // shoulder L
+  [0.85, 0.9], // elbow L
+  [0.7, 0.8], // hand L
+  [1, 1], // shoulder R
+  [0.85, 0.9], // elbow R
+  [0.7, 0.8], // hand R
+  [1.3, 1], // hip L
+  [1.2, 1.05], // knee L
+  [1.5, 1.15], // ankle L
+  [1.3, 1], // hip R
+  [1.2, 1.05], // knee R
+  [1.5, 1.15], // ankle R
+];
+/** A world direction in a figure's own frame: x to its right, z ahead. */
+function toward(dir: V, x: number, z: number) {
+  const F = dir.x || dir.z ? dir : { x: 0, z: 1 },
+    l = Math.hypot(x, z) || 1;
+  return { x: (x * F.z - z * F.x) / l, z: (x * F.x + z * F.z) / l };
+}
+/** The closest living foe within range, if any. */
+function nearest(
+  enemies: { x: number; z: number; hp: number }[],
+  at: V,
+  range: number,
+) {
+  let best: V | undefined,
+    d = range;
+  for (const e of enemies)
+    if (e.hp > 0) {
+      const h = Math.hypot(e.x - at.x, e.z - at.z);
+      if (h < d) {
+        d = h;
+        best = e;
+      }
+    }
+  return best;
+}
 // Full-stride speed for each figure, in world units per second.
 const pace: Record<Role, number> = {
   hero: 5.2,
@@ -861,12 +911,14 @@ export class Scene {
           gait: 0,
           act,
           hit,
+          hitFrom: toward(e.dir, p.x - e.x, p.z - e.z),
           fall: e.hp > 0 ? fallen(e) : 1,
           side: e.id,
         },
         look,
         dt,
         false,
+        p,
       );
     }
     if (game) {
@@ -900,6 +952,7 @@ export class Scene {
           },
           dt,
           false,
+          nearest(enemies, a, 6),
         );
       if (game.after >= 0) this.remnants(game, time);
     }
@@ -933,6 +986,8 @@ export class Scene {
       { flash: action === "hit" },
       dt,
       true,
+      // The hero glances at the closest threat; with none he looks into turns.
+      nearest(enemies, p, 8),
     );
     b.end();
     if (!this.soft) this.gl.render(this.scene, this.camera);
@@ -952,6 +1007,7 @@ export class Scene {
     look: Look,
     dt: number,
     exactFacing: boolean,
+    gaze?: V,
   ) {
     const scale = scaleOf(role),
       facing = Math.atan2(dir.z || 0, dir.x || 0) || Math.PI / 2;
@@ -966,6 +1022,8 @@ export class Scene {
         vx: 0,
         vz: 0,
         spin: 0,
+        yaw: 0,
+        pitch: 0,
       };
       this.memory.set(key, mem);
     }
@@ -990,6 +1048,27 @@ export class Scene {
     }
     mem.x = at.x;
     mem.z = at.z;
+    // The head leads: it finds a target before the body turns, or looks
+    // into a turn before the shoulders follow.
+    {
+      let yaw = clamp(mem.spin * 0.14, -0.7, 0.7),
+        pitch = 0;
+      if (gaze) {
+        const gx = gaze.x - at.x,
+          gz = gaze.z - at.z,
+          d = Math.hypot(gx, gz);
+        if (d > 0.3) {
+          const off = Math.atan2(gz, gx) - mem.face;
+          yaw = Math.atan2(Math.sin(off), Math.cos(off));
+          // Beyond what the neck allows the head does not try.
+          if (Math.abs(yaw) > 1.9) yaw = 0;
+          pitch = clamp(0.5 / d, 0, 0.25);
+        }
+      }
+      const k = dt > 0 ? 1 - Math.exp(-dt * 6) : 1;
+      mem.yaw! += (yaw - mem.yaw!) * k;
+      mem.pitch! += (pitch - mem.pitch!) * k;
+    }
     // Cadence rises with speed; the stride covers exactly the ground moved.
     // Strikes, falls and dodges plant the feet; casting can still walk.
     const planted =
@@ -1009,6 +1088,7 @@ export class Scene {
       walk: m.fall ? 0 : weight,
       gait: mem.gait,
       stride: Math.min(0.46, mem.speed / cadence / scale),
+      look: m.look ?? { yaw: mem.yaw!, pitch: mem.pitch! },
     });
     // Each joint rides a lightly underdamped spring toward its pose, so a
     // cut follows through and a stop settles instead of snapping.
@@ -1017,18 +1097,21 @@ export class Scene {
       mem.vel = new Float64Array(rig.joints.length * 3);
       mem.blade = { ...rig.blade };
     } else {
-      const w = B.spring.frequency,
-        damp = 2 * B.spring.damping * w,
-        steps = Math.ceil(dt / 0.008),
+      const steps = Math.ceil(dt / 0.008),
         h = dt / steps,
         vel = mem.vel;
+      // Joints lag in order from the core outward: the hips lead, the
+      // chest follows, the head and hands arrive last and overshoot a little.
       for (let s = 0; s < steps; s++)
         mem.joints.forEach((j, i) => {
           const t = rig.joints[i],
-            o = i * 3;
-          vel[o] += ((t.x - j.x) * w * w - vel[o] * damp) * h;
-          vel[o + 1] += ((t.y - j.y) * w * w - vel[o + 1] * damp) * h;
-          vel[o + 2] += ((t.z - j.z) * w * w - vel[o + 2] * damp) * h;
+            o = i * 3,
+            w = B.spring.frequency * springs[i][0],
+            k = w * w,
+            damp = 2 * B.spring.damping * springs[i][1] * w;
+          vel[o] += ((t.x - j.x) * k - vel[o] * damp) * h;
+          vel[o + 1] += ((t.y - j.y) * k - vel[o + 1] * damp) * h;
+          vel[o + 2] += ((t.z - j.z) * k - vel[o + 2] * damp) * h;
           j.x += vel[o] * h;
           j.y += vel[o + 1] * h;
           j.z += vel[o + 2] * h;
@@ -1042,6 +1125,7 @@ export class Scene {
     const way = { x: Math.cos(mem.face), z: Math.sin(mem.face) },
       world = place(mem.joints, at, way, scale, height(at.x, at.z));
     figure(this.dynamic, world, orient(mem.blade!, way), role, m.t, {
+      face: orient(rig.face, way),
       grip: rig.grip,
       walk: weight,
       drift: { x: mem.vx, z: mem.vz },

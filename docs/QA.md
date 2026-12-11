@@ -185,3 +185,33 @@ kepala, bukan mengambang di atas topi.
 
 Tes bertambah menjadi 59: koreografi kamera mengikuti angka dari video, dan
 tarik keluar selesai dalam sekitar seperlima detik. Keduanya diuji red-green.
+
+### Artikulasi dan kekakuan figur · 11 Desember 2026
+
+Pencarian skill (`npx skills find`) untuk animasi karakter, inverse kinematics,
+dan animasi game tidak menemukan skill untuk animasi prosedural di Three.js.
+Yang muncul ditujukan untuk Roblox, Unreal, robotika, atau animasi SVG 2D.
+Tidak ada yang dipasang.
+
+Perubahan:
+
+- Pegas per sendi: inti tubuh lebih kaku, ujung tubuh lebih longgar, dan
+  pergelangan kaki paling kaku.
+- Punggung melengkung. Cincin kimono mengikuti kurva melalui dada.
+- Kepala menoleh ke sasaran atau ke arah belokan, dengan batas putaran leher.
+- Kaki berjinjit saat terangkat.
+- Bahu dan kepala roh bergerak mengikuti langkah, dan cakarnya membuka dan
+  menutup.
+- Badan tersentak menjauh dari arah pukulan.
+
+Verifikasi:
+
+- 5.808 pose dari keempat peran, setiap aksi, arah pukulan, dan arah lirikan
+  semuanya terhingga dan berada di atas tanah. Arah wajah selalu berupa vektor
+  satuan.
+- Biaya per figur tetap sekitar 0,16 ms untuk 1.737 glyph.
+- Rekaman jarak dekat 30 fps v0.10.0 dan v0.11.0 berdampingan tidak
+  menghasilkan error konsol.
+- Jumlah tes bertambah menjadi 63. Empat tes baru menguji tolehan kepala tanpa
+  memutar badan, punggung yang melengkung, sentakan menjauh dari pukulan, serta
+  ayunan kepala dan bahu roh. Masing-masing diuji red-green dengan enam mutasi.

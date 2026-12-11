@@ -1216,3 +1216,62 @@ test("Stepping out of the close-up pulls the camera back in about a fifth of a s
   assert.ok(frames * B.step <= B.echo.pullBack + 0.05, `took ${frames} frames`);
   assert.equal(g.zoom, 1);
 });
+test("The head turns to look without turning the body", () => {
+  const ahead = pose("hero", { t: 0, walk: 0, gait: 0 }),
+    left = pose("hero", {
+      t: 0,
+      walk: 0,
+      gait: 0,
+      look: { yaw: 0.8, pitch: 0 },
+    });
+  assert.ok(ahead.face.z > 0.95 && Math.abs(ahead.face.x) < 0.1);
+  // Turned toward its own left (local -x), the chest unmoved.
+  assert.ok(left.face.x < -0.5);
+  assert.ok(
+    Math.abs(left.joints[1].x - ahead.joints[1].x) < 1e-9 &&
+      Math.abs(left.joints[1].z - ahead.joints[1].z) < 1e-9,
+  );
+  // The neck has a limit.
+  const far = pose("hero", {
+    t: 0,
+    walk: 0,
+    gait: 0,
+    look: { yaw: 3, pitch: 0 },
+  });
+  assert.ok(far.face.z > 0.3);
+});
+test("A bent figure curves through the back instead of tilting as one block", () => {
+  const r = pose("hero", { t: 0, walk: 0, gait: 0, roll: 0.5 }).joints,
+    tilt = (a: number, b: number) =>
+      Math.atan2(Math.hypot(r[b].x - r[a].x, r[b].z - r[a].z), r[b].y - r[a].y);
+  // The upper back bends further from upright than the lower back.
+  assert.ok(tilt(1, 2) > tilt(0, 1) + 0.1);
+});
+test("A blow throws the body away from the side it came from", () => {
+  const lean = (x: number, z: number) => {
+    const j = pose("wraith", {
+      t: 0,
+      walk: 0,
+      gait: 0,
+      hit: 1,
+      hitFrom: { x, z },
+    }).joints;
+    return { x: j[1].x - j[0].x, z: j[1].z - j[0].z };
+  };
+  assert.ok(lean(1, 0).x < -0.05, "struck from the right, leans left");
+  assert.ok(lean(-1, 0).x > 0.05, "struck from the left, leans right");
+  assert.ok(
+    lean(0, -1).z > lean(0, 1).z + 0.1,
+    "struck from behind, pitches forward",
+  );
+});
+test("A stalking spirit's head bobs and its shoulders heave with the step", () => {
+  const at = (gait: number) =>
+    pose("wraith", { t: 0, walk: 1, gait, stride: 0.3 }).joints;
+  const head = (j: { x: number; y: number; z: number }[]) => j[3].z - j[2].z,
+    shoulder = (j: { x: number; y: number; z: number }[]) => j[4].y - j[1].y;
+  const q = Math.PI / 4;
+  // Bob and heave run out of step with each other.
+  assert.ok(Math.abs(head(at(q - 0.6)) - head(at(3 * q - 0.6))) > 0.03);
+  assert.ok(Math.abs(shoulder(at(q)) - shoulder(at(3 * q))) > 0.03);
+});

@@ -112,6 +112,10 @@ export type Motion = {
   run?: number;
   /** No foe near: the blade rides low at the side and the off hand swings free. */
   relaxed?: boolean;
+  /** Where the head turns, relative to the body: yaw left-positive, pitch down-positive. */
+  look?: { yaw: number; pitch: number };
+  /** Local direction a blow came from; the body is thrown away from it. */
+  hitFrom?: { x: number; z: number };
   act?: Act;
   /** Dodge progress 0..1. */
   roll?: number;
@@ -132,6 +136,8 @@ export type Rig = {
   blade: P3;
   /** Both hands on the hilt. */
   grip: boolean;
+  /** Unit vector the face looks along, local frame. */
+  face: P3;
 };
 
 const v3 = (x: number, y: number, z: number): P3 => ({ x, y, z }),
@@ -315,10 +321,13 @@ export function pose(role: Role, m: Motion): Rig {
       walk * (wraith ? 0.2 : 0.04) +
       run * 0.12 +
       roll * 0.55 -
-      hit * 0.38 +
+      hit * 0.38 * (m.hitFrom ? m.hitFrom.z : 1) +
       (claws > 0 ? claws * 0.55 : claws * 0.3),
     yaw = k.yaw * (1 - roll) + Math.sin(phase) * walk * 0.12,
-    roll2 = (m.lean ?? 0) * 0.8 + Math.sin(phase) * walk * 0.03;
+    roll2 =
+      (m.lean ?? 0) * 0.8 +
+      Math.sin(phase) * walk * 0.03 -
+      hit * 0.32 * (m.hitFrom?.x ?? 0);
 
   // Standing still, the weight drifts slowly from one leg to the other.
   const idle = (1 - walk) * (act || roll || hit || m.fall ? 0 : 1),
@@ -344,13 +353,25 @@ export function pose(role: Role, m: Motion): Rig {
   fwd = turn(fwd, origin, right, pitch);
   up = turn(up, origin, fwd, -roll2);
   right = turn(right, origin, fwd, -roll2);
-  const chest = add(pelvis, mul(up, body.spine + breath * 0.008));
+  // The lower back bends less than the upper, so the torso curves instead
+  // of tilting as one block.
+  const lower = norm(mix(v3(0, 1, 0), up, 0.6));
+  const chest = add(pelvis, mul(lower, body.spine + breath * 0.008));
   // The neck curls a little further for a stooping spirit; the head stays level.
   const neckUp = norm(add(up, mul(fwd, body.hunch * 0.9)));
   const neck = add(chest, mul(neckUp, body.neck));
   const headUp = norm(mix(neckUp, v3(0, 1, 0.08), 0.55 + hit * -0.3));
-  const head = add(neck, mul(headUp, body.head));
-  const shoulderBase = add(chest, mul(up, body.rise - 0.04));
+  const head = add(
+    add(neck, mul(headUp, body.head)),
+    wraith ? mul(fwd, Math.sin(phase * 2 + 1.2) * walk * 0.04) : v3(0, 0, 0),
+  );
+  // Shoulders rise a little with each breath; a stalking spirit heaves them
+  // with every step and its head bobs out of time with them.
+  const heave = wraith ? Math.sin(phase * 2) * walk * 0.035 : 0;
+  const shoulderBase = add(
+    chest,
+    mul(up, body.rise - 0.04 + breath * 0.012 + heave),
+  );
   const shoulderL = add(shoulderBase, mul(right, -body.shoulder)),
     shoulderR = add(shoulderBase, mul(right, body.shoulder));
 
@@ -492,7 +513,14 @@ export function pose(role: Role, m: Motion): Rig {
     });
     blade = norm(turn(blade, origin, axis, -tip));
   }
-  return { joints, blade, grip };
+  // The face turns from the chest's heading, within what a neck allows.
+  const yawLook = Math.max(-1.1, Math.min(1.1, m.look?.yaw ?? 0)),
+    pitchLook = Math.max(-0.5, Math.min(0.6, m.look?.pitch ?? 0));
+  let face = turn(v3(fwd.x, 0, fwd.z), origin, v3(0, 1, 0), -yawLook);
+  face = norm(add(norm(face), v3(0, -pitchLook, 0)));
+  if (fall > 0)
+    face = norm(turn(face, origin, v3(1, 0, 0), -smooth(fall) * 1.5));
+  return { joints, blade, grip, face };
 }
 
 /** Place a local rig in the world: scale, face `dir`, stand at `at` on `ground`. */

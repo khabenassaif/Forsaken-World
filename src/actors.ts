@@ -6,6 +6,7 @@ import {
   scaleOf,
   armed,
   PELVIS,
+  CHEST,
   NECK,
   HEAD,
   SHOULDER_L,
@@ -36,6 +37,8 @@ export type GlyphBatch = {
   ) => void;
 };
 export type Look = {
+  /** World direction the face looks along; defaults to the chest's facing. */
+  face?: P3;
   flash?: boolean;
   /** 0..1: the glyphs scatter into dust that settles on the ground. */
   dissolve?: number;
@@ -248,10 +251,13 @@ export function figure(
   // Feet point the way the body faces, flattened onto the ground.
   let foot = v3(fwd.x, 0, fwd.z);
   foot = len(foot) > 0.2 ? norm(foot) : fwd;
-  for (const a of [J[ANKLE_L], J[ANKLE_R]])
+  for (const a of [J[ANKLE_L], J[ANKLE_R]]) {
+    // A lifted foot rolls onto its toes; a planted one lies flat.
+    const lifted = clamp((a.y - ground - 0.08 * s) / (0.12 * s), 0, 1),
+      toe = norm(add(foot, v3(0, -0.55 * lifted, 0)));
     tube(
-      add(a, mul(foot, -0.07 * s)),
-      add(a, mul(foot, 0.17 * s)),
+      add(a, mul(toe, -0.07 * s)),
+      add(a, mul(toe, 0.17 * s)),
       3,
       [0.08, 0.07],
       [0.07, 0.06],
@@ -260,6 +266,7 @@ export function figure(
       "HV|",
       9,
     );
+  }
   // Hakama: wide trouser legs below the knee, a pleated skirt that follows
   // both thighs above it and parts when the legs spread.
   for (const [k, a] of [
@@ -302,14 +309,22 @@ export function figure(
       26,
     );
   }
-  // Kimono: an obi at the waist, the body widening into the shoulders.
+  // Kimono: an obi at the waist, the body widening into the shoulders. The
+  // rings follow a curve through the chest, so a bent back reads as bent.
   const neck = J[NECK],
-    top = sub(neck, mul(up, 0.04 * s));
-  const [tu, tw] = across(norm(sub(top, waist)), right);
+    top = sub(neck, mul(up, 0.04 * s)),
+    bend = sub(mul(J[CHEST], 2), mul(add(waist, top), 0.5));
+  let tu = right,
+    tw = fwd;
   for (let i = 0; i < 15; i++) {
     const f = i / 14,
-      C = mix(waist, top, f),
+      g = 1 - f,
+      C = add(add(mul(waist, g * g), mul(bend, 2 * g * f)), mul(top, f * f)),
+      tangent = norm(
+        add(mul(sub(bend, waist), 2 * g), mul(sub(top, bend), 2 * f)),
+      ),
       shoulder = Math.max(0, (f - 0.55) / 0.45);
+    [tu, tw] = across(tangent, right);
     const color = i === 1 || i === 4 ? edge : i > 1 && i < 4 ? dark : ink;
     ring(
       C,
@@ -377,7 +392,8 @@ export function figure(
   }
   // Head: a dome over the collar, eyes toward its facing, then hat or horns.
   const hd = norm(sub(J[HEAD], neck)),
-    [hr, hf] = across(hd, right);
+    ref = look.face ? cross(hd, look.face) : right,
+    [hr, hf] = across(hd, len(ref) > 1e-3 ? ref : right);
   const base = add(neck, mul(hd, 0.03 * s));
   for (let i = 0; i < 10; i++)
     ring(
@@ -498,12 +514,17 @@ export function figure(
     ]) {
       const d = norm(sub(h, el)),
         [u] = across(d, right);
+      // The claws flex open and shut as the spirit breathes.
+      const flex = 0.012 + 0.01 * Math.sin(t * 3.2 + side + el.x);
       for (let c = -1; c <= 1; c++)
         for (let i = 1; i <= 4; i++)
           glyph(
             add(
               h,
-              add(mul(d, i * 0.07 * s), mul(u, c * (0.04 + i * 0.012) * s)),
+              add(
+                add(mul(d, i * 0.07 * s), mul(u, c * (0.04 + i * flex) * s)),
+                v3(0, -i * i * 0.004 * s, 0),
+              ),
             ),
             i === 4 ? "V" : "/",
             edge,
