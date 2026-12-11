@@ -95,12 +95,15 @@ col=mix(tint,vec3(.028,.045,.069),smoothstep(6.,18.,d)*.81);
 if(wind>0.)col*=.5+.5*smoothstep(.5,1.4,nearP);
 opacity=(wind<0. && p.z>player.y && p.z<player.y+6. && abs(p.x-player.x)<1.65 && p.y>1.)?.18:1.;
 }`;
-const frag = `uniform sampler2D sheet;
+// grade.x keeps that much colour, grade.y scales the light: the valley is
+// graded down to a moonlit dark while the figures keep their full glow.
+const frag = `uniform sampler2D sheet;uniform vec2 grade;
 varying vec2 vUV;varying vec3 col;varying float opacity;
 void main(){
 float a=texture2D(sheet,vUV).a;if(a<.18)discard;
 if(opacity<.5 && mod(gl_FragCoord.x+gl_FragCoord.y*2.,5.)>1.)discard;
-gl_FragColor=vec4(col*(.54+.46*a),1.);
+vec3 c=col*(.54+.46*a);
+gl_FragColor=vec4(mix(vec3(dot(c,vec3(.299,.587,.114))),c,grade.x)*grade.y,1.);
 }`;
 class Batch {
   data: Float32Array;
@@ -538,6 +541,7 @@ export class Scene {
   camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 110);
   scene = new T.Scene();
   mat: T.ShaderMaterial;
+  figureMat: T.ShaderMaterial;
   dynamic: Batch;
   chunks = new Map<string, Batch>();
   focus = pos(0, 11);
@@ -568,16 +572,21 @@ export class Scene {
       this.bg.style.cssText =
         "position:fixed;inset:0 auto auto 0;width:auto;height:auto;will-change:transform;pointer-events:none";
     }
-    this.mat = new T.ShaderMaterial({
-      uniforms: {
-        clock: { value: 0 },
-        player: { value: new T.Vector2() },
-        sheet: { value: atlas() },
-      },
-      vertexShader: vert,
-      fragmentShader: frag,
-    });
-    this.dynamic = new Batch(24000, this.mat);
+    const sheet = atlas(),
+      material = (saturation: number, gain: number) =>
+        new T.ShaderMaterial({
+          uniforms: {
+            clock: { value: 0 },
+            player: { value: new T.Vector2() },
+            sheet: { value: sheet },
+            grade: { value: new T.Vector2(saturation, gain) },
+          },
+          vertexShader: vert,
+          fragmentShader: frag,
+        });
+    this.mat = material(B.grade.saturation, B.grade.gain);
+    this.figureMat = material(1, 1);
+    this.dynamic = new Batch(24000, this.figureMat);
     this.scene.add(this.dynamic.mesh);
     this.resize();
   }
@@ -753,8 +762,10 @@ export class Scene {
     this.focus = { ...p };
     this.camera.position.set(c.x, 32, c.z + 32);
     this.camera.lookAt(c.x, 0, c.z);
-    this.mat.uniforms.clock.value = time;
-    this.mat.uniforms.player.value.set(p.x, p.z);
+    for (const m of [this.mat, this.figureMat]) {
+      m.uniforms.clock.value = time;
+      m.uniforms.player.value.set(p.x, p.z);
+    }
     let seen = new Set<string>();
     for (let i = -5; i <= 4; i++)
       for (let j = -5; j <= 4; j++) {
@@ -908,6 +919,7 @@ export class Scene {
                 : undefined,
         roll: action === "dodge" ? clock / B.dodge.end : 0,
         hit: action === "hit" ? clamp(1 - clock / 0.22, 0, 1) : 0,
+        relaxed: !!game && !game.inCombat && game.age < 0,
       },
       { flash: action === "hit" },
       dt,
@@ -956,12 +968,15 @@ export class Scene {
     // Strikes, falls and dodges plant the feet; casting can still walk.
     const planted =
       m.walk <= 0 || !!m.roll || !!m.fall || (!!m.act && m.act.kind !== "cast");
+    // A walk reaches full stride at a stroll; running only quickens it.
     const full = pace[role],
-      weight = planted ? 0 : Math.min(1, mem.speed / full),
-      cadence = 7 + 6 * Math.min(1, mem.speed / full);
+      run = clamp((mem.speed - B.walk) / Math.max(0.1, full - B.walk), 0, 1),
+      weight = planted ? 0 : Math.min(1, mem.speed / 1.1),
+      cadence = 6.4 + 6.4 * run;
     if (weight > 0.02) mem.gait += cadence * dt;
     const rig = pose(role, {
       ...m,
+      run,
       walk: m.fall ? 0 : weight,
       gait: mem.gait,
       stride: Math.min(0.46, mem.speed / cadence / scale),

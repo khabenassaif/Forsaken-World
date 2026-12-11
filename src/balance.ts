@@ -80,6 +80,10 @@ export const B = {
   enemySpacing: 0.95,
   // Only this many enemies strike at once; the others circle at a distance.
   attackers: 1,
+  // Exploring, the ronin walks; near a foe, or when told to, he runs.
+  walk: 1.8,
+  // The valley is graded down to moonlight: colour kept, light kept.
+  grade: { saturation: 0.42, gain: 0.62 },
   circle: { radius: 2.5, pace: 0.62 },
   // A light cut pressed within this window after the last chains into the
   // next stroke; the third lands harder and throws a spirit down.

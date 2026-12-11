@@ -1255,3 +1255,14 @@ em {
     transition: none;
   }
 }
+/* Walking in peace the HUD recedes, as in the valley's own footage; it
+   returns the moment a foe comes near or the ronin is hurt. */
+#play.calm :is(#keys, #tips) {
+  opacity: 0;
+}
+#play.calm :is(.where, #stats, #echo) {
+  opacity: 0.32;
+}
+#play.calm #radar {
+  opacity: 0.5;
+}

@@ -108,6 +108,10 @@ export type Motion = {
   gait: number;
   /** Stride length in local units at the current speed. */
   stride?: number;
+  /** 0 walking, 1 running: leans the body in and pumps the arms. */
+  run?: number;
+  /** No foe near: the blade rides low at the side and the off hand swings free. */
+  relaxed?: boolean;
   act?: Act;
   /** Dodge progress 0..1. */
   roll?: number;
@@ -222,6 +226,8 @@ const heavyStroke: Key[] = [
   key(v3(0.46, 1.24, -0.36), v3(0.55, 0.15, -0.82), -0.82, 0.18, 0, 0.1),
   key(v3(-0.42, 1.22, 0.46), v3(-0.9, 0.05, 0.4), 0.86, 0.16, 1, 0.24),
 ];
+// At rest the katana is carried low along the right side, edge trailing.
+const carry = key(v3(0.3, 0.94, 0.04), v3(0.14, -0.55, -0.82), 0, 0, 0, 0.02);
 const raise = key(v3(0.04, 2.2, 0.14), v3(0, 1, 0.1), 0, 0, 0, -0.1);
 const sweepKeys: Key[] = [
   key(v3(0.55, 1.1, -0.42), v3(0.6, 0.05, -0.8), -0.9, 0.2, 0, 0.12),
@@ -255,10 +261,12 @@ export function pose(role: Role, m: Motion): Rig {
     side = m.side ?? 0,
     walk = Math.min(1, Math.max(0, m.walk)),
     stride = (m.stride ?? 0.32) * walk,
+    run = Math.min(1, Math.max(0, m.run ?? 0)) * walk,
     phase = m.gait,
     wraith = role === "wraith";
   // The sword hand and stance for this instant.
-  let k: Key = guard,
+  const rest = m.relaxed ? carry : guard;
+  let k: Key = rest,
     claws = 0;
   const act = m.act;
   if (act) {
@@ -268,8 +276,7 @@ export function pose(role: Role, m: Motion): Rig {
     else if (act.kind === "cut")
       k = stroke(strokes[(act.combo ?? 0) % 2], p, 0.32, 0.55);
     else if (act.kind === "heavy") k = stroke(heavyStroke, p, 0.4, 0.56);
-    else if (act.kind === "cast")
-      k = blend(guard, raise, Math.sin(Math.PI * p));
+    else if (act.kind === "cast") k = blend(rest, raise, Math.sin(Math.PI * p));
     else if (act.kind === "sweep")
       k = blend(guard, sweepKeys[0], smooth(p * 1.4));
     else if (act.kind === "sweepRest")
@@ -305,7 +312,8 @@ export function pose(role: Role, m: Motion): Rig {
     pitch =
       k.pitch +
       body.hunch +
-      walk * (wraith ? 0.2 : 0.09) +
+      walk * (wraith ? 0.2 : 0.04) +
+      run * 0.12 +
       roll * 0.55 -
       hit * 0.38 +
       (claws > 0 ? claws * 0.55 : claws * 0.3),
@@ -350,7 +358,7 @@ export function pose(role: Role, m: Motion): Rig {
 
   // Feet: a planted stance, a stride while moving, a lunge for a cut.
   const ankle = 0.07,
-    lift = 0.12 * walk + (wraith ? 0.02 : 0);
+    lift = (0.09 + 0.06 * run) * walk + (wraith ? 0.02 : 0);
   const footL = v3(
     -0.16 - k.yaw * 0.04,
     ankle + Math.max(0, Math.cos(phase)) * lift,
@@ -379,7 +387,7 @@ export function pose(role: Role, m: Motion): Rig {
   // Hands.
   let handR: P3, handL: P3;
   let blade = k.blade,
-    grip = role !== "echo" || !m.torch;
+    grip = (role !== "echo" || !m.torch) && !(m.relaxed && !act);
   if (wraith) {
     // Claws hang forward, rear up during a wind-up and rake through on impact.
     const hang = (s: number) =>
@@ -397,10 +405,14 @@ export function pose(role: Role, m: Motion): Rig {
     grip = false;
     blade = v3(0, -1, 0);
   } else {
-    const swingArm = Math.sin(phase) * walk;
+    const swingArm = Math.sin(phase) * walk * (1 + run);
     handR = add(
       k.hand,
-      v3(0, Math.abs(swingArm) * 0.02, swingArm * 0.05 * (k === guard ? 1 : 0)),
+      v3(
+        0,
+        Math.abs(swingArm) * 0.02,
+        swingArm * (k === carry ? -0.09 : k === guard ? 0.05 : 0),
+      ),
     );
     if (roll) {
       // A low dash: the blade trails behind.

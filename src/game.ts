@@ -175,6 +175,8 @@ export class Game {
   /** Where the echoes fell apart, and seconds since they began to. */
   remains: V[] = [];
   after = -1;
+  /** Set by the input: walk unless the player asks to run. Combat always runs. */
+  walking = false;
   /** Where between two fixed steps this state is drawn (set by renderState). */
   alpha = 1;
   /** Which cut of the light combo is playing, and how long a chain stays open. */
@@ -999,7 +1001,8 @@ export class Game {
     this.elapsed += dt;
     let a = this.state;
     if (a === "move" || a === "idle") {
-      const target = pos(m.x * B.speed * strength, m.z * B.speed * strength);
+      const top = this.walking && !this.inCombat ? B.walk : B.speed,
+        target = pos(m.x * top * strength, m.z * top * strength);
       const dx = target.x - this.velocity.x,
         dz = target.z - this.velocity.z;
       const change = Math.hypot(dx, dz);

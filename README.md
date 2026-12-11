@@ -45,6 +45,12 @@ Serangan punya buffer input 0,28 detik, jadi tekanan di akhir recovery tetap
 terbaca. Recovery serangan boleh dibatalkan dengan menghindar, tapi active
 frame-nya tidak.
 
+Saat menjelajah, Ronin **berjalan** tenang (1,8 unit/detik) dengan katana
+dibawa rendah di sisi kanan. Tahan `Shift` atau dorong joystick penuh untuk
+berlari (5,2 unit/detik). Begitu musuh dekat, ia otomatis berlari dan memasang
+kuda-kuda dua tangan. Saat tenang beberapa detik, HUD meredup supaya lembah
+terlihat; HUD kembali penuh begitu ada musuh atau Ronin terluka.
+
 Serangan ringan bisa dirangkai jadi tiga tebasan: kanan atas ke kiri bawah,
 kebalikannya, lalu tebasan dari atas kepala. Tekan lagi paling lambat 0,32
 detik setelah tebasan sebelumnya selesai. Tebasan ketiga memberi damage 1,35×

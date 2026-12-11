@@ -114,3 +114,32 @@ dan paviliun menghalangi.
 Diverifikasi di 1280 × 720 dan 390 × 844 tanpa error konsol: berjalan,
 kombo, tebasan berat, menghindar, roh yang mencakar, ragdoll, urutan Gema
 Ronin lengkap, kolam, dan paviliun.
+
+### Mendekatkan rasa ke video target · 11 Desember 2026
+
+Diukur dari rekaman target (30 fps, detik 13–18,5) dan rekaman game 30 fps di
+1280 × 720 yang dipotong ke rasio yang sama.
+
+| Ukuran | Target | Sebelum | Sekarang |
+| --- | --- | --- | --- |
+| Geser layar saat berjalan (px/frame, lebar 200) | 1,09 (jalan ke utara) | 4,63 | 1,61 (jalan menyamping, setara sekitar 1,1 ke utara) |
+| Luminans rata-rata (Lab L) | 43,3 | 63,1 | sekitar 45 |
+| Saturasi rata-rata | 64,3 | 108,5 | sekitar 60 |
+| Frame macet | 0 | 0 | 0 |
+
+Perubahan:
+
+- Ronin berjalan 1,8 unit/detik saat menjelajah. Ia berlari 5,2 unit/detik
+  dengan `Shift`, dorongan joystick di atas 92%, atau otomatis saat ada musuh
+  dekat.
+- Ritme langkah 6,4 rad/detik saat berjalan, naik sampai 12,8 saat berlari.
+  Badan condong dan lengan berayun lebih kuat saat berlari.
+- Saat tenang, katana dibawa rendah di sisi kanan dan tangan kiri bebas.
+  Kuda-kuda dua tangan dipasang saat musuh dekat.
+- Dunia di-grade ke cahaya bulan (warna 42%, cahaya 62%). Figur tidak di-grade.
+- HUD meredup setelah 2,5 detik tenang dan kembali penuh saat musuh mendekat,
+  saat Ronin terluka, atau saat gema dipanggil.
+
+Tes bertambah dari 54 menjadi 56: berjalan saat menjelajah, berlari bila
+diminta, dan berlari otomatis bila musuh dekat; katana dibawa rendah saat
+tenang. Keduanya diuji red-green.

@@ -1137,3 +1137,36 @@ test("The pond and pavilion are solid ground features, and water hides no one", 
     false,
   );
 });
+import { pose } from "../src/skeleton";
+test("The ronin walks while exploring and runs near a foe or when asked", () => {
+  const stroll = new Game(move);
+  stroll.enemies = [];
+  stroll.walking = true;
+  run(stroll, 30, 1, 0);
+  assert.ok(Math.abs(stroll.velocity.x - B.walk) < 1e-9);
+  // Asked to run, he runs.
+  stroll.walking = false;
+  run(stroll, 30, 1, 0);
+  assert.ok(Math.abs(stroll.velocity.x - B.speed) < 1e-9);
+  // A foe close by turns any walk into a run.
+  const pressed = new Game(move),
+    foe = pressed.enemies[0];
+  pressed.enemies = [foe];
+  Object.assign(pressed.p, pos(foe.x + 2.2, foe.z));
+  pressed.walking = true;
+  assert.equal(pressed.inCombat, true);
+  pressed.step(0, 1);
+  for (let i = 0; i < 20; i++) {
+    pressed.p.hp = 100;
+    pressed.step(0, 1);
+  }
+  assert.ok(Math.hypot(pressed.velocity.x, pressed.velocity.z) > B.walk + 1);
+});
+test("At rest the katana rides low and trailing; near a foe both hands take the guard", () => {
+  const calm = pose("hero", { t: 0, walk: 1, gait: 1, relaxed: true }),
+    ready = pose("hero", { t: 0, walk: 1, gait: 1 });
+  assert.equal(calm.grip, false);
+  assert.ok(calm.blade.z < -0.5 && calm.blade.y < 0);
+  assert.equal(ready.grip, true);
+  assert.ok(ready.blade.z > 0.5);
+});

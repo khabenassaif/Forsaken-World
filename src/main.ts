@@ -505,6 +505,8 @@ function write(id: string, value: string) {
   if (n.textContent !== value) n.textContent = value;
 }
 const lines = Array.from(document.querySelectorAll<HTMLElement>(".line"));
+// Seconds of peace: no foe near, nothing hurting, the echo not walking.
+let calm = 0;
 function draw(dt: number) {
   const rendered = g.renderState(dt > 0 ? acc / B.step : 1);
   let p = rendered.p;
@@ -526,6 +528,15 @@ function draw(dt: number) {
     : "";
   el("play").classList.toggle("casting", g.age >= 0);
   el("play").classList.toggle("vigil", g.lens > 0.3);
+  const peaceful =
+    g.mode === "playing" &&
+    !g.inCombat &&
+    g.age < 0 &&
+    g.p.hp > 40 &&
+    g.hurtGrace <= 0;
+  calm = peaceful ? calm + dt : 0;
+  // Exploring in peace, the chrome steps back and lets the valley show.
+  el("play").classList.toggle("calm", calm > 2.5 && !g.training);
   write(
     "echoState",
     g.age >= 0 && g.fade > 0
@@ -619,6 +630,12 @@ function frame(t: number) {
   let x = stick.x + key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"),
     z = stick.z + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
   if ((x || z) && tutorial === 0) tutorial = 1;
+  // Walk by default like a ronin at rest; Shift or a full push runs.
+  g.walking = !(
+    keys.has("ShiftLeft") ||
+    keys.has("ShiftRight") ||
+    Math.hypot(stick.x, stick.z) > 0.92
+  );
   while (acc >= B.step) {
     g.step(x, z);
     acc -= B.step;
