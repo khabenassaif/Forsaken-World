@@ -80,17 +80,20 @@ export function ritual(
     c.restore();
   }
   const head = sc.project(g.p, 2.53),
-    crown = sc.project(g.p, 1.98);
-  mist(
-    head.x,
-    head.y,
-    0.5 * u,
-    0.52 * u,
-    `rgba(57,137,255,${0.3 * (1 - 0.85 * glow)})`,
-  );
+    crown = sc.project(g.p, 1.98),
+    // A fallen ronin's flame goes out with him.
+    living = g.mode === "dead" ? 0 : 1;
+  if (living)
+    mist(
+      head.x,
+      head.y,
+      0.5 * u,
+      0.52 * u,
+      `rgba(57,137,255,${0.3 * (1 - 0.85 * glow)})`,
+    );
   // Blue sparks rise from the crown like a flame; they grow with the lens.
   const spark = Math.max(1, u * 0.008);
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 20 * living; i++) {
     let a = i * 2.32 + time * 2,
       f = (time * 1.45 + i / 20) % 1;
     c.fillStyle = i % 3 ? "#5aaaff" : "#e4ffff";
@@ -105,7 +108,7 @@ export function ritual(
   c.globalAlpha = 1;
   const on = t < 0 ? 0 : ease(t / 0.33) * (1 - g.fade),
     lift = Math.max(on, glow * 0.62);
-  halo(crown.x, crown.y, 0.46 + 0.4 * lift, false, glow);
+  if (living) halo(crown.x, crown.y, 0.46 + 0.4 * lift, false, glow);
   if (t >= 0 && t < k.emerge + k.riftClose) {
     // The rift: a lens of light that opens, holds the echoes, then thins to a
     // line and closes once they step out.

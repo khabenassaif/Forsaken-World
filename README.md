@@ -150,6 +150,27 @@ tertinggal saat tebasan dimulai dan sedikit melewati target di akhir. Setelah
 bertarung atau berlari, napas figur lebih dalam dan cepat, lalu tenang
 kembali dalam beberapa detik.
 
+Bilah yang bergerak cepat meninggalkan guratan pucat di sepanjang busurnya
+(`src/sweep.ts`). Guratan itu memudar dengan menipis dan mengecil, bukan
+menggelap, karena glyph yang gelap akan terbaca sebagai lubang di depan
+tubuh. Saat menghindar, ronin meninggalkan dua atau tiga bayangan tembus
+pandang di sepanjang jalurnya. Lawan terakhir dalam satu pertarungan jatuh
+dalam gerak lambat (0,3×, kembali normal dalam 0,75 detik). Yang diperlambat
+hanya laju langkah tetap simulasi, jadi hasilnya tetap deterministik. Gerak
+lambat tidak berjalan saat Gema Ronin sedang memegang kamera.
+
+Lutut ragdoll hanya bisa menekuk ke depan. Pukulan yang mengenai sisi tubuh
+ikut memutar badan saat jatuh. Ronin sendiri kini jatuh sebagai ragdoll,
+terlempar menjauh dari pukulan yang menjatuhkannya. Kalau mati kelaparan, ia
+roboh di tempat. Api di kepalanya padam, dan kartu "Ronin Gugur" baru muncul
+setelah jatuhnya terlihat selama 1,6 detik.
+
+Di pengaturan grafis tinggi, dunia glyph digambar ke tekstur lebih dulu
+(`src/glow.ts`). Glyph paling terang (tepi putih ronin, guratan bilah, merah
+gema) dipisahkan pada seperempat ukuran layar, dikaburkan dua kali, lalu
+ditambahkan kembali, dan sudut layar sedikit digelapkan. Seluruh proses itu
+hanya lima gambar kecil tambahan. Pengaturan grafis rendah melewatinya.
+
 Glyph digambar melingkari tiap tulang (`src/actors.ts`): hakama yang terbelah
 mengikuti kaki, kimono dengan obi, lengan baju yang menggantung, topi, syal,
 dan katana dua tangan. Ragdoll (`src/ragdoll.ts`) adalah simulasi Verlet
@@ -174,7 +195,9 @@ sebagai blok abu-abu.
 | `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |
 | `src/scene.ts`, `src/actors.ts`, `src/fx.ts` | Render glyph Three.js dan efek                          |
 | `src/skeleton.ts`                            | Rangka sendi, pose per aksi, IK dua tulang              |
-| `src/ragdoll.ts`                             | Ragdoll Verlet untuk musuh yang kalah                   |
+| `src/ragdoll.ts`                             | Ragdoll Verlet untuk musuh dan ronin yang jatuh         |
+| `src/sweep.ts`                               | Guratan bilah yang memudar                              |
+| `src/glow.ts`                                | Bloom dan vignette di grafis tinggi                     |
 | `src/landscape.ts`, `src/paint.ts`           | Lukisan lembah prosedural berlapis                      |
 | `src/valley.ts`                              | Bidang parallax beranda                                 |
 | `src/home.ts`, `src/home-depth.ts`           | Beranda dan kamera 2.5D                                 |

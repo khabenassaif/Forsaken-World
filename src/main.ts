@@ -44,7 +44,7 @@ let page = "home",
   toastTimer = 0,
   tutorial = 0,
   loading = false;
-let victoryPresentationUntil = 0;
+let presentUntil = 0;
 const keys = new Set<string>(),
   radar = cn("map").getContext("2d")!;
 const homeScene = new HomeScene(
@@ -449,7 +449,10 @@ function event(msg: string, v: V, n?: number) {
   if (msg == "boon") toast("Boon ditempa · sisa " + g.p.souls + " souls");
   if (msg == "poor") toast("Kurang " + n + " souls lagi.");
   if (msg == "forged") toast("Boon itu sudah penuh.");
-  if (msg === "won") victoryPresentationUntil = performance.now() + 750;
+  if (msg === "won") presentUntil = performance.now() + 750;
+  // Let the fall play out before the ending card covers it.
+  if (msg === "death")
+    presentUntil = performance.now() + B.ragdoll.fallShown * 1000;
   if (msg == "wait") toast("Gema belum siap.");
   if (msg == "practice") toast("Latihan tidak mengubah checkpoint.");
   if (msg == "rift") tutorial = 2;
@@ -482,7 +485,7 @@ async function begin(data?: Save, training = false) {
     fx.hitTime = 0;
     fx.health.clear();
     g = new Game(move, event, data);
-    victoryPresentationUntil = 0;
+    presentUntil = 0;
     sc.trauma = 0;
     tutorial = data && data.defeatedIds.length ? 2 : 0;
     el("toast").textContent = "";
@@ -648,8 +651,12 @@ function frame(t: number) {
   requestAnimationFrame(frame);
   if (!el("home").hidden && !document.hidden) homeScene.draw(t);
   if (page != "game") return;
-  let dt = Math.max(0, Math.min(0.18, (t - last) / 1000));
+  let real = Math.max(0, Math.min(0.18, (t - last) / 1000));
   last = t;
+  // Slow motion stretches the world's time, not the frame's.
+  const pace = g ? g.pace() : 1,
+    dt = real * pace;
+  if (g) g.slowmo = Math.max(0, g.slowmo - real);
   acc += dt;
   clock += dt;
   const key = (a: string, b: string) => +(keys.has(a) || keys.has(b));
@@ -667,8 +674,7 @@ function frame(t: number) {
     acc -= B.step;
   }
   draw(dt);
-  if (g.mode != "playing" && performance.now() >= victoryPresentationUntil)
-    ending();
+  if (g.mode != "playing" && performance.now() >= presentUntil) ending();
 }
 const bindings: Record<string, Action> = {
   KeyQ: "echo",

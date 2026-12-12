@@ -75,7 +75,13 @@ export const B = {
     friction: 0.45,
     lift: 1.7,
     push: { light: 3.2, heavy: 4.8, echo: 2.6 },
+    /** Spin, rad/s, from a blow that lands on the flank rather than the front. */
+    twist: 4.5,
+    /** Seconds the ronin's fall is shown before the ending card. */
+    fallShown: 1.6,
   },
+  /** The blow that ends a fight is shown slowed: real seconds, rate, ease back. */
+  slowmo: { length: 0.75, rate: 0.3, ease: 0.3, range: 9 },
   hurtGrace: 0.32,
   hitstop: { light: 3, heavy: 5, echo: 1 },
   knockback: { light: 2.8, heavy: 4, echo: 1.8 },

@@ -1339,3 +1339,142 @@ test("A second blow restarts the wait; healing moves the trail at once", () => {
   assert.equal(t.at, 90);
   assert.equal(t.flash, 0, "no flash on a gain");
 });
+import { Ragdoll } from "../src/ragdoll";
+import { place as placeJoints, scaleOf as sizeOf } from "../src/skeleton";
+function standing(dir = pos(0, 1)) {
+  const rig = pose("wraith", { t: 0, walk: 0, gait: 0 });
+  return placeJoints(
+    rig.joints,
+    pos(1, 3),
+    dir,
+    sizeOf("wraith"),
+    ground(1, 3),
+  );
+}
+test("A ragdoll's knees bend only forward", () => {
+  const j = standing();
+  // Kick both knees well behind the line from hip to ankle (the body faces +z).
+  for (const k of [11, 14]) j[k] = { ...j[k], z: j[k].z - 0.4 };
+  const body = new Ragdoll(j, { x: 0, y: 0, z: 0 }, sizeOf("wraith"));
+  body.step();
+  const out = body.joints();
+  for (const [h, k, a] of [
+    [10, 11, 12],
+    [13, 14, 15],
+  ])
+    assert.ok(
+      out[k].z - (out[h].z + out[a].z) / 2 > -0.01,
+      `knee ${k} still bent backward`,
+    );
+});
+test("A blow on the flank turns the body as it falls", () => {
+  const yaw = (spin: number) => {
+    const body = new Ragdoll(
+      standing(),
+      { x: -1.5, y: 1, z: -2.5 },
+      sizeOf("wraith"),
+      spin,
+    );
+    for (let i = 0; i < 12; i++) body.step();
+    const j = body.joints();
+    return Math.atan2(j[7].z - j[4].z, j[7].x - j[4].x);
+  };
+  // Struck from the front right, the right shoulder is thrown back first.
+  assert.ok(yaw(4) - yaw(0) < -0.15);
+  // The game turns a flank blow into that spin.
+  const g = new Game(move),
+    e = g.enemies[0];
+  g.enemies = [e];
+  Object.assign(e, pos(1, 3));
+  e.home = pos(1, 3);
+  e.dir = pos(0, 1);
+  g.damage(e, 100, pos(2.2, 4.2), "heavy");
+  const flat = new Game(move),
+    f = flat.enemies[0];
+  flat.enemies = [f];
+  Object.assign(f, pos(1, 3));
+  f.home = pos(1, 3);
+  f.dir = unit(1.2, 1.2);
+  flat.damage(f, 100, pos(2.2, 4.2), "heavy");
+  const turn = (b: Ragdoll) => {
+    const line = (j: { x: number; z: number }[]) =>
+        Math.atan2(j[7].z - j[4].z, j[7].x - j[4].x),
+      from = line(b.joints());
+    for (let i = 0; i < 12; i++) b.step();
+    const d = line(b.joints()) - from;
+    return Math.atan2(Math.sin(d), Math.cos(d));
+  };
+  assert.ok(turn(e.body!) < -0.15, "struck on the flank, it turns");
+  assert.ok(Math.abs(turn(f.body!)) < 0.15, "struck square on, it does not");
+});
+test("The ronin falls as a ragdoll, away from the blow that kills him", () => {
+  const g = new Game(move);
+  g.enemies = [];
+  Object.assign(g.p, pos(1, 3));
+  g.visualDir = pos(0, 1);
+  const standingHead = 1.6 + ground(1, 3);
+  // The killing blow comes from his right.
+  g.hurt(500, pos(2.5, 3));
+  assert.equal(g.mode, "dead");
+  assert.ok(g.body, "a body to fall");
+  for (let i = 0; i < 60 * 3; i++) g.step();
+  const j = g.body!.joints();
+  assert.ok(j[HEAD].y < standingHead - 0.8, "lying down");
+  assert.ok(j[HEAD].x < 1 - 0.4, "thrown away from the spirit at his right");
+  for (const k of j) assert.ok(k.y >= ground(k.x, k.z) - 0.01);
+  // Starved, he folds where he stands rather than flying.
+  const s = new Game(move);
+  s.enemies = [];
+  Object.assign(s.p, pos(1, 3));
+  s.collapse();
+  for (let i = 0; i < 60 * 3; i++) s.step();
+  const q = s.body!.joints();
+  assert.ok(Math.hypot(q[PELVIS].x - 1, q[PELVIS].z - 3) < 0.9);
+});
+import { Sweep, sweepLife } from "../src/sweep";
+test("A fast blade leaves a fading streak; a slow one leaves none", () => {
+  const swing = (rate: number) => {
+    const s = new Sweep();
+    for (let i = 0; i < 8; i++) {
+      const a = i * rate * (1 / 60),
+        tip = { x: Math.cos(a), y: 1, z: Math.sin(a) };
+      s.push({ x: tip.x * 0.3, y: 1, z: tip.z * 0.3 }, tip, 1 / 60);
+    }
+    return s;
+  };
+  assert.equal(swing(2).points().length, 0, "a carried blade draws nothing");
+  const fast = swing(14),
+    pts = fast.points();
+  assert.ok(pts.length > 20);
+  // Brighter towards the tip than at the guard.
+  const near = pts.filter((q) => Math.hypot(q.p.x, q.p.z) < 0.5),
+    far = pts.filter((q) => Math.hypot(q.p.x, q.p.z) > 0.9);
+  const mean = (l: typeof pts) => l.reduce((a, q) => a + q.k, 0) / l.length;
+  assert.ok(mean(far) > mean(near));
+  // Held still, it is gone within its life.
+  const tip = fast.last!;
+  for (let t = 0; t < sweepLife + 0.02; t += 1 / 60)
+    fast.push(tip, tip, 1 / 60);
+  assert.equal(fast.points().length, 0);
+  assert.equal(fast.samples.length, 0, "and forgotten");
+});
+test("The last foe of a fight falls in slow motion; one of many does not", () => {
+  const { g } = slain();
+  assert.equal(g.slowmo, B.slowmo.length);
+  assert.ok(Math.abs(g.pace() - B.slowmo.rate) < 1e-9, "slowed at once");
+  // Eases back rather than snapping to full speed.
+  g.slowmo = B.slowmo.ease / 2;
+  assert.ok(g.pace() > B.slowmo.rate && g.pace() < 1);
+  g.slowmo = 0;
+  assert.equal(g.pace(), 1);
+  // With another spirit still close, the fight is not over.
+  const many = new Game(move),
+    [a, b] = many.enemies;
+  many.enemies = [a, b];
+  Object.assign(a, pos(1, 3));
+  Object.assign(b, pos(2.5, 3));
+  a.home = pos(1, 3);
+  b.home = pos(2.5, 3);
+  many.damage(a, 100, pos(1, 5), "heavy");
+  assert.equal(many.slowmo, 0);
+});

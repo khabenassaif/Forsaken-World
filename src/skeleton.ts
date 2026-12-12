@@ -562,6 +562,12 @@ export function stepWeight(speed: number, spin: number, planted: boolean) {
   );
 }
 /** Turn a local direction to the world (no scale, no offset). */
+/** A world direction in a figure's own frame: x to its right, z ahead. */
+export function toward(dir: V, x: number, z: number) {
+  const F = dir.x || dir.z ? dir : { x: 0, z: 1 },
+    l = Math.hypot(x, z) || 1;
+  return { x: (x * F.z - z * F.x) / l, z: (x * F.x + z * F.z) / l };
+}
 export function orient(p: P3, dir: V) {
   const F = dir.x || dir.z ? dir : { x: 0, z: 1 };
   return v3(p.x * F.z + p.z * F.x, p.y, p.z * F.z - p.x * F.x);

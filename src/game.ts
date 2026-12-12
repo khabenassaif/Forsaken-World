@@ -14,7 +14,7 @@ import {
   clearPath,
 } from "./world";
 import { Ragdoll } from "./ragdoll";
-import { pose, place, scaleOf } from "./skeleton";
+import { pose, place, scaleOf, toward } from "./skeleton";
 import { B } from "./balance";
 export type Action = "echo" | "dodge" | "light" | "heavy" | "eat" | "save";
 export type Boon = "edge" | "pouch";
@@ -514,6 +514,10 @@ export class Game {
   queue: Action | null = null;
   ttl = 0;
   mode: "playing" | "dead" | "won" = "playing";
+  /** Real seconds of slow motion left after the blow that ended a fight. */
+  slowmo = 0;
+  /** The ronin's own body once he has fallen. */
+  body: Ragdoll | undefined = undefined;
   constructor(
     public move: (p: V, x: number, z: number) => void,
     public event: EventFn = () => {},
@@ -632,7 +636,7 @@ export class Game {
       this.ttl = B.inputBuffer;
     }
   }
-  hurt(n: number) {
+  hurt(n: number, from?: V) {
     if (
       this.invincible ||
       this.mode != "playing" ||
@@ -645,9 +649,7 @@ export class Game {
     this.hurtGrace = B.hurtGrace;
     this.event("hurt", this.p, n);
     if (this.p.hp <= 0) {
-      this.mode = "dead";
-      this.state = "dead";
-      this.event("death", this.p);
+      this.collapse(from, n);
       return;
     }
     this.state = "hit";
@@ -735,17 +737,73 @@ export class Game {
     }
   }
   /** The blow that ends a fight throws the body: a ragdoll seeded from its last pose. */
-  fell(e: Enemy, away: V, impact: "light" | "heavy" | "echo") {
+  fell(
+    e: Enemy,
+    away: V,
+    impact: "light" | "heavy" | "echo",
+    facing: V = e.dir,
+  ) {
     const role = e.type === "boss" ? "guardian" : "wraith",
       scale = scaleOf(role),
-      rig = pose(role, { t: 0, walk: 0, gait: 0, hit: 1 }),
+      // The body starts already thrown back from where the blow came.
+      rig = pose(role, {
+        t: 0,
+        walk: 0,
+        gait: 0,
+        hit: 1,
+        hitFrom: toward(e.dir, -away.x, -away.z),
+      }),
       joints = place(rig.joints, e, e.dir, scale, height(e.x, e.z)),
-      force = B.ragdoll.push[impact] * (e.type === "boss" ? 0.45 : 1);
+      heavy = e.type === "boss" ? 0.45 : 1,
+      force = B.ragdoll.push[impact] * heavy,
+      // Struck on the flank, the body turns as it goes down.
+      flank = facing.x * away.z - facing.z * away.x;
     e.body = new Ragdoll(
       joints,
       { x: away.x * force, y: B.ragdoll.lift, z: away.z * force },
       scale,
+      flank * B.ragdoll.twist * heavy,
     );
+  }
+  /**
+   * The ronin falls. Struck down, he is thrown away from the blow and turned
+   * by it if it caught him side-on; starved, he folds where he stands.
+   */
+  collapse(from?: V, force = 0) {
+    const p = this.p,
+      facing = this.visualDir,
+      away = from
+        ? unit(p.x - from.x, p.z - from.z)
+        : pos(-facing.x, -facing.z),
+      push = from ? Math.min(B.ragdoll.push.heavy, 1.6 + force * 0.08) : 0.5,
+      flank = facing.x * away.z - facing.z * away.x,
+      rig = pose("hero", {
+        t: 0,
+        walk: 0,
+        gait: 0,
+        hit: 1,
+        hitFrom: toward(facing, -away.x, -away.z),
+      });
+    this.mode = "dead";
+    this.state = "dead";
+    this.body = new Ragdoll(
+      place(rig.joints, p, facing, scaleOf("hero"), height(p.x, p.z)),
+      { x: away.x * push, y: from ? B.ragdoll.lift : 0.2, z: away.z * push },
+      scaleOf("hero"),
+      from ? flank * B.ragdoll.twist : 0,
+    );
+    this.event("death", p);
+  }
+  /**
+   * How fast the world runs against the clock: slowed right after the last
+   * foe of a fight falls, easing back to full speed. Only the rate at which
+   * fixed steps are taken changes, so the simulation stays deterministic.
+   */
+  pace() {
+    const k = B.slowmo;
+    if (this.slowmo <= 0) return 1;
+    const back = Math.min(1, this.slowmo / k.ease);
+    return 1 - (1 - k.rate) * back * back;
   }
   /** Others already committed to a strike on the ronin. */
   attackers(except: Enemy) {
@@ -802,10 +860,20 @@ export class Game {
       }
     }
     if (e.hp == 0) {
-      // The body falls onto its back, away from the blow that ended it.
+      // The body falls onto its back, away from the blow that ended it,
+      // turning if the blow caught it side-on.
+      const facing = e.dir;
       e.dir = pos(-away.x, -away.z);
-      this.fell(e, away, impact);
+      this.fell(e, away, impact, facing);
       this.defeated.push(e.id);
+      // The last foe of a fight falls slowed, unless an echo owns the moment.
+      if (
+        this.age < 0 &&
+        !this.enemies.some(
+          (o) => o !== e && o.hp > 0 && dist(o, p) < B.slowmo.range,
+        )
+      )
+        this.slowmo = B.slowmo.length;
       if (this.training) {
         this.event("vanish", e);
         return;
@@ -888,7 +956,7 @@ export class Game {
           (e.pattern == "pulse" ||
             (p.x - e.x) * e.dir.x + (p.z - e.z) * e.dir.z >= d * 0.05)
         )
-          this.hurt(a.power);
+          this.hurt(a.power, e);
         e.phase = "recover";
         e.timer = a.rest;
       }
@@ -1006,6 +1074,7 @@ export class Game {
         enemy.body?.step();
       }
     }
+    this.body?.step();
     if (this.mode != "playing") return;
     this.previous.clear();
     for (const entity of [this.p, ...this.enemies, ...this.shades]) {
@@ -1032,9 +1101,7 @@ export class Game {
     if (!p.hunger) {
       p.hp = clamp(p.hp - B.starve * dt);
       if (!p.hp) {
-        this.mode = "dead";
-        this.state = "dead";
-        this.event("death", p);
+        this.collapse();
         return;
       }
     }

@@ -1,12 +1,16 @@
 import { B } from "./balance";
+import { Sweep } from "./sweep";
+import { Glow } from "./glow";
 import { figure, type Look } from "./actors";
 import { fallen, type Game } from "./game";
 import {
+  armed,
   pose,
   place,
   orient,
   scaleOf,
   stepWeight,
+  toward,
   vec,
   ELBOW_R,
   HAND_R,
@@ -33,6 +37,11 @@ type Memory = {
   /** Blade direction velocity, so a cut's blade follows through. */
   spinBlade?: P3;
   joints?: P3[];
+  /** The streak a fast blade leaves. */
+  sweep?: Sweep;
+  /** Fading copies left along a dodge, newest last. */
+  ghosts?: { joints: P3[]; blade: P3; age: number }[];
+  ghostClock?: number;
   /** Joint velocities of the spring that carries the pose. */
   vel?: Float64Array;
   blade?: P3;
@@ -60,12 +69,6 @@ const springs: [number, number][] = [
   [1.2, 1.05], // knee R
   [1.5, 1.15], // ankle R
 ];
-/** A world direction in a figure's own frame: x to its right, z ahead. */
-function toward(dir: V, x: number, z: number) {
-  const F = dir.x || dir.z ? dir : { x: 0, z: 1 },
-    l = Math.hypot(x, z) || 1;
-  return { x: (x * F.z - z * F.x) / l, z: (x * F.x + z * F.z) / l };
-}
 /** Where the nearest foe stands, in the hero's own frame: the blow came from there. */
 function struck(
   enemies: { x: number; z: number; hp: number }[],
@@ -632,6 +635,8 @@ export class Scene {
   soft: CanvasRenderingContext2D | null = null;
   tiles = new Map<string, HTMLCanvasElement>();
   sprites = new Map<string, HTMLCanvasElement>();
+  /** Bloom and vignette, on the high quality setting only. */
+  glow: Glow | undefined;
   constructor(
     public canvas: HTMLCanvasElement,
     public low = false,
@@ -659,7 +664,8 @@ export class Scene {
         });
     this.mat = material(B.grade.saturation, B.grade.gain);
     this.figureMat = material(1, 1);
-    this.dynamic = new Batch(24000, this.figureMat);
+    // Room for every figure plus a dodge's afterimages.
+    this.dynamic = new Batch(36000, this.figureMat);
     this.scene.add(this.dynamic.mesh);
     this.resize();
   }
@@ -766,6 +772,14 @@ export class Scene {
     } else {
       this.gl.setPixelRatio(Math.min(devicePixelRatio, this.low ? 1 : 1.6));
       this.gl.setSize(innerWidth, innerHeight, false);
+      if (this.low) {
+        this.glow?.dispose();
+        this.glow = undefined;
+      } else {
+        this.glow ??= new Glow();
+        const size = this.gl.getDrawingBufferSize(new T.Vector2());
+        this.glow.size(size.x, size.y);
+      }
     }
     Object.assign(this.camera, {
       left: -this.width / 2,
@@ -970,6 +984,21 @@ export class Scene {
         );
       if (game.after >= 0) this.remnants(game, time);
     }
+    // Fallen, the ronin is drawn from his ragdoll and nothing else.
+    if (game?.body && game.mode === "dead") {
+      const joints = game.body.joints(alpha);
+      figure(
+        b,
+        joints,
+        vec.norm(vec.sub(joints[HAND_R], joints[ELBOW_R])),
+        "hero",
+        time,
+        { grip: false, dim: 0.85 },
+      );
+      b.end();
+      this.present();
+      return;
+    }
     const busy =
       action === "light" ||
       action === "heavy" ||
@@ -1008,8 +1037,13 @@ export class Scene {
       nearest(enemies, p, 8),
     );
     b.end();
-    if (!this.soft) this.gl.render(this.scene, this.camera);
-    else this.drawActors();
+    this.present();
+  }
+  /** Put the frame on screen: WebGL, or the 2D fallback. */
+  present() {
+    if (this.soft) this.drawActors();
+    else if (this.glow) this.glow.render(this.gl, this.scene, this.camera);
+    else this.gl.render(this.scene, this.camera);
   }
   /**
    * Pose a figure and draw it. Stride phase comes from the ground it actually
@@ -1164,14 +1198,69 @@ export class Scene {
       }
     }
     const way = { x: Math.cos(mem.face), z: Math.sin(mem.face) },
-      world = place(mem.joints, at, way, scale, height(at.x, at.z));
-    figure(this.dynamic, world, orient(mem.blade!, way), role, m.t, {
+      world = place(mem.joints, at, way, scale, height(at.x, at.z)),
+      edge = orient(mem.blade!, way);
+    if (armed(role)) this.streak(mem, world, edge, scale, role, dt);
+    if (role === "hero") this.afterimages(mem, world, edge, m, dt);
+    figure(this.dynamic, world, edge, role, m.t, {
       face: orient(rig.face, way),
       grip: rig.grip,
       walk: weight,
       drift: { x: mem.vx, z: mem.vz },
       ...look,
     });
+  }
+  /** A fast blade leaves a pale streak along the arc it just cut. */
+  streak(
+    mem: Memory,
+    world: P3[],
+    edge: P3,
+    scale: number,
+    role: Role,
+    dt: number,
+  ) {
+    const hand = world[HAND_R],
+      at = (f: number) => vec.add(hand, vec.mul(edge, f * scale));
+    (mem.sweep ??= new Sweep()).push(at(0.35), at(1.07), dt);
+    const tint =
+      role === "echo" ? 0xff7d92 : role === "guardian" ? 0xffd08a : 0xdff7ff;
+    // Glyphs are opaque, so a fading streak thins out and shrinks rather
+    // than darkening: a dark glyph would read as a hole in whatever is behind.
+    let i = 0;
+    for (const { p, k } of mem.sweep.points(this.low ? 3 : 5, this.low ? 2 : 3))
+      if ((i++ * 0.618) % 1 < k)
+        this.dynamic.add(
+          p.x,
+          p.y,
+          p.z,
+          0.06 + 0.07 * k,
+          k > 0.5 ? "~" : "-",
+          tint,
+          0.7 + 0.3 * k,
+        );
+  }
+  /** A dodge leaves two or three fading copies of the ronin along its path. */
+  afterimages(mem: Memory, world: P3[], edge: P3, m: Motion, dt: number) {
+    const life = 0.16,
+      ghosts = (mem.ghosts ??= []);
+    for (const g of ghosts) g.age += dt;
+    while (ghosts.length && ghosts[0].age >= life) ghosts.shift();
+    mem.ghostClock = (mem.ghostClock ?? 0) + dt;
+    const rolling = (m.roll ?? 0) > 0 && (m.roll ?? 0) < 0.85;
+    if (rolling && !this.low && mem.ghostClock >= 0.05 && dt > 0) {
+      mem.ghostClock = 0;
+      ghosts.push({
+        joints: world.map((j) => ({ ...j })),
+        blade: edge,
+        age: 0,
+      });
+    }
+    for (const g of ghosts)
+      figure(this.dynamic, g.joints, g.blade, "hero", m.t, {
+        thin: 0.6 + 0.38 * (g.age / life),
+        dim: 0.9,
+        grip: true,
+      });
   }
   /** The echoes' glyphs, spilled where they fell apart and resting in the grass. */
   remnants(g: Game, time: number) {

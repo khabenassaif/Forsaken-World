@@ -59,12 +59,18 @@ export class Ragdoll {
   prev = new Float64Array(JOINTS * 3);
   links: { a: number; b: number; rest: number; min: boolean }[] = [];
   radius: number;
+  scale: number;
   quiet = 0;
   asleep = false;
   /** Only the obstacles a body could reach are checked. */
   near: typeof objects;
-  constructor(joints: P3[], push: P3, scale: number) {
+  /**
+   * `spin` turns the body about its own upright, in rad/s: a blow on the
+   * flank throws the shoulders round as well as back.
+   */
+  constructor(joints: P3[], push: P3, scale: number, spin = 0) {
     this.radius = 0.07 * scale;
+    this.scale = scale;
     const at = joints[PELVIS];
     this.near = objects.filter(
       (o) =>
@@ -75,9 +81,13 @@ export class Ragdoll {
       const floor = height(j.x, j.z) + this.radius;
       this.x.set([j.x, Math.max(floor, j.y), j.z], i * 3);
       // Verlet keeps velocity as the step from the previous position.
-      const k = share[i] * B.step;
+      const k = share[i] * B.step,
+        rx = j.x - at.x,
+        rz = j.z - at.z,
+        vx = push.x + spin * rz,
+        vz = push.z - spin * rx;
       this.prev.set(
-        [j.x - push.x * k, Math.max(floor, j.y) - push.y * k, j.z - push.z * k],
+        [j.x - vx * k, Math.max(floor, j.y) - push.y * k, j.z - vz * k],
         i * 3,
       );
     });
@@ -133,6 +143,7 @@ export class Ragdoll {
         x[ib + 1] -= dy * k;
         x[ib + 2] -= dz * k;
       }
+      this.knees();
       for (let i = 0; i < JOINTS * 3; i += 3) this.collide(i, r);
     }
     for (let i = 0; i < JOINTS * 3; i++)
@@ -141,6 +152,62 @@ export class Ragdoll {
     if (this.quiet > 40) {
       this.asleep = true;
       prev.set(x);
+    }
+  }
+  /**
+   * Knees bend only forward. Forward is the way the chest faces, taken from
+   * the hips and the spine; a knee that has swung behind the line from hip
+   * to ankle is pushed back onto it.
+   */
+  knees() {
+    const x = this.x,
+      at = (i: number) => ({ x: x[i * 3], y: x[i * 3 + 1], z: x[i * 3 + 2] }),
+      hl = at(HIP_L),
+      hr = at(HIP_R),
+      pv = at(PELVIS),
+      nk = at(NECK);
+    const ax = hr.x - hl.x,
+      ay = hr.y - hl.y,
+      az = hr.z - hl.z,
+      bx = nk.x - pv.x,
+      by = nk.y - pv.y,
+      bz = nk.z - pv.z;
+    // cross(right, up) points the way the body faces.
+    let nx = ay * bz - az * by,
+      ny = az * bx - ax * bz,
+      nz = ax * by - ay * bx;
+    for (const [h, k, a] of [
+      [HIP_L, KNEE_L, ANKLE_L],
+      [HIP_R, KNEE_R, ANKLE_R],
+    ]) {
+      const H = at(h),
+        A = at(a),
+        K = at(k);
+      let ux = A.x - H.x,
+        uy = A.y - H.y,
+        uz = A.z - H.z;
+      const ul = Math.hypot(ux, uy, uz) || 1;
+      ux /= ul;
+      uy /= ul;
+      uz /= ul;
+      // Forward, square to the leg.
+      const along = nx * ux + ny * uy + nz * uz;
+      let fx = nx - along * ux,
+        fy = ny - along * uy,
+        fz = nz - along * uz;
+      const fl = Math.hypot(fx, fy, fz);
+      if (fl < 1e-6) continue;
+      fx /= fl;
+      fy /= fl;
+      fz /= fl;
+      const d =
+        (K.x - (H.x + A.x) / 2) * fx +
+        (K.y - (H.y + A.y) / 2) * fy +
+        (K.z - (H.z + A.z) / 2) * fz;
+      if (d >= 0) continue;
+      x[k * 3] -= d * fx;
+      x[k * 3 + 1] -= d * fy;
+      x[k * 3 + 2] -= d * fz;
     }
   }
   /** Keep a joint above the terrain and outside trunks, rocks and posts. */

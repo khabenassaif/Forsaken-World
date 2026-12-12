@@ -278,3 +278,47 @@ Verifikasi:
   84%. Tidak ada error konsol.
 - Gaya HP rendah dirender dengan gerak dikurangi: tanda `!` muncul dan tidak
   ada animasi.
+
+### Grafik, ragdoll, dan gerakan · 13 Desember 2026
+
+Pengguna mengunggah APK mod Shades: Shadow Fight Roguelike sebagai sampel.
+APK itu tidak dibuka dan tidak ada aset atau kode yang diambil, karena berkas
+tersebut salinan game Nekki yang sudah dimodifikasi. Yang dijadikan patokan
+hanya tingkat mutunya: gerakan yang halus, pukulan yang terasa, ragdoll, dan
+cahaya. Semuanya diwujudkan dengan gaya glyph Forsaken World sendiri.
+
+Perubahan:
+
+- Lutut ragdoll hanya menekuk ke depan, menurut arah hadap dada yang dihitung
+  dari pinggul dan tulang belakang.
+- Pukulan dari samping memutar badan yang jatuh (`B.ragdoll.twist`). Arah
+  hadap diambil sebelum tubuh dibalik menghadap penyerang.
+- Ronin jatuh sebagai ragdoll saat mati. Kartu kematian ditunda 1,6 detik,
+  dan api di kepalanya padam.
+- Guratan bilah ditambahkan untuk semua figur bersenjata.
+- Bayangan tembus pandang ditinggalkan saat menghindar; dimatikan di grafis
+  rendah.
+- Lawan terakhir dalam pertarungan jatuh dalam gerak lambat.
+- Bloom dan vignette ditambahkan di grafis tinggi.
+- Kapasitas batch figur dinaikkan dari 24.000 ke 36.000 glyph untuk memberi
+  ruang bagi bayangan.
+
+Bug yang ditemukan saat merekam: versi pertama guratan dan bayangan memudar
+dengan menggelapkan warna. Karena glyph tidak transparan, tubuh ronin tampak
+hitam saat tebasan. Sekarang keduanya memudar dengan menipis.
+
+Verifikasi:
+
+- Ada 73 tes. Lima tes baru menguji lutut, putaran dari pukulan samping,
+  ragdoll ronin, guratan bilah, dan gerak lambat, masing-masing dengan
+  mutasi red-green.
+- 5.808 pose tetap valid. Biaya per figur sekitar 0,12 ms.
+- Ronin direkam di browser sampai mati karena pukulan roh. Ia jatuh
+  terlentang menjauh dari roh, dan kartu "Ronin Gugur" muncul 1,62 detik
+  kemudian. Tidak ada error konsol.
+- Rekaman pertarungan dekat dengan grafis tinggi dan rendah, rekaman
+  menghindar, dan pemeriksaan ukuran ponsel tidak menghasilkan error konsol.
+- Bloom menaikkan kecerahan rata-rata layar hanya 0,8 poin L.
+- Belum dilakukan: mengukur biaya bloom di GPU ponsel sungguhan.
+  Pemeriksaan dijalankan dengan SwiftShader, jadi angka waktunya tidak
+  mewakili ponsel.

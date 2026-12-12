@@ -40,6 +40,8 @@ export type Look = {
   /** World direction the face looks along; defaults to the chest's facing. */
   face?: P3;
   flash?: boolean;
+  /** 0..1: share of glyphs left out, so an afterimage reads as see-through. */
+  thin?: number;
   /** 0..1: the glyphs scatter into dust that settles on the ground. */
   dissolve?: number;
   /** Brightness of the whole figure; the fallen read darker than the living. */
@@ -89,6 +91,7 @@ export function figure(
 ) {
   const {
     flash = false,
+    thin = 0,
     dissolve = 0,
     dim = 1,
     torch = false,
@@ -132,6 +135,7 @@ export function figure(
     k: number,
   ) {
     let i = n++;
+    if (thin && (i * 0.618) % 1 < thin) return;
     if (collapse) {
       let a = i * 2.4,
         r = collapse * (0.28 + 0.96 * Math.sin(i * 43)) * s;
