@@ -12,6 +12,12 @@ import {
   objects,
   pond,
   pavilion,
+  shore,
+  brook,
+  path,
+  grass,
+  dais,
+  places,
 } from "./world";
 import { fallen } from "./game";
 const tau = 2 * Math.PI;
@@ -356,24 +362,69 @@ export class Effects {
     c.fillRect(0, 0, w, h);
   }
 }
-export function map(c: CanvasRenderingContext2D, g: Game) {
-  const s = c.canvas.width / 42;
-  c.save();
+const charts = new Map<number, HTMLCanvasElement>();
+/**
+ * The valley floor, painted once for each map size: lawn, meadows, paths,
+ * water, the dais and every standing thing, in the colours they have below.
+ */
+function chart(size: number) {
+  let art = charts.get(size);
+  if (art) return art;
+  art = document.createElement("canvas");
+  art.width = art.height = size;
+  const c = art.getContext("2d")!,
+    img = c.createImageData(size, size),
+    s = size / 42;
+  for (let j = 0; j < size; j++)
+    for (let i = 0; i < size; i++) {
+      const x = (i + 0.5) / s - 21,
+        z = (j + 0.5) / s - 21,
+        ring = Math.hypot(x - dais.x, z - dais.z);
+      const [r, gr, b] =
+        Math.max(Math.abs(x), Math.abs(z)) > 18
+          ? [10, 27, 29]
+          : shore(x, z) < 1
+            ? [2, 8, 11]
+            : brook(x, z) < 1
+              ? [46, 92, 112]
+              : ring < dais.r
+                ? ring > 1.95 && ring < 2.25
+                  ? [150, 82, 48]
+                  : [74, 76, 80]
+                : path(x, z) < 1.3
+                  ? [46, 47, 60]
+                  : grass(x, z) > 0.5
+                    ? [60, 76, 44]
+                    : [20, 30, 29];
+      const k = (j * size + i) * 4;
+      img.data[k] = r;
+      img.data[k + 1] = gr;
+      img.data[k + 2] = b;
+      img.data[k + 3] = 236;
+    }
+  c.putImageData(img, 0, 0);
   c.scale(s, s);
   c.translate(21, 21);
-  c.clearRect(-21, -21, 42, 42);
-  c.fillStyle = "#0a1b19e8";
-  c.fillRect(-21, -21, 42, 42);
-  c.fillStyle = "#375048";
-  for (let t of objects)
-    if (t.type !== "pond" && t.type !== "pavilion")
-      c.fillRect(t.x - 0.35, t.z - 0.35, 0.75, 0.75);
-  // The pond reads as still black water, the pavilion as a roofed block.
-  c.fillStyle = "#02080b";
-  c.beginPath();
-  c.ellipse(pond.x, pond.z, pond.rx, pond.rz, pond.turn, 0, 2 * Math.PI);
-  c.fill();
-  c.save();
+  const look: Record<string, [string, number]> = {
+    tree: ["#2d5d55", 0.6],
+    rock: ["#5d6767", 0.55],
+    bamboo: ["#74a060", 0.5],
+    grave: ["#a7adb3", 0.34],
+    toro: ["#e8aa62", 0.36],
+    post: ["#a4473e", 0.4],
+  };
+  for (const t of objects) {
+    const kind = look[t.type];
+    if (!kind) continue;
+    c.fillStyle = kind[0];
+    // Living and rough things are round; cut stone and timber are square.
+    if (t.type === "tree" || t.type === "rock" || t.type === "bamboo") {
+      c.beginPath();
+      c.arc(t.x, t.z, kind[1], 0, tau);
+      c.fill();
+    } else c.fillRect(t.x - kind[1], t.z - kind[1], kind[1] * 2, kind[1] * 2);
+  }
+  // The pavilion reads as a roofed block.
   c.translate(pavilion.x, pavilion.z);
   c.rotate(pavilion.turn);
   c.fillStyle = "#4d5468";
@@ -383,7 +434,18 @@ export function map(c: CanvasRenderingContext2D, g: Game) {
     (pavilion.w + 0.6) * 2,
     (pavilion.d + 0.6) * 2,
   );
-  c.restore();
+  charts.set(size, art);
+  return art;
+}
+/** The map: the painted valley, then lanterns, foes, echoes and the ronin. Names on request. */
+export function map(c: CanvasRenderingContext2D, g: Game, names = false) {
+  const size = c.canvas.width,
+    s = size / 42;
+  c.save();
+  c.clearRect(0, 0, size, size);
+  c.drawImage(chart(size), 0, 0);
+  c.scale(s, s);
+  c.translate(21, 21);
   c.strokeStyle = "#506b54";
   c.lineWidth = 0.35;
   c.strokeRect(-18, -18, 36, 36);
@@ -399,6 +461,7 @@ export function map(c: CanvasRenderingContext2D, g: Game) {
   for (let o of g.enemies)
     if (o.hp > 0) diamond(o, o.id === 5 ? 1.65 : 0.92, "#ff6450");
   for (let a of g.shades) diamond(a, 0.7, "#83daff");
+  c.save();
   c.translate(g.p.x, g.p.z);
   c.rotate(Math.atan2(g.dir.z, g.dir.x));
   c.beginPath();
@@ -409,5 +472,25 @@ export function map(c: CanvasRenderingContext2D, g: Game) {
   c.closePath();
   c.fillStyle = "#ffffef";
   c.fill();
+  c.restore();
+  c.restore();
+  if (!names) return;
+  // Names go on in screen pixels, dark-edged so they read over any ground.
+  c.save();
+  c.font = `${Math.round(size / 26)}px Cinzel, serif`;
+  c.textAlign = "center";
+  c.textBaseline = "top";
+  c.lineJoin = "round";
+  c.lineWidth = Math.max(3, size / 140);
+  c.strokeStyle = "#020b0be6";
+  c.fillStyle = "#f2e2b4";
+  for (const p of places) {
+    // Kept whole inside the frame, even for a place by the edge.
+    const half = c.measureText(p.name).width / 2 + size / 60,
+      x = clamp((p.x + 21) * s, half, size - half),
+      y = (p.z + 21 + 1.7) * s;
+    c.strokeText(p.name, x, y);
+    c.fillText(p.name, x, y);
+  }
   c.restore();
 }

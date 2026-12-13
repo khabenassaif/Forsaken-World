@@ -23,7 +23,7 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | Perintah        | Kegunaan                                             |
 | --------------- | ---------------------------------------------------- |
 | `npm run build` | Bundel game ke `dist/`, plus build uji `stage-1..3/` |
-| `npm test`      | 40 tes simulasi tanpa browser                        |
+| `npm test`      | 78 tes simulasi tanpa browser                        |
 | `npm run check` | Typecheck TypeScript                                 |
 
 ## Kontrol
@@ -37,6 +37,7 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | `I`            | Buka tas                        |
 | `Q`            | Panggil dua Gema Ronin          |
 | `F`            | Istirahat dan simpan di lentera |
+| `M`            | Buka peta lembah                |
 | `Esc`          | Jeda                            |
 
 Di layar sentuh ada joystick di kiri bawah dan tombol aksi di kanan bawah.
@@ -178,11 +179,33 @@ deterministik di atas sendi yang sama.
 
 ## Peta
 
-Di samping jalan pembuka ada kolam gelap berbibir batu. Di baliknya berdiri
-paviliun beratap genteng dengan tiang merah dan lentera. Keduanya padat dan
-tidak bisa dilewati. Air tidak menghalangi pandangan, sedangkan paviliun
-menghalangi. Di peta kecil, kolam tampil sebagai elips hitam dan paviliun
-sebagai blok abu-abu.
+Lembah dibuat mirip dengan video target. Rumput tinggi tumbuh berpetak-petak
+dengan tepi lembut, berwarna hijau zaitun dengan ujung yang terkena cahaya.
+Di antaranya ada rumput pendek yang gelap, ditenun dari tanda-tanda glyph
+kecil, jadi tanah tidak tampak sebagai lubang hitam. Pohon punya tajuk bulat
+dari tangkai daun teal yang condong keluar dan turun. Atap paviliun gelap,
+dengan garis putus-putus pucat yang mengalir menuruni genteng.
+
+Tempat-tempat di lembah:
+
+- **Kolam** — kolam gelap berbibir batu di samping jalan pembuka. Padat dan
+  tidak bisa dilewati, tetapi tidak menghalangi pandangan.
+- **Paviliun** — beratap genteng, bertiang merah, dan berlentera. Padat dan
+  menghalangi pandangan.
+- **Sungai** — sungai dangkal yang masuk dari tepi barat dan bermuara di
+  kolam. Bisa diseberangi dengan berjalan di air, dan airnya menyibak di
+  sekitar Ronin.
+- **Hutan Bambu** — rumpun bambu beruas di timur. Jalan timur melintas di
+  tengahnya. Rumpunnya padat dan menghalangi pandangan.
+- **Makam** — empat baris batu nisan di barat laut, dengan lentera batu di
+  kedua sudut depan. Ronin bisa berjalan di lorong antarbaris.
+- **Altar** — panggung batu bundar bercincin rune bara di persimpangan, tempat
+  Ash Guardian bangkit. Panggung ini datar, jadi arena tetap lapang.
+
+Peta kecil di kanan atas menampilkan tanah sebenarnya: padang rumput, jalan,
+air, altar, pohon, bambu, dan makam. Tekan `M`, atau ketuk peta kecil, untuk
+membuka **Peta Lembah** berisi nama setiap tempat. Selama peta terbuka,
+permainan berhenti. Tekan `M`, `Esc`, atau _Kembali_ untuk menutupnya.
 
 ## Struktur
 
@@ -190,7 +213,7 @@ sebagai blok abu-abu.
 | -------------------------------------------- | ------------------------------------------------------- |
 | `src/game.ts`                                | Simulasi 60 Hz: pemain, musuh, boss, damage, save, boon |
 | `src/balance.ts`                             | Seluruh angka keseimbangan, terpisah dari logika        |
-| `src/world.ts`                               | Peta lembah, rintangan, lentera, titik spawn            |
+| `src/world.ts`                               | Peta lembah, tempat, rintangan, lentera, titik spawn    |
 | `src/hud.ts`                                 | Jejak bar HP/stamina dan kilatan saat berkurang         |
 | `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |
 | `src/scene.ts`, `src/actors.ts`, `src/fx.ts` | Render glyph Three.js dan efek                          |

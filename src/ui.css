@@ -531,6 +531,22 @@ i:has(em) em {
   height: auto;
   position: static;
 }
+#radar {
+  cursor: pointer;
+}
+#radar:focus-visible {
+  outline: 2px solid #ffdb94;
+  outline-offset: 2px;
+}
+#chart {
+  display: block;
+  position: static;
+  width: min(100%, 56dvh);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto 10px;
+  border: 1px solid #8c805b;
+}
 #pause {
   position: absolute;
   right: calc(3.5% + clamp(104px, 10vw, 164px));

@@ -1478,3 +1478,133 @@ test("The last foe of a fight falls in slow motion; one of many does not", () =>
   many.damage(a, 100, pos(1, 5), "heavy");
   assert.equal(many.slowmo, 0);
 });
+import {
+  brook,
+  brookLine,
+  grove,
+  thicket,
+  graves,
+  yard,
+  dais,
+  altar,
+  gates,
+  grass,
+  path,
+  places,
+  local,
+} from "../src/world";
+const solid = (type: string) => objects.filter((o) => o.type === type);
+test("The new places stand clear of every lantern, spawn, gate and the start", () => {
+  const markers = [...spawns, ...lamps, ...gates, altar, start];
+  for (const m of markers) {
+    assert.ok(brook(m.x, m.z) > 1.3, "marker in the brook");
+    assert.ok(!yard(m.x, m.z, 1), "marker among the graves");
+    for (const o of [...solid("bamboo"), ...solid("grave"), ...solid("toro")])
+      assert.ok(dist(o, m) > o.r + 2.5, `${o.type} crowds a marker`);
+  }
+  // Old saves sit within 2.5 of a lantern; none of them may now be inside a prop.
+  for (const lamp of lamps)
+    for (let a = 0; a < 6.28; a += 0.2)
+      for (const d of [1, 1.8, 2.5]) {
+        const p = pos(lamp.x + Math.cos(a) * d, lamp.z + Math.sin(a) * d);
+        const before = objects.filter((o) =>
+          ["bamboo", "grave", "toro"].includes(o.type),
+        );
+        assert.ok(before.every((o) => dist(o, p) > o.r + 0.32));
+      }
+  assert.ok(solid("bamboo").length >= 12, "a grove, not a few stalks");
+  assert.ok(solid("grave").length >= 8);
+  assert.equal(solid("toro").length, 2);
+  assert.deepEqual(
+    places.map((p) => p.name),
+    ["Kolam", "Paviliun", "Sungai", "Hutan Bambu", "Makam", "Altar"],
+  );
+  for (const p of places)
+    assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) < 18);
+});
+test("The brook can be waded and seen across; nothing solid stands in it", () => {
+  for (const o of objects)
+    if (o.type !== "pond")
+      assert.ok(brook(o.x, o.z) > 1, `${o.type} in the brook`);
+  const g = new Game(move);
+  g.enemies = [];
+  Object.assign(g.p, pos(-12.6, 3.9));
+  assert.ok(brook(-12.6, 5.7) < 0.5, "the brook runs here");
+  run(g, 120, 0, 1);
+  assert.ok(g.p.z > 7, "waded across");
+  assert.ok(clearPath(pos(-12.6, 4), pos(-12.6, 7.5)));
+  // It runs from the valley's west edge into the pond.
+  assert.ok(brookLine[0].x < -18);
+  assert.ok(shore(brookLine.at(-1)!.x, brookLine.at(-1)!.z) < 1.05);
+});
+test("The eastern path runs through the bamboo grove, and the bamboo is solid", () => {
+  const g = new Game(move);
+  g.enemies = [];
+  const road = (x: number) => 2 - 2 * Math.sin(x * 0.34);
+  Object.assign(g.p, pos(10.8, road(10.8)));
+  for (let i = 0; i < 400 && g.p.x < 17; i++) {
+    const ahead = g.p.x + 0.8;
+    const u = unit(ahead - g.p.x, road(ahead) - g.p.z);
+    g.step(u.x, u.z);
+  }
+  assert.ok(g.p.x > 17, "walked through the grove on its path");
+  assert.ok(
+    solid("bamboo").every((o) => thicket(o.x, o.z) < 1 && path(o.x, o.z) > 1.6),
+  );
+  // A clump stops the ronin at its edge and hides what lies behind it.
+  const clump = solid("bamboo")[0];
+  const w = new Game(move);
+  w.enemies = [];
+  Object.assign(w.p, pos(clump.x - 2.5, clump.z));
+  run(w, 120, 1, 0);
+  assert.ok(dist(w.p, clump) >= clump.r + 0.32 - 1e-6, "walked into bamboo");
+  assert.equal(
+    clearPath(pos(clump.x - 2, clump.z), pos(clump.x + 2, clump.z)),
+    false,
+  );
+  assert.ok(thicket(grove.x, grove.z) < 0.01);
+});
+test("Graves are solid, in rows a ronin can walk between", () => {
+  const stones = [...solid("grave"), ...solid("toro")];
+  for (const s of stones)
+    assert.ok(yard(s.x, s.z, 0.8), "stone outside the yard");
+  for (let i = 0; i < stones.length; i++)
+    for (let j = i + 1; j < stones.length; j++)
+      assert.ok(
+        dist(stones[i], stones[j]) > stones[i].r + stones[j].r + 0.72,
+        "two stones too close to pass between",
+      );
+  // Down the aisle between the first two rows, from the gate to the back.
+  const along = (X: number, Z: number) =>
+    pos(
+      graves.x + X * Math.cos(graves.turn) - Z * Math.sin(graves.turn),
+      graves.z + X * Math.sin(graves.turn) + Z * Math.cos(graves.turn),
+    );
+  const g = new Game(move);
+  g.enemies = [];
+  Object.assign(g.p, along(-1.5, 4));
+  const goal = along(-1.5, -3.6);
+  for (let i = 0; i < 300 && dist(g.p, goal) > 0.3; i++) {
+    const u = unit(goal.x - g.p.x, goal.z - g.p.z);
+    g.step(u.x, u.z);
+  }
+  assert.ok(dist(g.p, goal) <= 0.3, "walked the aisle");
+  assert.ok(Math.abs(local(graves, g.p.x, g.p.z).x + 1.5) < 0.4);
+});
+test("The Guardian's dais is open ground, and meadows leave the paths and places bare", () => {
+  for (const o of objects)
+    assert.ok(dist(o, dais) > dais.r + o.r, `${o.type} on the dais`);
+  assert.deepEqual(pos(dais.x, dais.z), altar);
+  let tall = 0,
+    all = 0;
+  for (let x = -17.5; x < 18; x += 0.5)
+    for (let z = -17.5; z < 18; z += 0.5) {
+      if (path(x, z) < 1.6 || shore(x, z) < 1.1) continue;
+      all++;
+      if (grass(x, z) > 0.5) tall++;
+      if (brook(x, z) < 1.2 || yard(x, z, 0.4) || thicket(x, z) < 0.9)
+        assert.equal(grass(x, z), 0, "grass where it should not grow");
+    }
+  // Patches, like the footage: neither a bare floor nor wall-to-wall grass.
+  assert.ok(tall / all > 0.3 && tall / all < 0.6, `meadow share ${tall / all}`);
+});

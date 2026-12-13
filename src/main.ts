@@ -224,13 +224,14 @@ function guide(exit: () => void) {
         ["Spasi", "Menghindar"],
         ["E", "Makan ransum"],
         ["I", "Buka tas"],
+        ["M", "Buka peta lembah"],
         ["Q", "Panggil dua gema"],
         ["F", "Istirahat dan simpan"],
         ["Esc", "Jeda"],
       ]
         .map(([a, b]) => "<div><strong>" + a + "</strong>" + b + "</div>")
         .join("") +
-      "<p>Gema Ronin memerlukan 40 stamina dan pulih dalam 18 detik. Pohon, batu dan tiang menghalangi serangan. Pukulan katana bertambah 4 damage tiap level. Stamina mulai pulih setelah jeda singkat seusai aksi.</p><p>Roh bisa terhuyung saat terkena hit. Ash Guardian tetap melanjutkan ancang-ancangnya. Keluar dari area merah sebelum serangan tiba. Pada setengah HP, Guardian mengamuk dan lebih sering memakai gelombang area. Saat terkena hit, Ronin mendapat perlindungan singkat untuk bereaksi.</p><p>Gerakkan joystick sedikit untuk berjalan pelan, atau tarik penuh untuk berlari. Ransum yang digunakan saat siap bergerak dapat menolong sebelum kelaparan menghabiskan HP.</p><p>Musuh yang kehilangan jejak kembali ke tempat awal dan pulih. Bertarunglah di dekat wilayahnya. Lentera dapat digunakan setelah area aman.</p>",
+      "<p>Gema Ronin memerlukan 40 stamina dan pulih dalam 18 detik. Pohon, batu, bambu, nisan dan tiang menghalangi serangan. Sungai bisa diseberangi. Pukulan katana bertambah 4 damage tiap level. Stamina mulai pulih setelah jeda singkat seusai aksi.</p><p>Roh bisa terhuyung saat terkena hit. Ash Guardian tetap melanjutkan ancang-ancangnya. Keluar dari area merah sebelum serangan tiba. Pada setengah HP, Guardian mengamuk dan lebih sering memakai gelombang area. Saat terkena hit, Ronin mendapat perlindungan singkat untuk bereaksi.</p><p>Gerakkan joystick sedikit untuk berjalan pelan, atau tarik penuh untuk berlari. Ransum yang digunakan saat siap bergerak dapat menolong sebelum kelaparan menghabiskan HP.</p><p>Musuh yang kehilangan jejak kembali ke tempat awal dan pulih. Bertarunglah di dekat wilayahnya. Lentera dapat digunakan setelah area aman.</p>",
     [["Kembali", exit]],
     exit,
   );
@@ -298,6 +299,19 @@ function resume() {
   last = performance.now();
   clear();
   (document.activeElement as HTMLElement)?.blur();
+}
+const chartTitle = "Peta Lembah";
+/** The whole valley with its places named; the game waits while it is open. */
+function valleyMap() {
+  if (page !== "game" || g.mode !== "playing" || g.training || frozen) return;
+  dialog(
+    chartTitle,
+    '<canvas id="chart" width="560" height="560" role="img" aria-label="Peta Ronin Valley"></canvas>' +
+      "<p>Belah ketupat emas: lentera. Merah: roh dan Ash Guardian. Panah putih: Ronin.</p>",
+    [["Kembali", resume]],
+    resume,
+  );
+  map(cn("chart").getContext("2d")!, g, true);
 }
 function inventory() {
   if (page !== "game" || g.mode !== "playing" || frozen) return;
@@ -707,6 +721,13 @@ onkeydown = (e) => {
       if (!e.repeat) options[selected]?.click();
     }
     if (e.code == "Escape" && page == "panel" && !e.repeat) back();
+    if (
+      e.code == "KeyM" &&
+      page == "panel" &&
+      !e.repeat &&
+      el("heading").textContent === chartTitle
+    )
+      back();
     return;
   }
   if (e.code == "Escape") {
@@ -715,6 +736,10 @@ onkeydown = (e) => {
   }
   if (e.code === "KeyI" && !e.repeat) {
     inventory();
+    return;
+  }
+  if (e.code === "KeyM" && !e.repeat) {
+    valleyMap();
     return;
   }
   if (
@@ -733,6 +758,14 @@ el("echo").onclick = () => {
   el("echo").blur();
 };
 el("pack").onclick = inventory;
+el("radar").onclick = valleyMap;
+el("radar").onkeydown = (e) => {
+  if (e.code === "Enter" || e.code === "Space") {
+    e.preventDefault();
+    e.stopPropagation();
+    valleyMap();
+  }
+};
 onblur = () => {
   clear();
   if (page == "game") pause();

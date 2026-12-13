@@ -118,6 +118,9 @@ import {
   shore,
   path,
   rng,
+  brook,
+  dais,
+  grass,
 } from "./world";
 const letters =
   " .:;,\x27`-=+*#%&@/\\|~^v!><(){}[]?oxwWHAOMiIrltu$YV_T0123456789";
@@ -279,6 +282,49 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
           );
         continue;
       }
+      // The brook: shallow water between pebbles. It parts around a wader.
+      const stream = brook(x, z);
+      if (stream < 1.22) {
+        if (stream < 1)
+          b.add(
+            x,
+            y - 0.06,
+            z,
+            pitch * 1.9,
+            r() < 0.06 ? "'" : stream > 0.8 ? "-" : pick("=~-=~"),
+            r() < 0.06 ? 0xd8f0f8 : 0x4f93b0,
+            0.7 + 0.35 * r() + 0.2 * (stream > 0.8 ? 1 : 0),
+            0.12,
+          );
+        else
+          b.add(
+            x,
+            y + 0.04,
+            z,
+            pitch * 1.6,
+            pick("oO0.."),
+            0x56625f,
+            0.4 + 0.35 * r(),
+          );
+        continue;
+      }
+      // The Guardian's dais: worn flagstones ringed by ember runes.
+      const ring = Math.hypot(x - dais.x, z - dais.z);
+      if (ring < dais.r) {
+        const rim = ring > dais.r - 0.3,
+          rune = ring > 1.95 && ring < 2.25,
+          seam = Math.round(ring * 3.2) % 3 === 0;
+        b.add(
+          x,
+          y + 0.03,
+          z,
+          pitch * 1.5,
+          rim ? "#" : rune ? pick("*+x^v=") : seam ? "-" : pick("=#=-"),
+          rim ? 0x777b80 : rune ? 0xd2703c : ring < 0.7 ? 0x3a3a3c : 0x5c6066,
+          rune ? 0.55 + 0.4 * r() : 0.55 + 0.25 * r(),
+        );
+        continue;
+      }
       const trail = path(x, z),
         k =
           0.63 +
@@ -287,23 +333,29 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
           0.12 * Math.cos(x * 3 - z * 2);
       const road =
         trail < 1.26 + 0.3 * Math.cos(x * 2.3 + z * 0.91) + r() * 0.27;
+      // Tall grass grows in meadows; between them lies a dark, close-cropped
+      // lawn. None grows by the brook, under the bamboo or among the graves.
+      const tall = water || road ? 0 : grass(x, z);
+      // The lawn is a close weave of small marks, dim but never a void.
+      const lawn = !water && !road && tall <= 0.3;
       b.add(
         x,
         y,
         z,
-        pitch * 1.48,
-        water ? "~" : pick(road ? "...:..o-=," : ".:;.!+"),
-        water ? 0x2a6873 : road ? 0x646579 : 0x285254,
-        k,
+        pitch * (lawn ? 2.1 : 1.48),
+        water ? "~" : pick(road ? "..:-.o-=," : lawn ? "-=:-+=-" : ".:;.!+"),
+        water ? 0x2a6873 : road ? 0x6e7082 : lawn ? 0x5a6866 : 0x2f4632,
+        k * (lawn ? 0.75 : 1),
       );
-      if (water || road) continue;
+      if (water || road || tall < 0.06) continue;
       const blade =
-        (0.42 + r() * 0.58) *
-        (0.72 +
-          0.33 * Math.sin(x * 1.14 - z * 1.71) +
-          0.13 * Math.cos(x * 2.4 + z));
-      const light = blade > 0.49 ? 0x9fae78 : 0x477b70,
-        angle = 0.22 + 0.19 * Math.sin(z * 1.7 + x) + r() * 0.37;
+        (0.5 + r() * 0.5) *
+        (0.8 +
+          0.25 * Math.sin(x * 1.14 - z * 1.71) +
+          0.1 * Math.cos(x * 2.4 + z)) *
+        (0.3 + 0.75 * tall);
+      const light = blade > 0.5 ? 0xa6d052 : 0x5f8a3a,
+        angle = 0.3 + 0.14 * Math.sin(z * 1.7 + x) + r() * 0.26;
       let count = low ? 1 : 3;
       for (let k = 0; k < count; k++) {
         let f = (k + 0.45) / count;
@@ -314,13 +366,13 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
           blade * (low ? 1.12 : 0.47),
           k === count - 1 ? "|" : pick("|!|"),
           light,
-          (0.33 + 0.78 * f) * (0.68 + 0.45 * r()),
+          (0.5 + 0.5 * f) * (0.72 + 0.3 * r()),
           blade * f,
           -angle,
         );
       }
-      if (r() < 0.009)
-        b.add(x + angle * blade * 0.55, y + blade, z, 0.165, "*", 0xc5d59c);
+      if (r() < 0.009 * tall)
+        b.add(x + angle * blade * 0.55, y + blade, z, 0.165, "*", 0xd8e6a0);
     }
   for (let o of objects) {
     let { x, z, s, type } = o;
@@ -335,7 +387,53 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
       c: number,
       k = 1,
       size = 0.32,
-    ) => b.add(x + dx * s, y + dy * s, z + dz * s, size * s, ch, c, k, -1);
+      rot = 0,
+    ) => b.add(x + dx * s, y + dy * s, z + dz * s, size * s, ch, c, k, -1, rot);
+    /**
+     * A spray of thin leaves hanging from a stem: each node puts out a leaf
+     * on either side, turned to follow the stem as the camera sees it.
+     */
+    const spray = (
+      ox: number,
+      oy: number,
+      oz: number,
+      a: number,
+      reach: number,
+      leaves: number,
+      lit: number,
+      shade: number,
+      glow: number,
+    ) => {
+      for (let q = 1; q <= leaves; q++) {
+        const t = q / leaves,
+          d = reach * t,
+          dx = Math.cos(a) * d,
+          dz = Math.sin(a) * d,
+          dy = 0.3 * t - 0.85 * t * t * reach;
+        // Screen direction of the stem: x across, depth and height share y.
+        const stem = Math.atan2(
+          (0.3 - 1.7 * t * reach - Math.sin(a) * reach) * 0.7071,
+          Math.cos(a) * reach,
+        );
+        const size = 0.36 * (1.1 - 0.5 * t);
+        for (const side of [-1, 1]) {
+          // Shift each leaf half its length out along itself, so the pair
+          // opens like a V from the stem instead of crossing in an X.
+          const out = stem + side * 0.62,
+            half = size * 0.42;
+          dot(
+            ox + dx + Math.cos(out) * half,
+            oy + dy + (Math.sin(out) * half) / 0.7071,
+            oz + dz,
+            "|",
+            (q + side) % 3 ? lit : shade,
+            glow * (0.6 + 0.5 * t) * (0.8 + 0.4 * r()),
+            size,
+            out - Math.PI / 2,
+          );
+        }
+      }
+    };
     if (
       (x > 5.9 && x < 6.3 && z < 0 && z > -2.5) ||
       (x > 5 && x < 5.4 && z > 9 && z < 9.5)
@@ -395,19 +493,107 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
             1 - t * 0.24,
             0.39,
           );
-      for (let layer = 0; layer < 5; layer++) {
-        let rad = 1.9 - layer * 0.315;
-        for (let q = 0; q < (low ? 24 : 51) * rad; q++) {
-          let a = r() * 6.28,
-            d = Math.sqrt(r()) * rad;
+      // A rounded crown made of short leaf sprays: dark ones inside, teal
+      // ones on the surface, all leaning out and down like the footage.
+      const sprays = low ? 18 : 40;
+      for (let n = 0; n < sprays; n++) {
+        const a = r() * 6.28,
+          e = r() * 1.4 - 0.4,
+          inner = n < sprays * 0.35,
+          R = inner ? 0.7 : 1.35;
+        spray(
+          Math.cos(a) * R * Math.cos(e),
+          4 + R * 0.65 * Math.sin(e),
+          Math.sin(a) * R * Math.cos(e),
+          a + (r() - 0.5) * 0.8,
+          0.6 + r() * 0.5,
+          low ? 4 : 6,
+          inner ? 0x2a6e64 : 0x58d8c0,
+          inner ? 0x1d4a44 : 0x2a6e64,
+          inner ? 0.75 : 0.9 + 0.3 * r(),
+        );
+      }
+    } else if (type == "bamboo") {
+      // A clump of jointed stalks, each crowned with leaf sprays.
+      const stalks = 3 + Math.floor(r() * 3);
+      for (let n = 0; n < stalks; n++) {
+        const a = r() * 6.28,
+          d = 0.1 + r() * 0.24,
+          ox = Math.cos(a) * d,
+          oz = Math.sin(a) * d,
+          tall = 4.4 + r() * 2.4,
+          lx = (r() - 0.5) * 0.5,
+          lz = (r() - 0.5) * 0.4,
+          joint = 0.7 + r() * 0.25;
+        for (let h = 0; h < tall; h += 0.13) {
+          const u = h / tall,
+            node = h % joint < 0.13;
+          for (const t of [-1, 1])
+            dot(
+              ox + lx * u * u + t * 0.045,
+              h,
+              oz + lz * u * u,
+              node ? "=" : "|",
+              node ? 0xc6d89a : u > 0.45 ? 0x86b062 : 0x5e8a4c,
+              (node ? 1 : 0.72 + 0.2 * u) * (t < 0 ? 1 : 0.8),
+              0.3,
+            );
+        }
+        for (let q = 0; q < (low ? 3 : 6); q++)
+          spray(
+            ox + lx,
+            tall * (0.62 + 0.36 * r()),
+            oz + lz,
+            r() * 6.28,
+            0.7 + r() * 0.6,
+            low ? 4 : 6,
+            0x6ce0a0,
+            0x2f7a5a,
+            0.95 + 0.3 * r(),
+          );
+      }
+    } else if (type == "grave") {
+      // An upright stone slab, a little askew, worn marks on its face and moss on top.
+      const lean = (r() - 0.5) * 0.3;
+      for (let h = 0; h < 1.36; h += 0.1)
+        for (let t = -2; t <= 2; t++) {
+          const face = t === 0 && h > 0.35 && h < 1.1,
+            top = h > 1.25;
           dot(
-            d * Math.cos(a),
-            2.85 + layer * 0.68 - d * 0.68 + r() * 0.33,
-            d * Math.sin(a),
-            pick("A/W%#&^"),
-            layer % 2 ? 0x2a5557 : 0x396762,
-            0.48 + r() * 0.39 + 0.12 * layer - 0.22 * Math.cos(a),
-            0.34,
+            t * 0.12 + lean * h,
+            h,
+            0,
+            top ? "^" : face ? pick("+|=") : "#",
+            top ? 0x7a9a6a : face ? 0x454b52 : 0xa0a6ac,
+            (top ? 0.95 : 0.75) + 0.07 * t,
+            0.28,
+          );
+        }
+      for (let t = -3; t <= 3; t++)
+        for (const d of [0, 0.12])
+          dot(t * 0.11, 0.04, 0.1 + d, "=", 0x6b7076, 0.85, 0.28);
+    } else if (type == "toro") {
+      // A stone lantern: foot, post, a fire box that still glows, a hat.
+      for (let h = 0; h < 1.75; h += 0.11) {
+        const box = h > 0.95 && h < 1.3,
+          hat = h >= 1.3,
+          half = hat
+            ? 3 - Math.min(3, Math.round((h - 1.3) / 0.11))
+            : box
+              ? 2
+              : h < 0.25
+                ? 3
+                : 1;
+        for (let t = -half; t <= half; t++) {
+          const fire = box && Math.abs(t) < 2;
+          dot(
+            t * 0.1,
+            h,
+            0,
+            fire ? "#" : hat ? "^" : "=",
+            fire ? 0xffb35c : 0x7d8287,
+            fire ? 1.25 : 0.75 + 0.05 * t,
+            0.26,
           );
         }
       }
@@ -574,15 +760,19 @@ function building(b: Batch, low: boolean) {
       const eave = across > 0.95 || along > 0.97,
         row = Math.round(Z / step) % 3 === 0,
         y = 2.78 + rise + lift;
-      // Rounded tile rows over a solid underlay, so no grass shows through.
-      at(X, y - 0.06, Z, "#", 0x262b38, 0.7, 0.3);
+      // A dark underlay, so no grass shows through, streaked with pale
+      // dashes running down the tiles like the roof in the footage.
+      const iX = Math.round(X / step),
+        iZ = Math.round(Z / step),
+        streak = (((iX - iZ) % 4) + 4) % 4 === 0 && (iX + iZ) % 3 !== 0;
+      at(X, y - 0.06, Z, "#", 0x1e2230, 0.7, 0.3);
       at(
         X,
         y,
         Z,
-        eave ? "=" : row ? "#" : "=",
-        eave ? 0x8c909c : row ? 0x66708a : 0x404a5e,
-        0.62 + 0.3 * (1 - across) + (Z < 0 ? 0.08 : -0.05),
+        eave ? "=" : streak ? "/" : row ? "#" : ".",
+        eave ? 0x8c909c : streak ? 0xa4b2e6 : row ? 0x3a4256 : 0x2a3142,
+        (streak ? 0.7 : 0.62) + 0.3 * (1 - across) + (Z < 0 ? 0.08 : -0.05),
         0.3,
       );
     }
@@ -643,7 +833,6 @@ export class Scene {
   ) {
     if (canvas.getContext("webgl2")) {
       this.gl = new T.WebGLRenderer({ canvas, antialias: false, alpha: false });
-      this.gl.setClearColor(0x090b13);
     } else {
       this.soft = canvas.getContext("2d");
       canvas.before(this.bg);
@@ -681,7 +870,7 @@ export class Scene {
       this.bg.width = w + pad * 2;
       this.bg.height = h + pad * 2;
       let g = this.bg.getContext("2d", { willReadFrequently: true })!;
-      g.fillStyle = "#090b13";
+      g.fillStyle = "#0e1015";
       g.fillRect(0, 0, this.bg.width, this.bg.height);
       let list: number[][] = [];
       for (let b of this.chunks.values())
@@ -711,8 +900,14 @@ export class Scene {
           }
         }
       list.sort((a, b) => a[2] - b[2]);
-      for (let [x, y, d, size, id, R, G, B, rot] of list) {
+      const { saturation, gain } = B.grade;
+      for (let [x, y, d, size, id, R, G, Bl, rot] of list) {
         let f = Math.max(5, Math.round(size * s * 0.86));
+        // Graded like the WebGL valley, so the flat fallback is not garish.
+        const l = 0.299 * R + 0.587 * G + 0.114 * Bl;
+        R = (l + saturation * (R - l)) * gain;
+        G = (l + saturation * (G - l)) * gain;
+        Bl = (l + saturation * (Bl - l)) * gain;
         let k =
           clamp(
             1.02 -
@@ -730,7 +925,7 @@ export class Scene {
           "," +
           (Math.min(255, k * G + 8) & 240) +
           "," +
-          (Math.min(255, k * B + 8) & 240) +
+          (Math.min(255, k * Bl + 8) & 240) +
           ")";
         let key = id + color + Math.round(rot * 5),
           tile = this.tiles.get(key);
@@ -780,6 +975,20 @@ export class Scene {
         const size = this.gl.getDrawingBufferSize(new T.Vector2());
         this.glow.size(size.x, size.y);
       }
+      // Between glyphs the floor shows the dim night of the footage, not a
+      // void. The glyph shaders write colour as is; drawn straight to the
+      // screen the clear colour is converted to match, but cleared into the
+      // glow's buffer it is not, so there it is given as it should appear.
+      this.gl.setClearColor(
+        this.glow
+          ? new T.Color().setRGB(
+              14 / 255,
+              16 / 255,
+              21 / 255,
+              T.LinearSRGBColorSpace,
+            )
+          : new T.Color(0x0e1015),
+      );
     }
     Object.assign(this.camera, {
       left: -this.width / 2,

@@ -138,3 +138,115 @@ for (let k = 0; k < 400; k++) {
         1.18,
       );
 }
+
+// Beyond the opening path the valley opens into named places, each drawn in
+// glyphs and shown on the map.
+/** A shallow brook runs in from the west edge and feeds the pond. It can be waded. */
+export const brookLine = [
+  pos(-18.6, 5),
+  pos(-15.5, 6.2),
+  pos(-12.6, 5.7),
+  pos(-10, 6.5),
+  pos(-7.9, 7.9),
+  pos(-6.3, 9.3),
+];
+/** 0 on the brook's centre line, 1 on its bank. */
+export function brook(x: number, z: number) {
+  // Far from the water, skip the segments: nothing out here needs the distance.
+  if (x > -4.3 || z < 3 || z > 11.3) return 9;
+  let best = Infinity;
+  for (let i = 1; i < brookLine.length; i++) {
+    const a = brookLine[i - 1],
+      b = brookLine[i],
+      dx = b.x - a.x,
+      dz = b.z - a.z,
+      t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+    best = Math.min(best, Math.hypot(x - a.x - dx * t, z - a.z - dz * t));
+  }
+  return best / (0.55 + 0.12 * Math.sin(x * 1.3 + 0.4));
+}
+/** A bamboo grove in the east; the eastern path runs through it. */
+export const grove = { x: 15, z: 3.4, rx: 3.6, rz: 5.4 };
+/** 0 at the grove's heart, 1 at its edge. */
+export const thicket = (x: number, z: number) =>
+  Math.hypot((x - grove.x) / grove.rx, (z - grove.z) / grove.rz);
+/** Old ronin graves in the north-west, rows of stones behind two stone lanterns. */
+export const graves = { x: -14.5, z: -13.6, w: 2.6, d: 2.3, turn: 0.18 };
+/** Whether a point lies inside the graveyard, grown out by `pad`. */
+export function yard(x: number, z: number, pad = 0) {
+  const q = local(graves, x, z);
+  return Math.abs(q.x) < graves.w + pad && Math.abs(q.z) < graves.d + pad;
+}
+/** A round stone dais where the Ash Guardian rises; flat, so the arena stays open. */
+export const dais = { x: altar.x, z: altar.z, r: 2.7 };
+/** How tall the grass stands here, 0..1. Meadows grow in patches with soft edges. */
+export function meadow(x: number, z: number) {
+  const n =
+    0.5 * Math.sin(x * 0.52 + z * 0.31 + 0.7) +
+    0.45 * Math.cos(z * 0.63 - x * 0.27) +
+    0.25 * Math.sin(x * 0.97 - z * 0.81 + 1.9) +
+    0.1 * Math.cos(x * 1.9 + z * 1.6);
+  return ease((n + 0.02) / 0.3);
+}
+/** Tall grass here, 0..1: the meadows, but none by the brook, under the bamboo or among the graves. */
+export const grass = (x: number, z: number) =>
+  yard(x, z, 0.5) || thicket(x, z) < 0.95
+    ? 0
+    : meadow(x, z) * clamp(brook(x, z) - 1.2, 0, 1);
+/** Names for the map, placed where each place is. */
+export const places = [
+  { name: "Kolam", x: pond.x, z: pond.z - 4.4 },
+  { name: "Paviliun", x: pavilion.x, z: pavilion.z },
+  { name: "Sungai", x: -14, z: 6 },
+  { name: "Hutan Bambu", x: grove.x, z: grove.z },
+  { name: "Makam", x: graves.x, z: graves.z },
+  { name: "Altar", x: altar.x, z: altar.z },
+];
+{
+  const along = (m: typeof graves, x: number, z: number) =>
+    pos(
+      m.x + x * Math.cos(m.turn) - z * Math.sin(m.turn),
+      m.z + x * Math.sin(m.turn) + z * Math.cos(m.turn),
+    );
+  // Clear what the new places stand on: trees in the water, the grove, the yard.
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const o = objects[i];
+    if (o.type !== "tree" && o.type !== "rock") continue;
+    if (
+      brook(o.x, o.z) < 1 + (o.r + 0.35) / 0.55 ||
+      thicket(o.x, o.z) < 1.08 ||
+      yard(o.x, o.z, 1.2) ||
+      dist(o, dais) < dais.r + o.r + 0.6
+    )
+      objects.splice(i, 1);
+  }
+  // Bamboo grows in clumps on a jittered grid, leaving the path open.
+  const r = rng(911),
+    keep = [...spawns, ...lamps, ...gates, altar, start];
+  for (let x = grove.x - grove.rx; x <= grove.x + grove.rx; x += 1.4)
+    for (let z = grove.z - grove.rz; z <= grove.z + grove.rz; z += 1.4) {
+      const p = pos(x + (r() - 0.5) * 0.7, z + (r() - 0.5) * 0.7),
+        s = 0.85 + 0.3 * r();
+      if (
+        thicket(p.x, p.z) < 1 &&
+        path(p.x, p.z) > 1.6 &&
+        Math.abs(p.x) < 17.6 &&
+        Math.abs(p.z) < 17.6 &&
+        keep.every((t) => dist(t, p) > 3.6)
+      )
+        make(p, "bamboo", 0.42, s);
+    }
+  // Four rows of graves, a few long gone, and a stone lantern at each front corner.
+  for (let i = 0; i < 4; i++)
+    for (let j = 0; j < 3; j++) {
+      const s = 0.85 + 0.3 * r();
+      if (r() < 0.14) continue;
+      make(
+        along(graves, -2.25 + i * 1.5 + (r() - 0.5) * 0.2, -1.9 + j * 1.75),
+        "grave",
+        0.3,
+        s,
+      );
+    }
+  for (const x of [-2.3, 2.3]) make(along(graves, x, 3.05), "toro", 0.36);
+}

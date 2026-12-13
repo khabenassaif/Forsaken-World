@@ -322,3 +322,84 @@ Verifikasi:
 - Belum dilakukan: mengukur biaya bloom di GPU ponsel sungguhan.
   Pemeriksaan dijalankan dengan SwiftShader, jadi angka waktunya tidak
   mewakili ponsel.
+
+### Peta dan grafik · 13 Desember 2026
+
+Versi 0.15.0. Permintaan: "Map dan grafik", dengan video target sebagai
+patokan tampilan.
+
+Perubahan grafik:
+
+- Rumput tinggi hanya tumbuh di padang berpetak (`meadow` dan `grass` di
+  `src/world.ts`). Padang menutupi sekitar 43% lantai lembah di luar jalan.
+  Bilahnya hijau zaitun dan lebih rata terangnya dari pangkal ke ujung.
+- Di antara padang ada rumput pendek yang ditenun dari tanda glyph kecil yang
+  redup. Warna dasar di sela glyph diangkat ke `#0e1015`.
+- Tajuk pohon kini tersusun dari tangkai daun teal. Tiap ruas mengeluarkan dua
+  daun yang membuka seperti huruf V.
+- Atap paviliun gelap, dengan garis putus-putus pucat menuruni genteng.
+- Fallback 2D (tanpa WebGL2) kini memakai grade yang sama dengan WebGL.
+
+Perubahan peta:
+
+- Empat tempat baru, semuanya berbentuk glyph:
+  - Sungai dangkal yang bisa diseberangi, bermuara di kolam.
+  - Hutan Bambu yang dilintasi jalan timur.
+  - Makam berisi baris nisan dan dua lentera batu.
+  - Panggung Altar bercincin rune bara di titik bangkitnya Ash Guardian.
+- Bambu, nisan, dan lentera batu padat dan menghalangi pandangan. Sungai dan
+  altar tidak.
+- Pohon dan batu acak yang tertimpa tempat baru dihapus. Urutan acak lama
+  tidak berubah, jadi bagian lain lembah tetap sama.
+- Tidak ada benda padat baru dalam jarak 2,5 dari lentera, jadi checkpoint
+  lama tetap sah.
+- Peta kecil kini dilukis dari tanah sebenarnya. `M` atau ketukan pada peta
+  kecil membuka Peta Lembah berisi nama tempat. Permainan berhenti selama
+  peta terbuka.
+
+Bug yang ditemukan:
+
+- Glyph ditulis shader apa adanya. Saat glow aktif (grafis tinggi), warna
+  dasar masuk ke buffer tanpa konversi dan tampil hampir hitam (`#010203`).
+  Di grafis rendah, warna yang sama tampil `#090b13`. Perbaikan pertama
+  membuat grafis rendah abu-abu terang, dan baru ketahuan saat kedua mode
+  dibandingkan. Sekarang warna dasar diberikan sesuai jalur render, jadi
+  kedua mode sama-sama `#0e1015`.
+- Versi pertama daun bersilang seperti huruf X. Sekarang daun membuka seperti
+  V.
+- Lentera batu versi pertama menutup lorong makam. Tes lorong menangkapnya,
+  dan lentera dipindah ke sudut depan.
+- Fallback 2D belum memakai grade, sehingga rumput baru tampil hijau neon.
+
+Verifikasi:
+
+- Ada 78 tes yang lulus. Lima tes baru menguji:
+  - jarak tempat baru dari penanda dan checkpoint lama;
+  - sungai yang bisa diseberangi dan tidak menghalangi pandangan;
+  - jalan yang menembus hutan bambu, serta bambu yang padat;
+  - lorong makam yang bisa dilalui;
+  - altar yang lapang dan sebaran padang.
+- Mutasi red-green: batu di sungai, bambu di jalan, dan rumput di mana-mana
+  masing-masing membuat tesnya gagal.
+- Typecheck bersih. Prettier bersih untuk `src`, `tests`, dan `README.md`.
+- Sebaran kecerahan di titik awal dibandingkan dengan tiga frame video:
+
+  | Kecerahan | Sekarang | Video |
+  | --------- | -------- | ----- |
+  | 10–25     | 41%      | 32%   |
+  | 25–45     | 20%      | 33%   |
+  | 45–70     | 19%      | 16%   |
+  | 70–110    | 17%      | 16%   |
+
+  Sebelumnya, 31% piksel hitam pekat (di bawah 10). Sekarang kurang dari 1%.
+- Di titik awal, jumlah glyph turun dari 198 ribu menjadi 152 ribu. Waktu
+  membangun semua chunk di SwiftShader 177–296 ms, sebelumnya 196–269 ms.
+- Diperiksa di browser tanpa error konsol:
+  - Peta dibuka dan ditutup dengan `M`, ketukan, dan `Esc` di desktop serta
+    ponsel tegak dan mendatar.
+  - Tur di grafis tinggi dan rendah.
+  - Fallback 2D.
+- Ada rekaman tur jalan 29 detik melewati kolam, sungai, makam, altar, dan
+  hutan bambu. Rekaman dibuat dengan renderer game tanpa musuh.
+- Belum dilakukan: uji di GPU ponsel sungguhan. Menyeberangi sungai belum
+  punya suara air.
