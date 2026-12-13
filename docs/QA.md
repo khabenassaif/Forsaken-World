@@ -481,3 +481,80 @@ Verifikasi:
 - Belum dilakukan: uji di GPU ponsel sungguhan dan uji dengan pemain baru.
   Suara bangkit dan sergapan memakai derau sintetis yang sudah ada dan belum
   didengarkan.
+
+### HUD ponsel dan trailer · 13 Desember 2026
+
+Versi 0.17.0. Permintaan: pemeriksaan HUD dan kontrol sentuh di ponsel
+(dipandu skill `ui-ux-pro-max`, `threejs-game-ui-designer`, dan
+`threejs-qa-release`), serta trailer pendek (dipandu skill `video-making`).
+
+Skill `threejs-3d-generator` dimuat, tetapi tidak bisa dipakai karena
+`TRIPO_API_KEY` tidak tersedia di sesi ini. Kunci `GEMINI_API_KEY` dan
+`ELEVENLABS_API_KEY` juga tidak ada, jadi tidak ada aset gambar, model, atau
+suara yang dibangkitkan. Pencarian `find-skills` untuk UI game seluler dan
+trailer game hanya menemukan skill dengan sedikit pemasangan. Tidak ada skill
+yang dipasang.
+
+Audit diukur dengan skrip Playwright. Dalam setiap keadaan (main, peta, tas,
+jeda, membaca), skrip mengukur:
+
+- ukuran setiap target sentuh dan jaraknya ke target lain;
+- teks di bawah 12 px;
+- kontras teks terhadap latar terdekat;
+- bagian yang keluar layar;
+- HUD yang menutupi Ronin.
+
+Ukuran yang diuji: 390×844, 360×740, 844×390, dan 667×375.
+
+Temuan sebelum perbaikan:
+
+- Teks HUD ponsel 11 px (level, souls, angka bar, XP, tas), dan label tombol
+  _Makan_ serta _Simpan_ juga 11 px.
+- Tombol menu hanya berjarak 5 px.
+- Saat mendatar, tombol _Kembali_ dan _Menu utama_ berada di luar layar, dan
+  Peta Lembah hanya 218 px.
+- HUD permainan belum memakai inset _safe-area_, padahal viewport memakai
+  `viewport-fit=cover`.
+- Tombol Gema masih tampak di atas kotak bacaan saat mendatar.
+- Petunjuk di ponsel menyebut `F`, `E`, `J`, dan `K`.
+- Penunjuk arah terpotong sehingga `· 12 m` tersisa sendirian di baris kedua.
+
+Perbaikan:
+
+- Teks HUD ponsel 12 px. Tombol _Makan_ 50 px dan _Simpan_ 52 px, dengan teks
+  12 px. Jarak antartombol menu 8 px.
+- Inset _safe-area_ ditambahkan sebagai margin pada HUD, peta kecil, tombol
+  jeda, joystick, tombol aksi, tombol Gema, dan petunjuk.
+- Pada layar mendatar setinggi 500 px atau kurang:
+  - panel lebih lebar, dan menunya tersusun dua kolom;
+  - deret tombol tetap terlihat saat isi panel digulir;
+  - Peta Lembah tampil di samping keterangannya (326 px pada 844×390).
+- Tombol Gema disembunyikan saat membaca. Kedipan "Lanjut" kini turun hanya
+  sampai opasitas 0,6.
+- Petunjuk menyebut tombol sentuh di layar sentuh. Arah dan jarak tidak lagi
+  dipisah oleh pergantian baris.
+
+Verifikasi:
+
+- Audit ulang di keempat ukuran tidak menemukan masalah.
+- Uji _safe-area_: semua variabel inset diberi nilai 30 px. Keenam elemen tepi
+  bergeser 30 px menjauhi tepinya masing-masing.
+- Yang juga diperiksa: peta di desktop, ponsel tegak, dan ponsel mendatar;
+  membaca di desktop dan ponsel; fallback 2D; beranda dan jeda di desktop.
+  Tidak ada error konsol.
+- 82 tes lulus. Typecheck dan Prettier bersih.
+
+Trailer berdurasi 28,2 detik, 1280×720, 30 fps. Gambarnya diambil dari game
+sendiri:
+
+- jalan-jalan di lembah, dirender tanpa HUD;
+- sergapan bambu, roh makam bangkit, membaca Prasasti Altar, serta Ash
+  Guardian dan Gema Ronin, direkam dari game dengan simpanan yang ditanam dan
+  jam yang dihentikan.
+
+Kartu judul dan keterangan memakai font Cinzel dan IBM Plex Mono milik game.
+Suaranya disintesis dengan ffmpeg: dengung rendah, angin, gong di awal,
+gong saat boss, dan gong di penutup. Trailer tidak disimpan di repo.
+
+Belum dilakukan: uji di ponsel sungguhan, termasuk notch nyata dan GPU
+seluler. Suara trailer juga belum didengarkan.

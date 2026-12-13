@@ -102,7 +102,7 @@ nav {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
 }
 #choices {
   margin: clamp(32px, 6vh, 86px) auto 0;
@@ -585,7 +585,7 @@ i:has(em) em {
 }
 @keyframes read-blink {
   50% {
-    opacity: 0.35;
+    opacity: 0.6;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -593,7 +593,7 @@ i:has(em) em {
     animation: none;
   }
 }
-#play.reading :is(#tips, #keys, #touch) {
+#play.reading :is(#tips, #keys, #touch, #echo) {
   visibility: hidden;
 }
 #radar:focus-visible {
@@ -667,8 +667,8 @@ i:has(em) em {
     visibility: hidden;
   }
   #stats {
-    width: 186px;
-    font-size: 11px;
+    width: 192px;
+    font-size: 12px;
   }
   #radar {
     width: 78px;
@@ -716,7 +716,7 @@ i:has(em) em {
   }
   #stats {
     padding: 4px 9px;
-    font-size: 11px;
+    font-size: 12px;
   }
   .where {
     font-size: 14px;
@@ -796,16 +796,14 @@ i:has(em) em {
   #touch button:nth-of-type(4) {
     right: calc(4vw + 64px);
     bottom: calc(5vh + 65px);
-    width: 44px;
-    height: 44px;
-    font-size: 11px;
+    width: 50px;
+    height: 50px;
   }
   #touch button:nth-of-type(5) {
     left: 6vw;
     bottom: calc(6vh + 125px);
-    width: 48px;
-    height: 48px;
-    font-size: 11px;
+    width: 52px;
+    height: 52px;
   }
   #pack {
     min-height: 44px;
@@ -1389,4 +1387,89 @@ i:has(em) em {
 }
 #play.calm #radar {
   opacity: 0.22;
+}
+
+/* Keep the HUD clear of notches, rounded corners and the home bar. The
+   margins add the device's safe-area insets to each element's own offset. */
+#play {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+#stats {
+  margin: var(--safe-t) 0 0 var(--safe-l);
+}
+#radar,
+#pause {
+  margin: var(--safe-t) var(--safe-r) 0 0;
+}
+#echo,
+#stick,
+#touch button:nth-of-type(5) {
+  margin: 0 0 var(--safe-b) var(--safe-l);
+}
+@media (pointer: coarse), (max-width: 700px) {
+  /* On touch screens the echo button sits on the right, above the actions. */
+  #echo {
+    margin: 0 var(--safe-r) var(--safe-b) 0;
+  }
+}
+#touch button:not(:nth-of-type(5)) {
+  margin: 0 var(--safe-r) var(--safe-b) 0;
+}
+#tips,
+#keys {
+  margin-bottom: var(--safe-b);
+}
+/* On a phone held sideways a panel is short: menus go in two columns, the
+   buttons stay in view while the content scrolls, and the valley map sits
+   beside its legend instead of above it. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #panel {
+    width: min(720px, calc(100vw - 32px));
+    padding: 14px clamp(18px, 3vw, 32px);
+  }
+  #panel h2 {
+    margin: 6px 0 10px;
+    font-size: 24px;
+  }
+  #body {
+    margin-bottom: 10px;
+  }
+  #options {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    position: sticky;
+    bottom: -14px;
+    padding: 6px 0 4px;
+    background: #0b1a17;
+  }
+  /* A last button without a partner spans both columns. */
+  #options > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  #panel:has(#chart) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 20px;
+    align-items: center;
+  }
+  #panel:has(#chart) #body {
+    display: contents;
+  }
+  #panel:has(#chart) #chart {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    width: min(calc(100dvh - 64px), 52vw);
+    margin: 0;
+  }
+  #panel:has(#chart) :is(.seal, h2, p, #options) {
+    grid-column: 2;
+  }
+  #panel:has(#chart) #options {
+    grid-template-columns: 1fr;
+    position: static;
+  }
 }

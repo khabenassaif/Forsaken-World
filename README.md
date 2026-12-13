@@ -40,7 +40,15 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | `M`            | Buka peta lembah                         |
 | `Esc`          | Jeda                                     |
 
-Di layar sentuh ada joystick di kiri bawah dan tombol aksi di kanan bawah.
+Di layar sentuh, joystick ada di kiri bawah dan tombol aksi di kanan bawah.
+Petunjuk di layar menyebut tombol sentuh, bukan tombol keyboard. Di ponsel:
+
+- Tombol dan teks HUD dijaga minimal 44 px dan 12 px.
+- HUD menjauh dari notch, sudut bulat, dan garis beranda lewat inset
+  _safe-area_.
+- Saat ponsel dipegang mendatar, menu jeda tersusun dua kolom, tombol panel
+  tetap terlihat walau isinya digulir, dan Peta Lembah tampil di samping
+  keterangannya.
 
 Serangan punya buffer input 0,28 detik, jadi tekanan di akhir recovery tetap
 terbaca. Recovery serangan boleh dibatalkan dengan menghindar, tapi active
@@ -288,7 +296,9 @@ Belum ada atau belum terverifikasi:
 
 - Pengukuran WebGL2 pada perangkat grafis fisik, dan uji dengan pemain baru.
   Gate rilis penuh masih terbuka.
-- Kontrol sentuh masih eksperimental.
+- Kontrol sentuh masih eksperimental. HUD sudah diaudit di empat ukuran
+  layar ponsel (tegak dan mendatar) di browser, tetapi belum diuji di
+  perangkat sungguhan.
 - APK, parry, crafting, area di luar lembah, dan multiplayer belum
   dikerjakan.
 - Masuk dan keluar sungai belum punya suara air.

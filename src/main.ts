@@ -722,7 +722,8 @@ function draw(dt: number) {
     "guidance",
     g.training || g.mode !== "playing" || !guide
       ? ""
-      : `${guide.label} · ${guide.direction} · ${Math.ceil(guide.distance)}\u00a0m`,
+      : // Direction and distance stay together when the line wraps.
+        `${guide.label} · ${guide.direction.replace(/ /g, "\u00a0")}\u00a0·\u00a0${Math.ceil(guide.distance)}\u00a0m`,
   );
   write(
     "objective",
@@ -743,6 +744,7 @@ function draw(dt: number) {
       stone ? "Baca prasasti" : "Simpan di lentera",
     );
   }
+  const touch = matchMedia("(pointer:coarse)").matches;
   write(
     "tips",
     g.training
@@ -752,21 +754,27 @@ function draw(dt: number) {
           ? "Gema membantumu bertarung"
           : "Tekan Q untuk memanggil gema"
       : tutorial === 0
-        ? matchMedia("(pointer:coarse)").matches
+        ? touch
           ? "Gerakkan joystick di kiri bawah"
           : "Gunakan WASD atau panah untuk bergerak"
         : g.readable >= 0 && !g.inCombat
-          ? matchMedia("(pointer:coarse)").matches
+          ? touch
             ? "Ketuk Baca  ·  " + inscriptions[g.readable].title
             : "F  ·  Baca " + inscriptions[g.readable].title
           : g.near >= 0
             ? g.inCombat
               ? "Lentera belum aman · Jauhi atau kalahkan musuh"
-              : "F  ·  Istirahat dan simpan di lentera"
+              : touch
+                ? "Ketuk Simpan  ·  Istirahat di lentera"
+                : "F  ·  Istirahat dan simpan di lentera"
             : tutorial === 1
-              ? "Dekati roh merah, lalu tekan J atau K"
+              ? touch
+                ? "Dekati roh merah, lalu ketuk Ringan atau Berat"
+                : "Dekati roh merah, lalu tekan J atau K"
               : p.hp < 48 && p.rations
-                ? "E  ·  Makan ransum untuk memulihkan HP"
+                ? touch
+                  ? "Ketuk Makan  ·  Pulihkan HP dengan ransum"
+                  : "E  ·  Makan ransum untuk memulihkan HP"
                 : "",
   );
 }
