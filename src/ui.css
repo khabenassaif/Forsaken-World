@@ -534,6 +534,68 @@ i:has(em) em {
 #radar {
   cursor: pointer;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* An inscription is read in a box low on the screen; the valley waits behind it. */
+#reading {
+  position: absolute;
+  left: 50%;
+  bottom: 13%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 32px));
+  min-height: 132px;
+  padding: 18px 24px 26px;
+  background: linear-gradient(145deg, #142822f2, #071312f2);
+  border: 1px solid #8c805b;
+  outline: 1px solid #867f574f;
+  outline-offset: -6px;
+  box-shadow: 0 15px 60px #000a;
+  cursor: pointer;
+  z-index: 3;
+}
+#read-title {
+  font-family: Cinzel;
+  color: #ffdb94;
+  font-size: 17px;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+#read-text {
+  margin: 0;
+  color: #e6ead9;
+  font-size: 15px;
+  line-height: 1.6;
+  min-height: 3.2em;
+}
+#read-more {
+  position: absolute;
+  right: 18px;
+  bottom: 8px;
+  color: #c7a563;
+  font-size: 13px;
+}
+#read-more.ready {
+  animation: read-blink 1.1s steps(2) infinite;
+}
+@keyframes read-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #read-more.ready {
+    animation: none;
+  }
+}
+#play.reading :is(#tips, #keys, #touch) {
+  visibility: hidden;
+}
 #radar:focus-visible {
   outline: 2px solid #ffdb94;
   outline-offset: 2px;

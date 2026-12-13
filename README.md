@@ -23,22 +23,22 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | Perintah        | Kegunaan                                             |
 | --------------- | ---------------------------------------------------- |
 | `npm run build` | Bundel game ke `dist/`, plus build uji `stage-1..3/` |
-| `npm test`      | 78 tes simulasi tanpa browser                        |
+| `npm test`      | 82 tes simulasi tanpa browser                        |
 | `npm run check` | Typecheck TypeScript                                 |
 
 ## Kontrol
 
-| Tombol         | Aksi                            |
-| -------------- | ------------------------------- |
-| `WASD` / panah | Bergerak                        |
-| `J` / `K`      | Serangan ringan / berat         |
-| `Spasi`        | Menghindar                      |
-| `E`            | Makan ransum                    |
-| `I`            | Buka tas                        |
-| `Q`            | Panggil dua Gema Ronin          |
-| `F`            | Istirahat dan simpan di lentera |
-| `M`            | Buka peta lembah                |
-| `Esc`          | Jeda                            |
+| Tombol         | Aksi                                     |
+| -------------- | ---------------------------------------- |
+| `WASD` / panah | Bergerak                                 |
+| `J` / `K`      | Serangan ringan / berat                  |
+| `Spasi`        | Menghindar                               |
+| `E`            | Makan ransum                             |
+| `I`            | Buka tas                                 |
+| `Q`            | Panggil dua Gema Ronin                   |
+| `F`            | Istirahat di lentera, atau baca prasasti |
+| `M`            | Buka peta lembah                         |
+| `Esc`          | Jeda                                     |
 
 Di layar sentuh ada joystick di kiri bawah dan tombol aksi di kanan bawah.
 
@@ -207,6 +207,40 @@ air, altar, pohon, bambu, dan makam. Tekan `M`, atau ketuk peta kecil, untuk
 membuka **Peta Lembah** berisi nama setiap tempat. Selama peta terbuka,
 permainan berhenti. Tekan `M`, `Esc`, atau _Kembali_ untuk menutupnya.
 
+## Roh penunggu dan prasasti
+
+Dua dari lima roh menunggu di tempatnya sendiri. Keduanya tetap bagian dari
+quest, jadi jumlah roh dan simpanan tidak berubah.
+
+- **Roh Makam** tidur di bawah nisan. Yang terlihat hanya bara merah yang naik
+  dari tanah. Saat Ronin datang sejarak 3,4, roh itu bangkit dari posisi
+  terlentang dan tubuhnya terkumpul dari debu selama 1,25 detik.
+- **Roh Bambu** bersembunyi di hutan bambu, dan matanya sesekali menyala di
+  antara rumpun. Saat Ronin lewat sejarak 3, roh itu keluar dengan tanda `!`
+  dan hamburan daun selama 0,55 detik, lalu menerjang. Serangan pertamanya
+  tetap memakai ancang-ancang cakar biasa, jadi selalu ada waktu menghindar.
+- Selama tidur, bersembunyi, bangkit, atau keluar dari bambu, roh penunggu
+  tidak bisa dilukai atau dijatuhkan. Gema dan bidikan otomatis tidak
+  mengincarnya, dan ia belum dihitung sebagai pertarungan. Setelah muncul, ia
+  langsung memburu Ronin meski terhalang nisan atau rumpun. Kalau kehilangan
+  jejak, ia kembali ke tempatnya, pulih, lalu tidur atau bersembunyi lagi.
+- Rune di panggung Altar membara redup selama Ash Guardian hidup, dan
+  menyala terang saat ia mengamuk di setengah HP.
+
+Di sungai, paviliun, hutan bambu, makam, dan altar masing-masing ada batu
+bertulis. Dari jarak 1,75 atau kurang, tekan `F` atau ketuk **Baca**:
+
+- Tombol sentuh _Simpan_ berganti nama menjadi _Baca_ saat berada di dekat
+  batu.
+- Kotak bacaan muncul di bawah layar dan teksnya diketik huruf demi huruf.
+  Dengan pengaturan gerak dikurangi, teks langsung tampil utuh.
+- Tekan lagi untuk menampilkan seluruh baris, lagi untuk halaman berikut, lalu
+  untuk menutup. `Esc` langsung menutup.
+- Permainan berhenti selama membaca.
+- Semua batu berada lebih dari 4,2 dari lentera, jadi `F` tidak pernah punya
+  dua arti.
+- Kalau ada musuh di dekat batu, bacaan ditunda.
+
 ## Struktur
 
 | Berkas                                       | Isi                                                     |
@@ -242,6 +276,9 @@ Sudah ada:
   bisa dijatuhkan, dan mayat yang tertinggal.
 - Stamina, kelaparan, ransum, XP, level, souls, boon.
 - Peta kecil, penunjuk arah, HUD, tas, jeda, pengaturan grafis dan suara.
+- Padang rumput berpetak dan tempat-tempat bernama di lembah (Sungai, Hutan
+  Bambu, Makam, Altar), serta Peta Lembah.
+- Dua roh penunggu (Makam dan Bambu) dan lima batu bertulis yang bisa dibaca.
 - Latihan Gema, kontrol sentuh, jeda otomatis saat tab tidak aktif,
   pemulihan saat konteks WebGL hilang.
 - Beranda yang bisa dijelajahi dengan tetikus, sentuh, dan tombol panah,
@@ -252,7 +289,9 @@ Belum ada atau belum terverifikasi:
 - Pengukuran WebGL2 pada perangkat grafis fisik, dan uji dengan pemain baru.
   Gate rilis penuh masih terbuka.
 - Kontrol sentuh masih eksperimental.
-- APK, parry, crafting, area tambahan, dan multiplayer belum dikerjakan.
+- APK, parry, crafting, area di luar lembah, dan multiplayer belum
+  dikerjakan.
+- Masuk dan keluar sungai belum punya suara air.
 - Chapter berikutnya belum ada; souls dari Ash Guardian belum punya pembeli.
 
 ## Lisensi pihak ketiga

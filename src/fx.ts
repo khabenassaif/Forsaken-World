@@ -19,7 +19,7 @@ import {
   dais,
   places,
 } from "./world";
-import { fallen } from "./game";
+import { asleep, fallen } from "./game";
 const tau = 2 * Math.PI;
 export class Effects {
   ctx: CanvasRenderingContext2D;
@@ -58,11 +58,19 @@ export class Effects {
         "impact",
         "save",
         "topple",
+        "rise",
+        "ambush",
       ].includes(msg)
     )
       return;
     // The body stays where it falls, so a death throws up a little dust only.
-    const debris = msg === "kill" || msg === "vanish" || msg === "topple";
+    // A grave spirit throws up embers as it rises; the bamboo sheds leaves.
+    const debris =
+      msg === "kill" ||
+      msg === "vanish" ||
+      msg === "topple" ||
+      msg === "rise" ||
+      msg === "ambush";
     for (let i = 0; i < (msg === "topple" ? 9 : debris ? 20 : 12); i++) {
       let a = Math.random() * tau,
         speed = 0.6 + Math.random() * 3;
@@ -91,15 +99,19 @@ export class Effects {
                   ? "+" + (n || 25) + " XP"
                   : "−" + n,
         color:
-          msg === "topple"
-            ? "#a9bb98"
-            : debris
-              ? "#b86b86"
-              : msg == "hurt" || msg == "impact"
-                ? "#ff6856"
-                : msg == "eat"
-                  ? "#94ffae"
-                  : "#ffe7a4",
+          msg === "rise"
+            ? "#ff7b5c"
+            : msg === "ambush"
+              ? "#6ce0a0"
+              : msg === "topple"
+                ? "#a9bb98"
+                : debris
+                  ? "#b86b86"
+                  : msg == "hurt" || msg == "impact"
+                    ? "#ff6856"
+                    : msg == "eat"
+                      ? "#94ffae"
+                      : "#ffe7a4",
       });
     }
   }
@@ -161,6 +173,7 @@ export class Effects {
     };
     shadow(g.p, 0.64, 0.35);
     for (const enemy of g.enemies) {
+      if (enemy.hp > 0 && asleep(enemy)) continue;
       const fall = fallen(enemy),
         sink =
           enemy.hp > 0
@@ -206,9 +219,18 @@ export class Effects {
       c.fillRect(x, y, 2, 2);
     }
     for (let e of g.enemies)
-      if (e.hp > 0) {
+      if (e.hp > 0 && !asleep(e)) {
         let a = sc.project(e),
           bar = sc.project(e, e.id === 5 ? 4.33 : 2.64);
+        // Stepping out of the bamboo is the warning: there is still time to move.
+        if (e.phase === "stir") {
+          c.font = "bold 24px Plex";
+          c.fillStyle = "#ff9971";
+          c.textAlign = "center";
+          c.fillText("!", bar.x, bar.y - 11);
+          continue;
+        }
+        if (e.phase === "rise") continue;
         if (e.phase == "wind") {
           let s = B[e.pattern],
             k = 1 - e.timer / s.wind,
@@ -411,6 +433,7 @@ function chart(size: number) {
     bamboo: ["#74a060", 0.5],
     grave: ["#a7adb3", 0.34],
     toro: ["#e8aa62", 0.36],
+    stele: ["#d9dde0", 0.36],
     post: ["#a4473e", 0.4],
   };
   for (const t of objects) {

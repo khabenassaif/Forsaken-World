@@ -1499,7 +1499,12 @@ test("The new places stand clear of every lantern, spawn, gate and the start", (
   for (const m of markers) {
     assert.ok(brook(m.x, m.z) > 1.3, "marker in the brook");
     assert.ok(!yard(m.x, m.z, 1), "marker among the graves");
-    for (const o of [...solid("bamboo"), ...solid("grave"), ...solid("toro")])
+    for (const o of [
+      ...solid("bamboo"),
+      ...solid("grave"),
+      ...solid("toro"),
+      ...solid("stele"),
+    ])
       assert.ok(dist(o, m) > o.r + 2.5, `${o.type} crowds a marker`);
   }
   // Old saves sit within 2.5 of a lantern; none of them may now be inside a prop.
@@ -1508,7 +1513,7 @@ test("The new places stand clear of every lantern, spawn, gate and the start", (
       for (const d of [1, 1.8, 2.5]) {
         const p = pos(lamp.x + Math.cos(a) * d, lamp.z + Math.sin(a) * d);
         const before = objects.filter((o) =>
-          ["bamboo", "grave", "toro"].includes(o.type),
+          ["bamboo", "grave", "toro", "stele"].includes(o.type),
         );
         assert.ok(before.every((o) => dist(o, p) > o.r + 0.32));
       }
@@ -1607,4 +1612,124 @@ test("The Guardian's dais is open ground, and meadows leave the paths and places
     }
   // Patches, like the footage: neither a bare floor nor wall-to-wall grass.
   assert.ok(tall / all > 0.3 && tall / all < 0.6, `meadow share ${tall / all}`);
+});
+import { asleep, veiled } from "../src/game";
+import { haunts, inscriptions, inYard } from "../src/world";
+const haunt = (g: Game, id: number) => g.enemies.find((e) => e.id === id)!;
+test("The grave spirit sleeps unseen and untouchable, rises when the ronin comes near, and sleeps again when it loses him", () => {
+  const events: string[] = [];
+  const g = new Game(move, (m) => events.push(m));
+  const e = haunt(g, 3);
+  assert.equal(e.phase, "dormant");
+  assert.ok(yard(e.x, e.z), "it sleeps among the graves");
+  // Within sight but beyond waking distance: nothing stirs, and it is no fight.
+  Object.assign(g.p, inYard(0, 5.2));
+  run(g, 60);
+  assert.equal(e.phase, "dormant");
+  assert.equal(g.inCombat, false);
+  g.damage(e, 50);
+  assert.equal(e.hp, B.spirit.hp, "a sleeping haunt cannot be cut");
+  // Closer, it wakes and rises from its back, still out of reach.
+  Object.assign(g.p, inYard(0, 3.9));
+  assert.ok(dist(g.p, e) < B.lair.wake);
+  g.step();
+  assert.equal(e.phase, "rise");
+  assert.equal(events.filter((m) => m === "rise").length, 1);
+  assert.ok(fallen(e) > 0.95, "it starts lying down");
+  g.damage(e, 50);
+  assert.equal(e.hp, B.spirit.hp, "rising, it cannot be cut");
+  run(g, Math.ceil(B.lair.rise * 60) + 2);
+  assert.notEqual(e.phase, "rise");
+  assert.equal(fallen(e), 0, "it stands");
+  assert.equal(g.inCombat, true);
+  g.damage(e, 10);
+  assert.equal(e.hp, B.spirit.hp - 10, "risen, it can be cut");
+  // Left behind, it goes home, heals and lies down again.
+  Object.assign(g.p, pos(12, 14));
+  run(g, 60 * 20);
+  assert.equal(e.phase, "dormant");
+  assert.equal(e.hp, B.spirit.hp);
+  assert.ok(dist(e, e.home) <= 0.15);
+});
+test("The bamboo spirit waits unseen, shows itself as a warning, then rushes the ronin on the path", () => {
+  const events: string[] = [];
+  const g = new Game(move, (m) => events.push(m));
+  const e = haunt(g, 2);
+  const road = (x: number) => 2 - 2 * Math.sin(x * 0.34);
+  assert.equal(e.phase, "hidden");
+  assert.ok(thicket(e.x, e.z) < 1, "it hides in the grove");
+  g.enemies = [e];
+  Object.assign(g.p, pos(9.4, road(9.4)));
+  run(g, 40);
+  assert.equal(e.phase, "hidden");
+  assert.equal(g.inCombat, false);
+  // A step further along the path and it stirs.
+  Object.assign(g.p, pos(10.8, road(10.8)));
+  g.step();
+  assert.equal(e.phase, "stir");
+  assert.equal(events.filter((m) => m === "ambush").length, 1);
+  g.damage(e, 50);
+  assert.equal(e.hp, B.spirit.hp, "stirring, it cannot be cut yet");
+  // The warning comes in time: no blow lands before stir plus a full claw windup.
+  const fair = Math.floor((B.ambush.stir + B.claw.wind) * 60);
+  let rushed = Infinity;
+  for (let i = 0; i < fair; i++) {
+    g.step();
+    rushed = Math.min(rushed, dist(e, g.p));
+    assert.equal(g.p.hp, 100, `struck too soon, at frame ${i}`);
+  }
+  assert.ok(rushed <= B.ambush.close + 0.3, "it rushed the ronin");
+  run(g, 120);
+  assert.ok(g.p.hp < 100, "and then it strikes");
+  assert.ok(!veiled(e));
+});
+test("Haunts stay out of every fight until they show themselves", () => {
+  const g = new Game(move);
+  const e = haunt(g, 2);
+  g.enemies = [e];
+  // The rift's shock passes over a hidden spirit.
+  g.origin = pos(e.x + 0.5, e.z);
+  g.surge();
+  assert.equal(e.phase, "hidden");
+  // Echoes and auto-aim do not look for it.
+  Object.assign(g.p, pos(e.x - 1.4, e.z + 0.2));
+  assert.equal(g.foes(g.p).length, 0);
+  assert.ok(asleep(e) && veiled(e));
+  assert.deepEqual(
+    haunts.map((h) => h.id),
+    [2, 3],
+  );
+  // Only the chapter's own spirits keep places; practice targets never hide.
+  const practice = new Game(move);
+  practice.practice();
+  assert.ok(practice.enemies.every((t) => !veiled(t)));
+});
+test("Each place has an inscription that can be read up close, never where F would save", () => {
+  assert.equal(inscriptions.length, 5);
+  for (const [i, s] of inscriptions.entries()) {
+    assert.ok(
+      solid("stele").some((o) => dist(o, s) < 1e-9),
+      `stone ${i} stands`,
+    );
+    for (const lamp of lamps)
+      assert.ok(dist(lamp, s) > 2.48 + B.readReach, "too near a lantern");
+    assert.ok(s.pages.length >= 1 && s.title.length > 0);
+    for (const page of s.pages)
+      assert.ok(page.length > 20 && page.length <= 180);
+    // Read from beside the stone, not from across the clearing.
+    const g = new Game(move);
+    g.enemies = [];
+    const beside = [0, 1.57, 3.14, 4.71]
+      .map((a) => pos(s.x + Math.cos(a) * 1.2, s.z + Math.sin(a) * 1.2))
+      .find((p) => objects.every((o) => dist(o, p) > o.r + 0.32))!;
+    assert.ok(beside, `room to stand by stone ${i}`);
+    Object.assign(g.p, beside);
+    assert.equal(g.readable, i);
+    Object.assign(g.p, pos(s.x + 3, s.z));
+    assert.equal(g.readable, -1);
+  }
+  const practice = new Game(move);
+  practice.practice();
+  Object.assign(practice.p, pos(inscriptions[0].x + 1.2, inscriptions[0].z));
+  assert.equal(practice.readable, -1);
 });

@@ -403,3 +403,81 @@ Verifikasi:
   hutan bambu. Rekaman dibuat dengan renderer game tanpa musuh.
 - Belum dilakukan: uji di GPU ponsel sungguhan. Menyeberangi sungai belum
   punya suara air.
+
+### Roh penunggu dan prasasti · 13 Desember 2026
+
+Versi 0.16.0. Permintaan: tempat baru dipakai dalam permainan lewat musuh khas
+tiap tempat, dan prasasti yang bisa dibaca. Panduan yang dipakai: skill
+`game-ai-patterns` untuk mesin status roh, `game-ui-patterns` untuk kotak teks
+berketik, dan `threejs-qa-release` untuk daftar periksa verifikasi.
+
+Perubahan:
+
+- Roh ke-3 kini tidur di makam (`dormant`). Saat Ronin sejarak 3,4, ia mulai
+  bangkit (`rise`) selama 1,25 detik, lalu memburu. Roh ke-2 kini bersembunyi
+  di hutan bambu (`hidden`). Dari jarak 3 ia keluar (`stir`, 0,55 detik, tanda
+  `!`), menerjang (`lunge`) sampai sejarak 1,35, lalu menyerang dengan
+  ancang-ancang cakar biasa.
+- Fase-fase itu didefinisikan sebagai `asleep` dan `veiled` di
+  `src/game.ts`. Selama tertutup, roh tidak bisa dilukai, dijatuhkan,
+  dibidik, atau diincar gema. Saat masih tidur, roh tidak dihitung sebagai
+  pertarungan. Sekembalinya ke rumah, ia tidur atau bersembunyi lagi.
+- Rumah kedua roh dipindah lewat `haunts` di `src/world.ts`. Daftar `spawns`
+  tidak diubah, sehingga sebaran pohon tetap sama. Jumlah roh, XP, dan
+  validasi simpanan juga tidak berubah.
+- Rune Altar membara redup selama Ash Guardian hidup, dan menyala terang saat
+  ia mengamuk.
+- Ada lima batu bertulis (`stele`), padat, dengan teks lore asli.
+  - `F`, atau tombol sentuh _Baca_, membuka kotak bacaan. Teksnya diketik 40
+    huruf per detik, bisa dilewati, dan bisa lebih dari satu halaman.
+  - Permainan berhenti selama membaca. Dengan pengaturan gerak dikurangi, teks
+    langsung tampil utuh.
+  - Teks lengkap juga ditaruh di elemen khusus pembaca layar.
+
+Bug yang ditemukan:
+
+- Pada versi pertama, roh makam yang sudah bangkit diam jika ada nisan di
+  antara dirinya dan Ronin. Bot QA04 berdiri di depannya selamanya. Sekarang
+  roh yang muncul langsung memburu posisi Ronin.
+- Di ponsel, ketukan yang membuka batu juga melewati baris pertama. Sekarang
+  ketukan dalam 250 ms pertama diabaikan.
+- Batu bertulis pertama kali tergambar sebagai tiang gerbang merah, karena
+  jenis `stele` jatuh ke cabang terakhir penggambar objek.
+- Perekaman memakai jam palsu Playwright. Tanpa `pauseAt`, waktu tetap
+  mengalir, sehingga rekaman pertama tampak seperti Ronin mati dalam tiga
+  detik. Ini kesalahan alat ukur, bukan game. Pemeriksaan ulang dengan jam
+  yang dihentikan menunjukkan satu cakar mengenai di detik ke-4,7, sama dengan
+  simulasi.
+
+Verifikasi:
+
+- Ada 82 tes yang lulus. Empat tes baru menguji:
+  - roh makam yang tidur, bangkit, dan tidur lagi;
+  - roh bambu yang memberi peringatan, lalu tidak memukul sebelum waktu stir
+    ditambah ancang-ancang cakar;
+  - roh penunggu yang tidak tersentuh gelombang celah, gema, maupun latihan;
+  - kelima prasasti, termasuk jaraknya dari lentera.
+- Mutasi red-green menangkap empat kerusakan yang disengaja:
+  - roh tertutup bisa dilukai;
+  - roh tidur dihitung sebagai pertarungan;
+  - tidak ada fase peringatan;
+  - penjaga di `topple` dihapus.
+
+  Pengecekan ganda di `surge` ternyata tidak teruji sendiri, jadi dihapus.
+- Bot chapter di simulasi (aturan QA04) menang pada tiga jeda reaksi (17, 300,
+  dan 500 ms). Waktunya 26,8–29,4 detik, HP terendah 46, `rise` dan `ambush`
+  masing-masing terjadi sekali, dan tidak ada jendela macet. Karena bot yang
+  lambat bertahan sama baiknya, tekanan pertarungan Chapter I masih ringan.
+  Keseimbangan tidak diubah di putaran ini.
+- Diperiksa di browser tanpa error konsol, dengan simpanan yang ditanam di
+  lentera:
+  - membaca Prasasti Altar di desktop dengan `F` dan di ponsel dengan _Baca_;
+  - roh makam bangkit dan roh bambu menyergap, direkam 15 fps dengan jam yang
+    dihentikan;
+  - Guardian tenang dan mengamuk di altar, dirender dengan renderer game.
+- Harness regresi visual tidak dibuat di putaran ini. Game belum punya hook
+  `setState`/`seed` untuk inspector, dan hook itu tidak ditambahkan ke build
+  yang dikirim. Bukti pikselnya berupa tangkapan layar dan sebaran kecerahan.
+- Belum dilakukan: uji di GPU ponsel sungguhan dan uji dengan pemain baru.
+  Suara bangkit dan sergapan memakai derau sintetis yang sudah ada dan belum
+  didengarkan.

@@ -55,7 +55,7 @@
       </div>
       <footer>
         <div><kbd>↑</kbd> <kbd>↓</kbd> Pilih <kbd>Enter</kbd> Konfirmasi</div>
-        <span>v0.15.0</span>
+        <span>v0.16.0</span>
       </footer>
       <div class="tools">
         <button id="sound" aria-label="Efek suara" title="Efek suara"></button
@@ -121,10 +121,22 @@
         <span id="boss-name">ASH GUARDIAN</span><i><em></em></i>
       </div>
       <div id="tips"></div>
+      <div
+        id="reading"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="read-title"
+        hidden
+      >
+        <div id="read-title"></div>
+        <p id="read-text" aria-hidden="true"></p>
+        <p id="read-full" class="sr-only" aria-live="polite"></p>
+        <div id="read-more" aria-hidden="true"></div>
+      </div>
       <div id="keys">
         <kbd>WASD</kbd> Gerak <kbd>J</kbd> Ringan <kbd>K</kbd> Berat
         <kbd>Spasi</kbd> Hindar <kbd>E</kbd> Makan <kbd>I</kbd> Tas
-        <kbd>Q</kbd> Gema <kbd>F</kbd> Simpan <kbd>M</kbd> Peta
+        <kbd>Q</kbd> Gema <kbd>F</kbd> Simpan / Baca <kbd>M</kbd> Peta
       </div>
       <div id="touch">
         <div id="stick"><div></div></div>
@@ -132,7 +144,9 @@
         ><button data-act="heavy" aria-label="Serangan berat">Berat</button
         ><button data-act="dodge">Hindar</button
         ><button data-act="eat">Makan</button
-        ><button data-act="save" aria-label="Simpan di lentera">Simpan</button>
+        ><button data-act="save" id="act-save" aria-label="Simpan di lentera">
+          Simpan
+        </button>
       </div>
     </section>
     <div id="veil" hidden>

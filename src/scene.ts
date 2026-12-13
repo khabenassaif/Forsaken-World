@@ -2,7 +2,7 @@ import { B } from "./balance";
 import { Sweep } from "./sweep";
 import { Glow } from "./glow";
 import { figure, type Look } from "./actors";
-import { fallen, type Game } from "./game";
+import { asleep, fallen, type Game } from "./game";
 import {
   armed,
   pose,
@@ -572,6 +572,27 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
       for (let t = -3; t <= 3; t++)
         for (const d of [0, 0.12])
           dot(t * 0.11, 0.04, 0.1 + d, "=", 0x6b7076, 0.85, 0.28);
+    } else if (type == "stele") {
+      // An inscribed stone: a tall slab on a plinth, rows of cut words on its
+      // face, lichen on the shoulders.
+      for (let h = 0; h < 1.75; h += 0.1)
+        for (let t = -3; t <= 3; t++) {
+          const edge = Math.abs(t) === 3,
+            top = h > 1.62,
+            words = !edge && !top && h > 0.35 && Math.round(h * 10) % 2 === 0;
+          dot(
+            t * 0.1,
+            h,
+            0,
+            top ? "^" : words ? pick("=-+=") : "#",
+            top ? 0x7a9a6a : words ? 0x464c54 : 0xb0b6bc,
+            (top ? 0.95 : words ? 0.9 : 0.72) + (edge ? -0.12 : 0.04 * t),
+            0.27,
+          );
+        }
+      for (let t = -4; t <= 4; t++)
+        for (const d of [0, 0.12])
+          dot(t * 0.1, 0.05, 0.1 + d, "=", 0x6b7076, 0.9, 0.28);
     } else if (type == "toro") {
       // A stone lantern: foot, post, a fire box that still glows, a hat.
       for (let h = 0; h < 1.75; h += 0.11) {
@@ -1098,13 +1119,23 @@ export class Scene {
       // On low quality only nearby bodies are drawn; each costs a full figure.
       const reach = e.hp > 0 || !this.low ? 14 : 9;
       if ((e.hp <= 0 && e.deathAge >= gone) || dist(e, p) >= reach) continue;
+      // A haunt asleep shows only a sign of itself.
+      if (e.hp > 0 && asleep(e)) {
+        this.sign(e, time);
+        continue;
+      }
       const role: Role = e.id === 5 ? "guardian" : "wraith",
         look: Look = {
           flash: e.hp > 0 ? e.flash > 0 : e.deathAge < 0.08,
           // A body lies dark where it fell, then crumbles back into the valley.
+          // A haunt gathers out of dust as it rises or steps from the bamboo.
           dissolve:
             e.hp > 0
-              ? 0
+              ? e.phase === "rise"
+                ? clamp(e.timer / B.lair.rise, 0, 1) * 0.9
+                : e.phase === "stir"
+                  ? clamp(e.timer / B.ambush.stir, 0, 1) * 0.85
+                  : 0
               : clamp((e.deathAge - B.corpse.linger) / B.corpse.fade, 0, 1),
           dim: e.hp > 0 ? 1 : 0.74,
           grip: true,
@@ -1158,6 +1189,9 @@ export class Scene {
         p,
       );
     }
+    // The dais runes smoulder while the Guardian stands, and flare in its rage.
+    const guardian = enemies.find((e) => e.id === 5 && e.hp > 0);
+    if (guardian) this.runes(time, guardian.enraged);
     if (game) {
       const form = game.form,
         fade = game.fade;
@@ -1247,6 +1281,52 @@ export class Scene {
     );
     b.end();
     this.present();
+  }
+  /** What a sleeping haunt lets show: embers over its grave, eyes in the bamboo. */
+  sign(e: V & { phase: string; id: number }, time: number) {
+    const b = this.dynamic,
+      y = height(e.x, e.z);
+    if (e.phase === "dormant") {
+      for (let i = 0; i < 7; i++) {
+        const k = (time * 0.32 + i / 7) % 1;
+        b.add(
+          e.x + Math.sin(i * 2.4 + time * 0.8) * 0.26,
+          y + 0.1 + k * 1.2,
+          e.z + Math.cos(i * 1.7) * 0.2,
+          0.16,
+          i % 2 ? "'" : ".",
+          0xff5951,
+          0.95 * (1 - k),
+        );
+      }
+      return;
+    }
+    // The eyes open now and then, never for long.
+    if (Math.sin(time * 1.3 + e.id) < 0.6) return;
+    for (const side of [-1, 1])
+      b.add(e.x + side * 0.1, y + 1.4, e.z, 0.13, "*", 0xff5951, 1.5);
+  }
+  /** The ring of runes on the Guardian's dais, lit from within. */
+  runes(time: number, rage: boolean) {
+    const n = 44,
+      glyphs = "*+x^v=";
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.2832,
+        x = dais.x + Math.cos(a) * 2.1,
+        z = dais.z + Math.sin(a) * 2.1,
+        k = rage
+          ? 1.2 + 0.5 * Math.sin(time * 7 - i * 0.6)
+          : 0.4 + 0.12 * Math.sin(time * 2 + i);
+      this.dynamic.add(
+        x,
+        height(x, z) + 0.07,
+        z,
+        0.25,
+        glyphs[i % glyphs.length],
+        rage ? 0xff8a3c : 0xd2703c,
+        k,
+      );
+    }
   }
   /** Put the frame on screen: WebGL, or the 2D fallback. */
   present() {

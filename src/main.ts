@@ -4,6 +4,7 @@ import { Game, Save, Action, Boon } from "./game";
 import { physics } from "./physics";
 import { Scene } from "./scene";
 import { Effects, map } from "./fx";
+import { inscriptions } from "./world";
 import { B } from "./balance";
 import { HomeScene } from "./home";
 import { load, persist } from "./storage";
@@ -75,6 +76,8 @@ function sound(name: string) {
           arrive: 0.28,
           cut: 0.16,
           dissolve: 0.43,
+          rise: 0.6,
+          ambush: 0.22,
           hit: 0.12,
           heavy: 0.31,
           wind: 0.31,
@@ -98,7 +101,13 @@ function sound(name: string) {
       filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value =
-      name == "hit" || name == "menu" ? 2700 : name === "wind" ? 1050 : 560;
+      name == "hit" || name == "menu" || name === "ambush"
+        ? 2700
+        : name === "wind"
+          ? 1050
+          : name === "rise"
+            ? 320
+            : 560;
     source.buffer = buf;
     source.playbackRate.value = 0.92 + Math.random() * 0.16;
     source.connect(filter).connect(ctx.destination);
@@ -226,12 +235,12 @@ function guide(exit: () => void) {
         ["I", "Buka tas"],
         ["M", "Buka peta lembah"],
         ["Q", "Panggil dua gema"],
-        ["F", "Istirahat dan simpan"],
+        ["F", "Istirahat di lentera, atau baca prasasti"],
         ["Esc", "Jeda"],
       ]
         .map(([a, b]) => "<div><strong>" + a + "</strong>" + b + "</div>")
         .join("") +
-      "<p>Gema Ronin memerlukan 40 stamina dan pulih dalam 18 detik. Pohon, batu, bambu, nisan dan tiang menghalangi serangan. Sungai bisa diseberangi. Pukulan katana bertambah 4 damage tiap level. Stamina mulai pulih setelah jeda singkat seusai aksi.</p><p>Roh bisa terhuyung saat terkena hit. Ash Guardian tetap melanjutkan ancang-ancangnya. Keluar dari area merah sebelum serangan tiba. Pada setengah HP, Guardian mengamuk dan lebih sering memakai gelombang area. Saat terkena hit, Ronin mendapat perlindungan singkat untuk bereaksi.</p><p>Gerakkan joystick sedikit untuk berjalan pelan, atau tarik penuh untuk berlari. Ransum yang digunakan saat siap bergerak dapat menolong sebelum kelaparan menghabiskan HP.</p><p>Musuh yang kehilangan jejak kembali ke tempat awal dan pulih. Bertarunglah di dekat wilayahnya. Lentera dapat digunakan setelah area aman.</p>",
+      "<p>Gema Ronin memerlukan 40 stamina dan pulih dalam 18 detik. Pohon, batu, bambu, nisan dan tiang menghalangi serangan. Sungai bisa diseberangi. Pukulan katana bertambah 4 damage tiap level. Stamina mulai pulih setelah jeda singkat seusai aksi.</p><p>Roh bisa terhuyung saat terkena hit. Ash Guardian tetap melanjutkan ancang-ancangnya. Keluar dari area merah sebelum serangan tiba. Pada setengah HP, Guardian mengamuk dan lebih sering memakai gelombang area. Saat terkena hit, Ronin mendapat perlindungan singkat untuk bereaksi.</p><p>Gerakkan joystick sedikit untuk berjalan pelan, atau tarik penuh untuk berlari. Ransum yang digunakan saat siap bergerak dapat menolong sebelum kelaparan menghabiskan HP.</p><p>Musuh yang kehilangan jejak kembali ke tempat awal dan pulih. Bertarunglah di dekat wilayahnya. Lentera dapat digunakan setelah area aman.</p><p>Ada roh yang menunggu di tempatnya sendiri. Ia baru muncul saat Ronin mendekat, dan tidak bisa dilukai sebelum benar-benar muncul. Batu bertulis bisa dibaca dari dekat dengan F.</p>",
     [["Kembali", exit]],
     exit,
   );
@@ -299,6 +308,92 @@ function resume() {
   last = performance.now();
   clear();
   (document.activeElement as HTMLElement)?.blur();
+}
+/** The inscription being read: which stone, which page, how much has appeared. */
+let reading: {
+  stone: number;
+  page: number;
+  shown: number;
+  last: number;
+  opened: number;
+} | null = null;
+const typeRate = 40;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+/** F reads an inscription when one is near; anywhere else it rests at a lantern. */
+function interact() {
+  const stone = g.readable;
+  if (stone < 0) return g.press("save");
+  if (g.inCombat) return toast("Ada musuh di dekat. Baca nanti.");
+  read(stone);
+}
+/** Open an inscription. The valley waits while the words appear. */
+function read(stone: number) {
+  if (page !== "game" || frozen) return;
+  page = "read";
+  clear();
+  const now = performance.now();
+  reading = { stone, page: 0, shown: 0, last: now, opened: now };
+  el("play").classList.add("reading");
+  el("reading").hidden = false;
+  write("read-title", inscriptions[stone].title);
+  turn(0);
+  sound("menu");
+  requestAnimationFrame(typing);
+}
+function turn(n: number) {
+  const r = reading!,
+    text = inscriptions[r.stone].pages[n];
+  r.page = n;
+  r.shown = still.matches ? text.length : 0;
+  r.last = performance.now();
+  el("read-full").textContent = text;
+  typed();
+}
+/** Show as much of the page as has been typed, and say what a press will do. */
+function typed() {
+  const r = reading!,
+    pages = inscriptions[r.stone].pages,
+    text = pages[r.page],
+    done = r.shown >= text.length;
+  el("read-text").textContent = text.slice(0, Math.floor(r.shown));
+  el("read-more").textContent = done
+    ? r.page < pages.length - 1
+      ? "Lanjut ▸"
+      : "Tutup ▸"
+    : "";
+  el("read-more").classList.toggle("ready", done);
+}
+function typing(t: number) {
+  if (!reading) return;
+  const r = reading,
+    text = inscriptions[r.stone].pages[r.page];
+  if (r.shown < text.length) {
+    r.shown = Math.min(text.length, r.shown + ((t - r.last) / 1000) * typeRate);
+    typed();
+  }
+  r.last = t;
+  requestAnimationFrame(typing);
+}
+/** A press finishes the line being typed, then turns the page, then closes. */
+function advance() {
+  // The tap that opened the stone must not also skip its first line.
+  if (!reading || performance.now() - reading.opened < 250) return;
+  const pages = inscriptions[reading.stone].pages,
+    text = pages[reading.page];
+  if (reading.shown < text.length) {
+    reading.shown = text.length;
+    typed();
+  } else if (reading.page < pages.length - 1) {
+    sound("menu");
+    turn(reading.page + 1);
+  } else stopReading();
+}
+function stopReading() {
+  if (!reading) return;
+  reading = null;
+  el("reading").hidden = true;
+  el("play").classList.remove("reading");
+  resume();
 }
 const chartTitle = "Peta Lembah";
 /** The whole valley with its places named; the game waits while it is open. */
@@ -468,6 +563,7 @@ function event(msg: string, v: V, n?: number) {
   if (msg === "death")
     presentUntil = performance.now() + B.ragdoll.fallShown * 1000;
   if (msg == "wait") toast("Gema belum siap.");
+  if (msg == "rise") toast("Sesuatu bangkit dari makam.");
   if (msg == "practice") toast("Latihan tidak mengubah checkpoint.");
   if (msg == "rift") tutorial = 2;
   if (msg === "enrage")
@@ -638,6 +734,15 @@ function draw(dt: number) {
           ? "Kalahkan Ash Guardian"
           : "Bebaskan roh  " + g.defeated.length + " / 5",
   );
+  // Near an inscription the touch save button reads it instead.
+  const stone = g.readable >= 0 && !g.inCombat;
+  if (el("act-save").textContent?.trim() !== (stone ? "Baca" : "Simpan")) {
+    el("act-save").textContent = stone ? "Baca" : "Simpan";
+    el("act-save").setAttribute(
+      "aria-label",
+      stone ? "Baca prasasti" : "Simpan di lentera",
+    );
+  }
   write(
     "tips",
     g.training
@@ -650,15 +755,19 @@ function draw(dt: number) {
         ? matchMedia("(pointer:coarse)").matches
           ? "Gerakkan joystick di kiri bawah"
           : "Gunakan WASD atau panah untuk bergerak"
-        : g.near >= 0
-          ? g.inCombat
-            ? "Lentera belum aman · Jauhi atau kalahkan musuh"
-            : "F  ·  Istirahat dan simpan di lentera"
-          : tutorial === 1
-            ? "Dekati roh merah, lalu tekan J atau K"
-            : p.hp < 48 && p.rations
-              ? "E  ·  Makan ransum untuk memulihkan HP"
-              : "",
+        : g.readable >= 0 && !g.inCombat
+          ? matchMedia("(pointer:coarse)").matches
+            ? "Ketuk Baca  ·  " + inscriptions[g.readable].title
+            : "F  ·  Baca " + inscriptions[g.readable].title
+          : g.near >= 0
+            ? g.inCombat
+              ? "Lentera belum aman · Jauhi atau kalahkan musuh"
+              : "F  ·  Istirahat dan simpan di lentera"
+            : tutorial === 1
+              ? "Dekati roh merah, lalu tekan J atau K"
+              : p.hp < 48 && p.rations
+                ? "E  ·  Makan ransum untuk memulihkan HP"
+                : "",
   );
 }
 function frame(t: number) {
@@ -700,6 +809,13 @@ const bindings: Record<string, Action> = {
 };
 onkeydown = (e) => {
   if (loading || !options.length) return;
+  if (page === "read") {
+    if (["KeyF", "Enter", "Space", "KeyE", "KeyJ"].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) advance();
+    } else if (e.code === "Escape" && !e.repeat) stopReading();
+    return;
+  }
   if (page === "home" && homeScene.handleKey(e)) return;
   if (page != "game") {
     if (e.code === "Tab" && page === "panel") {
@@ -742,6 +858,10 @@ onkeydown = (e) => {
     valleyMap();
     return;
   }
+  if (e.code === "KeyF") {
+    if (!e.repeat) interact();
+    return;
+  }
   if (
     e.code === "Space" &&
     (document.activeElement as HTMLElement)?.closest("#play button")
@@ -758,6 +878,7 @@ el("echo").onclick = () => {
   el("echo").blur();
 };
 el("pack").onclick = inventory;
+el("reading").onclick = advance;
 el("radar").onclick = valleyMap;
 el("radar").onkeydown = (e) => {
   if (e.code === "Enter" || e.code === "Space") {
@@ -812,16 +933,18 @@ document.querySelectorAll<HTMLElement>("[data-act]").forEach((b) => {
   const act = b.dataset.act as Action;
   const release = () => b.classList.remove("down");
   // Fire on contact. Waiting for the finger to lift makes every attack feel late.
+  // The save button reads an inscription when one is near.
+  const use = () => (act === "save" ? interact() : g.press(act));
   b.addEventListener("pointerdown", (event) => {
     event.preventDefault();
     b.classList.add("down");
-    g.press(act);
+    use();
   });
   for (const name of ["pointerup", "pointercancel", "pointerleave"])
     b.addEventListener(name, release);
   // A keyboard or assistive activation carries no pointer detail, so it is not a repeat.
   b.addEventListener("click", (event) => {
-    if (event.detail === 0) g.press(act);
+    if (event.detail === 0) use();
   });
 });
 onresize = () => {

@@ -125,6 +125,13 @@ export const B = {
   },
   dodge: { cost: 24, start: 0.085, active: 0.1, end: 0.27, speed: 12 },
   spirit: { hp: 60, xp: 25, souls: 5, speed: 2.12, aggro: 6.8 },
+  // A haunt keeps to its place. The grave spirit wakes when the ronin comes
+  // this near and takes this long to rise; while rising it cannot be cut.
+  lair: { wake: 3.4, rise: 1.25 },
+  // The bamboo spirit stirs (the warning), then dashes until it is this close.
+  ambush: { reach: 3, stir: 0.55, speed: 7.2, dash: 0.42, close: 1.35 },
+  // An inscribed stone can be read from this close.
+  readReach: 1.75,
   boss: { hp: 280, xp: 100, souls: 50, speed: 2.7, aggro: 12 },
   claw: { radius: 1.95, wind: 0.72, rest: 1.18, power: 16 },
   pulse: { radius: 3.5, wind: 1.13, rest: 1.45, power: 31 },

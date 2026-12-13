@@ -193,6 +193,61 @@ export const grass = (x: number, z: number) =>
   yard(x, z, 0.5) || thicket(x, z) < 0.95
     ? 0
     : meadow(x, z) * clamp(brook(x, z) - 1.2, 0, 1);
+/** A point in the graveyard's own frame: X along the rows, Z toward its gate. */
+export const inYard = (X: number, Z: number) =>
+  pos(
+    graves.x + X * Math.cos(graves.turn) - Z * Math.sin(graves.turn),
+    graves.z + X * Math.sin(graves.turn) + Z * Math.cos(graves.turn),
+  );
+/**
+ * Spirits that keep to a place. One sleeps under the graves and rises when
+ * the ronin comes near; one waits unseen in the bamboo and springs out.
+ */
+export const haunts: { id: number; kind: "grave" | "bamboo"; at: V }[] = [
+  { id: 2, kind: "bamboo", at: pos(13.25, 1.5) },
+  { id: 3, kind: "grave", at: inYard(0, 0.8) },
+];
+/** Stones with words cut into them, one at each place. */
+export const inscriptions: (V & { title: string; pages: string[] })[] = [
+  {
+    ...pos(-15.2, 4.4),
+    title: "Batu Penyeberangan",
+    pages: [
+      "Airnya dangkal, tetapi tak pernah diam. Para peziarah dulu menyeberang di sini tanpa alas kaki, supaya lembah mengenali langkah mereka.",
+      "Siapa menyeberang dengan pedang terhunus, airnya akan mengingat.",
+    ],
+  },
+  {
+    ...pos(-10.29, 12.57),
+    title: "Papan Paviliun",
+    pages: [
+      "Paviliun Penantian. Di bawah atap ini para ronin menunggu tuan yang tak pernah kembali. Lentera di bawah teritisnya tidak pernah dipadamkan.",
+    ],
+  },
+  {
+    ...pos(11, 4.6),
+    title: "Batu di Rumpun Bambu",
+    pages: [
+      "Jangan percaya pada sunyi di antara bambu. Angin di sini menyimpan napas sesuatu yang menunggu.",
+    ],
+  },
+  {
+    ...inYard(0, 3),
+    title: "Batu Peringatan Makam",
+    pages: [
+      "Di sini berbaring mereka yang menjaga lembah sebelum kami. Tiap nisan mengikat satu nama.",
+      "Satu nama tidak mau tidur.",
+    ],
+  },
+  {
+    ...pos(2.6, -3.8),
+    title: "Prasasti Altar",
+    pages: [
+      "Lima roh mengikat yang keenam. Bila kelimanya bebas, abu di altar ini akan berdiri dan mencari tuannya.",
+      "Saat amarahnya memuncak, rune di lingkaran ini menyala.",
+    ],
+  },
+];
 /** Names for the map, placed where each place is. */
 export const places = [
   { name: "Kolam", x: pond.x, z: pond.z - 4.4 },
@@ -203,11 +258,6 @@ export const places = [
   { name: "Altar", x: altar.x, z: altar.z },
 ];
 {
-  const along = (m: typeof graves, x: number, z: number) =>
-    pos(
-      m.x + x * Math.cos(m.turn) - z * Math.sin(m.turn),
-      m.z + x * Math.sin(m.turn) + z * Math.cos(m.turn),
-    );
   // Clear what the new places stand on: trees in the water, the grove, the yard.
   for (let i = objects.length - 1; i >= 0; i--) {
     const o = objects[i];
@@ -242,11 +292,19 @@ export const places = [
       const s = 0.85 + 0.3 * r();
       if (r() < 0.14) continue;
       make(
-        along(graves, -2.25 + i * 1.5 + (r() - 0.5) * 0.2, -1.9 + j * 1.75),
+        inYard(-2.25 + i * 1.5 + (r() - 0.5) * 0.2, -1.9 + j * 1.75),
         "grave",
         0.3,
         s,
       );
     }
-  for (const x of [-2.3, 2.3]) make(along(graves, x, 3.05), "toro", 0.36);
+  for (const x of [-2.3, 2.3]) make(inYard(x, 3.05), "toro", 0.36);
+  // Each inscribed stone stands on cleared ground.
+  for (const t of inscriptions)
+    for (let i = objects.length - 1; i >= 0; i--) {
+      const o = objects[i];
+      if ((o.type === "tree" || o.type === "rock") && dist(o, t) < o.r + 0.7)
+        objects.splice(i, 1);
+    }
+  for (const t of inscriptions) make(t, "stele", 0.3);
 }

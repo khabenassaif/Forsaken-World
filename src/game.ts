@@ -12,6 +12,8 @@ import {
   height,
   objects,
   clearPath,
+  haunts,
+  inscriptions,
 } from "./world";
 import { Ragdoll } from "./ragdoll";
 import { pose, place, scaleOf, toward } from "./skeleton";
@@ -66,9 +68,31 @@ function enemy(p: V, i: number) {
     body: undefined as Ragdoll | undefined,
     seen: { ...p },
     pattern: "claw" as "claw" | "sweep" | "pulse",
+    /** The place a haunt keeps to, if it is one. */
+    lair: "" as "" | "grave" | "bamboo",
   };
 }
 type Enemy = ReturnType<typeof enemy>;
+/** Asleep under its grave or hidden in the bamboo: not yet part of any fight. */
+export const asleep = (e: { phase: string }) =>
+  e.phase === "dormant" || e.phase === "hidden";
+/** Out of reach of any blade: asleep, or still rising or stirring. */
+export const veiled = (e: { phase: string }) =>
+  asleep(e) || e.phase === "rise" || e.phase === "stir";
+/** How a spirit waits at home: a haunt asleep or hidden, any other one idle. */
+const rest = (e: Enemy) =>
+  e.lair === "grave" ? "dormant" : e.lair === "bamboo" ? "hidden" : "idle";
+/** A haunt starts at its place, and goes back to it when it loses the ronin. */
+function haunted(e: Enemy) {
+  const h = haunts.find((h) => h.id === e.id);
+  if (!h) return e;
+  Object.assign(e, pos(h.at.x, h.at.z));
+  e.home = pos(h.at.x, h.at.z);
+  e.seen = pos(h.at.x, h.at.z);
+  e.lair = h.kind;
+  e.phase = rest(e);
+  return e;
+}
 export type Shade = V & {
   side: number;
   dir: V;
@@ -85,6 +109,8 @@ export function fallen(e: {
   span: number;
 }) {
   if (e.hp <= 0) return ease(e.deathAge / B.corpse.fall);
+  // A grave spirit rises from lying on its back.
+  if (e.phase === "rise") return ease(Math.max(0, e.timer) / B.lair.rise);
   if (e.phase !== "down") return 0;
   const k = B.knockdown,
     left = Math.max(0, e.timer);
@@ -235,7 +261,10 @@ export class Game {
     return this.enemies
       .filter(
         (e) =>
-          e.hp > 0 && e.phase !== "return" && dist(e, this.p) < B.echo.range,
+          e.hp > 0 &&
+          e.phase !== "return" &&
+          !veiled(e) &&
+          dist(e, this.p) < B.echo.range,
       )
       .sort((l, r) => dist(from, l) - dist(from, r));
   }
@@ -278,7 +307,13 @@ export class Game {
   }
   /** Knock a spirit onto its back, away from the source. A boss keeps its feet. */
   topple(e: Enemy, source: V, lie = B.knockdown.lie) {
-    if (e.type !== "spirit" || e.hp <= 0 || e.phase === "down" || e.poise > 0)
+    if (
+      e.type !== "spirit" ||
+      e.hp <= 0 ||
+      e.phase === "down" ||
+      e.poise > 0 ||
+      veiled(e)
+    )
       return false;
     const away = unit(e.x - source.x, e.z - source.z),
       k = B.knockdown;
@@ -497,7 +532,7 @@ export class Game {
     }
     this.lens = Math.log(this.zoom) / Math.log(B.echo.closeZoom);
   }
-  enemies = spawns.map(enemy);
+  enemies = spawns.map((p, i) => haunted(enemy(p, i)));
   defeated: number[] = [];
   state = "idle";
   elapsed = 0;
@@ -564,10 +599,16 @@ export class Game {
     this.checkpoint = this.near;
     this.event("boon", p, p[kind]);
   }
+  /** The inscribed stone the ronin stands close enough to read, or -1. */
+  get readable() {
+    if (this.training || this.mode !== "playing") return -1;
+    return inscriptions.findIndex((s) => dist(s, this.p) <= B.readReach);
+  }
   get inCombat() {
     return this.enemies.some(
       (enemy) =>
         enemy.hp > 0 &&
+        !asleep(enemy) &&
         (dist(enemy, this.p) < 4 ||
           (enemy.phase !== "return" &&
             dist(enemy, this.p) <= B[enemy.type].aggro &&
@@ -700,6 +741,7 @@ export class Game {
           (e) =>
             e.hp > 0 &&
             e.phase !== "return" &&
+            !veiled(e) &&
             dist(e, p) < B[a].reach + 0.5 &&
             clearPath(p, e),
         )
@@ -719,6 +761,7 @@ export class Game {
         e.hp <= 0 ||
         this.hit.has(e.id) ||
         e.phase === "return" ||
+        veiled(e) ||
         d > s.reach ||
         !clearPath(p, e) ||
         (e.x - p.x) * this.dir.x + (e.z - p.z) * this.dir.z < 0.12 * d
@@ -835,6 +878,7 @@ export class Game {
     if (
       e.hp <= 0 ||
       e.phase === "return" ||
+      veiled(e) ||
       this.mode !== "playing" ||
       !Number.isFinite(power) ||
       power <= 0
@@ -870,7 +914,8 @@ export class Game {
       if (
         this.age < 0 &&
         !this.enemies.some(
-          (o) => o !== e && o.hp > 0 && dist(o, p) < B.slowmo.range,
+          (o) =>
+            o !== e && o.hp > 0 && !asleep(o) && dist(o, p) < B.slowmo.range,
         )
       )
         this.slowmo = B.slowmo.length;
@@ -919,6 +964,36 @@ export class Game {
       e.poise = B.knockdown.poise;
     }
     if (hold) return;
+    // A haunt keeps to its place until the ronin comes near, then shows itself.
+    if (asleep(e)) {
+      const grave = e.phase === "dormant";
+      if (d > (grave ? B.lair.wake : B.ambush.reach)) return;
+      e.dir = unit(p.x - e.x, p.z - e.z);
+      e.phase = grave ? "rise" : "stir";
+      e.timer = grave ? B.lair.rise : B.ambush.stir;
+      this.event(grave ? "rise" : "ambush", e);
+      return;
+    }
+    if (e.phase === "rise" || e.phase === "stir") {
+      e.dir = unit(p.x - e.x, p.z - e.z);
+      if (e.timer > 0) return;
+      if (e.phase === "stir") {
+        e.phase = "lunge";
+        e.timer = B.ambush.dash;
+        return;
+      }
+      this.hunt(e);
+    }
+    // Out of the bamboo in one rush, then it fights like any spirit.
+    if (e.phase === "lunge") {
+      if (e.timer > 0 && d > B.ambush.close) {
+        e.dir = unit(p.x - e.x, p.z - e.z);
+        const step = B.ambush.speed * t;
+        this.move(e, e.dir.x * step, e.dir.z * step);
+        return;
+      }
+      this.hunt(e);
+    }
     if (
       (e.phase === "chase" || e.phase === "circle") &&
       (d > def.aggro + B.enemyDisengageMargin ||
@@ -932,7 +1007,7 @@ export class Game {
       if (homeDistance <= 0.15) {
         e.hp = def.hp;
         e.enraged = false;
-        e.phase = "idle";
+        e.phase = rest(e);
         e.timer = 0;
         e.turn = 0;
         e.trail = [];
@@ -1017,6 +1092,16 @@ export class Game {
       }
       this.advance(e, def.speed * t);
     }
+  }
+  /**
+   * A haunt that has shown itself knows where the ronin stands, so it goes
+   * after him even with a grave or a clump between them.
+   */
+  hunt(e: Enemy) {
+    e.phase = "chase";
+    e.timer = 0;
+    e.seen = pos(this.p.x, this.p.z);
+    e.patience = B.losPatience;
   }
   advance(enemy: Enemy, step: number) {
     const before = { x: enemy.x, z: enemy.z };
