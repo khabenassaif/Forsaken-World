@@ -3,6 +3,7 @@ import { Sweep } from "./sweep";
 import { Glow } from "./glow";
 import { figure, type Look } from "./actors";
 import { asleep, fallen, type Game } from "./game";
+import { Marks } from "./marks";
 import {
   armed,
   pose,
@@ -121,6 +122,7 @@ import {
   brook,
   dais,
   grass,
+  lamps,
 } from "./world";
 const letters =
   " .:;,\x27`-=+*#%&@/\\|~^v!><(){}[]?oxwWHAOMiIrltu$YV_T0123456789";
@@ -147,6 +149,8 @@ attribute vec3 tint;
 attribute vec3 style;
 uniform float clock;
 uniform vec2 player;
+uniform vec3 lights[8];
+uniform float lit;
 varying vec2 vUV;
 varying vec3 col;
 varying float opacity;
@@ -170,18 +174,30 @@ gl_Position=projectionMatrix*mv;
 float id=style.x;
 vUV=vec2((mod(id,16.)+uv.x)/16.,1.-(floor(id/16.)+1.-uv.y)/8.);
 float d=length(vec2(p.x-player.x,(p.z-player.y)*.78));
-col=mix(tint,vec3(.028,.045,.069),smoothstep(6.,18.,d)*.81);
+col=tint;
+// Lanterns throw warm pools of light on what stands near them, and the
+// ronin carries a faint cool light of his own; both brighten lit glyphs more
+// than dark ones, so the light reads on the forms instead of washing them.
+vec3 warm=vec3(0.);
+// The flame itself keeps its own colour: only what stands around it is lit.
+for(int i=0;i<8;i++){float l=length(p.xz-lights[i].xy),f=max(0.,1.-l/4.4)*smoothstep(.45,1.,l);warm+=vec3(1.,.62,.3)*f*f*lights[i].z;}
+float near=max(0.,1.-nearP/2.6);
+col=col*(1.+(warm*2.4+vec3(.2,.32,.48)*near*near)*lit)+warm*.06*lit;
+col=mix(col,vec3(.028,.045,.069),smoothstep(6.,18.,d)*.81);
 if(wind>0.)col*=(.5+.5*smoothstep(.5,1.4,nearP))*(1.+gust*.4);
 opacity=(wind<0. && p.z>player.y && p.z<player.y+6. && abs(p.x-player.x)<1.65 && p.y>1.)?.18:1.;
 }`;
 // grade.x keeps that much colour, grade.y scales the light: the valley is
 // graded down to a moonlit dark while the figures keep their full glow.
-const frag = `uniform sampler2D sheet;uniform vec2 grade;
+const frag = `uniform sampler2D sheet;uniform vec2 grade;uniform float lit;
 varying vec2 vUV;varying vec3 col;varying float opacity;
 void main(){
 float a=texture2D(sheet,vUV).a;if(a<.18)discard;
 if(opacity<.5 && mod(gl_FragCoord.x+gl_FragCoord.y*2.,5.)>1.)discard;
 vec3 c=col*(.54+.46*a);
+// Lift the highlights a little more than the shadows: moonlit tops and lit
+// glyphs stand out while the dark between them stays dark.
+c+=max(c-.32,0.)*.45*lit;
 gl_FragColor=vec4(mix(vec3(dot(c,vec3(.299,.587,.114))),c,grade.x)*grade.y,1.);
 }`;
 class Batch {
@@ -830,6 +846,9 @@ export class Scene {
   mat: T.ShaderMaterial;
   figureMat: T.ShaderMaterial;
   dynamic: Batch;
+  /** Glyph marks left by blows, and the render time they are measured from. */
+  marks: Marks;
+  now = 0;
   chunks = new Map<string, Batch>();
   focus = pos(0, 11);
   center = pos(0, 11);
@@ -860,12 +879,37 @@ export class Scene {
       this.bg.style.cssText =
         "position:fixed;inset:0 auto auto 0;width:auto;height:auto;will-change:transform;pointer-events:none";
     }
+    // Every fixed flame in the valley: lanterns, the pavilion's paper
+    // lanterns, the stone lanterns at the graves. z is how strongly each glows.
+    const turn = pavilion.turn,
+      eave = (X: number) =>
+        new T.Vector3(
+          pavilion.x +
+            X * Math.cos(turn) -
+            (pavilion.d + 0.12) * Math.sin(turn),
+          pavilion.z +
+            X * Math.sin(turn) +
+            (pavilion.d + 0.12) * Math.cos(turn),
+          0.7,
+        ),
+      glows = [
+        ...lamps.map((l) => new T.Vector3(l.x, l.z, 1)),
+        eave(-pavilion.w * 0.55),
+        eave(pavilion.w * 0.55),
+        ...objects
+          .filter((o) => o.type === "toro")
+          .map((o) => new T.Vector3(o.x, o.z, 0.55)),
+      ].slice(0, 8);
+    while (glows.length < 8) glows.push(new T.Vector3(0, 0, 0));
     const sheet = atlas(),
       material = (saturation: number, gain: number) =>
         new T.ShaderMaterial({
           uniforms: {
             clock: { value: 0 },
             player: { value: new T.Vector2() },
+            lights: { value: glows },
+            // Only the valley takes the light; the figures keep their own glow.
+            lit: { value: saturation < 1 ? 1 : 0 },
             sheet: { value: sheet },
             grade: { value: new T.Vector2(saturation, gain) },
           },
@@ -876,6 +920,7 @@ export class Scene {
     this.figureMat = material(1, 1);
     // Room for every figure plus a dodge's afterimages.
     this.dynamic = new Batch(36000, this.figureMat);
+    this.marks = new Marks();
     this.scene.add(this.dynamic.mesh);
     this.resize();
   }
@@ -1189,6 +1234,8 @@ export class Scene {
         p,
       );
     }
+    this.now = time;
+    this.marks.draw(this.dynamic, time);
     // The dais runes smoulder while the Guardian stands, and flare in its rage.
     const guardian = enemies.find((e) => e.id === 5 && e.hp > 0);
     if (guardian) this.runes(time, guardian.enraged);
@@ -1281,6 +1328,24 @@ export class Scene {
     );
     b.end();
     this.present();
+  }
+  /**
+   * Leave a mark for a blow: an enemy's claw, sweep or pulse where it lands,
+   * the ronin's cut or cleave on what he hit, a spirit's tell as it answers.
+   */
+  mark(msg: string, v: V & { dir?: V; pattern?: string }, n: number, from: V) {
+    if (msg === "impact" && v.dir && v.pattern)
+      this.marks.add(v.pattern as "claw", v, v.dir.x, v.dir.z, this.now);
+    else if (msg === "riposte" && v.dir)
+      this.marks.add("tell", v, v.dir.x, v.dir.z, this.now);
+    else if (msg === "hit")
+      this.marks.add(
+        n >= B.heavy.power * 0.9 ? "cleave" : "cut",
+        v,
+        v.x - from.x,
+        v.z - from.z,
+        this.now,
+      );
   }
   /** What a sleeping haunt lets show: embers over its grave, eyes in the bamboo. */
   sign(e: V & { phase: string; id: number }, time: number) {

@@ -558,3 +558,139 @@ gong saat boss, dan gong di penutup. Trailer tidak disimpan di repo.
 
 Belum dilakukan: uji di ponsel sungguhan, termasuk notch nyata dan GPU
 seluler. Suara trailer juga belum didengarkan.
+
+### Tekanan pertarungan, bekas pukulan, dan cahaya lentera · 14 Desember 2026
+
+Versi 0.18.0. Permintaan: "improve the game" dengan semua skill `threejs-*`.
+
+Skill yang dimuat:
+
+- `threejs-game-director`, `threejs-gameplay-systems`,
+  `threejs-aaa-vfx-builder`, `threejs-aaa-graphics-builder`, dan
+  `threejs-debug-profiler`.
+- `threejs-qa-release` dan `threejs-game-ui-designer` sudah dimuat di putaran
+  sebelumnya.
+- `threejs-3d-generator`, `threejs-image-generator`, dan
+  `threejs-audio-generator` tidak bisa dipakai. Hasil
+  `probe_asset_credentials.sh`: `TRIPO_API_KEY`, `GEMINI_API_KEY`, dan
+  `ELEVENLABS_API_KEY` semuanya MISSING. Karena itu tidak ada aset yang
+  dibangkitkan.
+- Kit VFX dan komposer HDR dari skill VFX tidak disalin. Game ini memakai
+  renderer glyph sendiri, jadi prinsipnya diterapkan langsung di renderer itu.
+
+**Gameplay.** Ada dua bot Chapter I (fungsi `chapter` di
+`tests/game.test.ts`). Keduanya mengambil keputusan setiap 100, 300, atau
+500 ms. Bot naif hanya membalas pukulan dan makan, sedangkan bot terampil juga
+menghindari telegraf.
+
+Sebelum perubahan, bot naif selalu menang hanya dengan 3–5 pukulan diterima.
+Satu tebasan berat (60) menjatuhkan roh 60 HP. Akibatnya menghindar tidak
+pernah diperlukan.
+
+Perubahan:
+
+- Roh 1–4 kini 90 HP, sedangkan roh pertama tetap 60 HP.
+- Roh yang terluka membalas dengan ancang-ancang 0,5 detik.
+- Ash Guardian kini 340 HP. Saat mengamuk, polanya sweep → claw → pulse
+  dengan jeda istirahat ×0,6.
+- Boneka latihan tetap 60 HP.
+
+Hasil sesudahnya:
+
+| Bot           | 100 ms                      | 300 ms                      | 500 ms                      |
+| ------------- | --------------------------- | --------------------------- | --------------------------- |
+| Naif          | menang, HP min 32, ransum 0 | menang, HP min 33, ransum 0 | gugur di Guardian           |
+| Terampil      | menang, HP min 100          | menang, HP min 46, ransum 2 | menang, HP min 53, ransum 2 |
+
+Tes "Fights press a player who never dodges" mengunci hasil ini. Tes itu gagal
+jika keseimbangan lama dikembalikan, begitu juga dengan mutasi "tanpa serangan
+balik" dan "roh lunak".
+
+**VFX.** Modul baru `src/marks.ts` membuat bekas glyph dari setiap pukulan.
+Tiap jenis pukulan punya bentuk sendiri:
+
+- cakar: tiga garis cakaran;
+- sapuan: bulan sabit serpihan;
+- gelombang: retakan yang menjalar;
+- tebasan ringan: satu goresan;
+- tebasan berat: goresan bersilang dengan percikan;
+- tanda serangan balik: mata menyala dan percikan tersedot ke arahnya.
+
+Ritme setiap bekas mengikuti tiga ketukan: kilat putih kurang dari 0,05 detik,
+bentuk menyebar, lalu dingin dari bara ke abu dalam 0,3–1,6 detik.
+
+- Pool berisi 24 bekas. Tidak ada `Math.random`, dan tidak ada alokasi saat
+  bertarung.
+- Dengan gerakan dikurangi, percikan tidak dilempar.
+- Rekaman 30 fps pertarungan dengan Guardian dan roh bambu memperlihatkan
+  kilat, retakan yang mendingin, cakaran di tanah, dan tanda serangan balik
+  sebelum telegraf yang lebih pendek.
+
+**Cahaya.** Delapan cahaya tetap ditambahkan di shader glyph lembah: empat
+lentera, dua lentera kertas paviliun, dan dua lentera batu.
+
+- Cahaya hangat dengan falloff kuadrat sampai 4,4 unit. Nyala lentera sendiri
+  tidak ikut diterangi.
+- Ronin membawa cahaya dingin samar sampai 2,6 unit.
+- Glyph terang diangkat lebih kuat daripada glyph gelap
+  (`c += max(c - .32, 0) * .45`).
+- Cahaya tidak mengenai figur (uniform `lit`). Pada uji pertama, cahaya Ronin
+  membuat jubahnya putih polos tanpa detail glyph.
+
+Metrik piksel di titik awal (desktop 1280×800, render tanpa HUD):
+
+| Metrik          | Sebelum | Sesudah |
+| --------------- | ------- | ------- |
+| Kontras p95–p5  | 75      | 105     |
+| Entropi warna   | 4,13    | 4,56    |
+
+Di dalam game dengan HUD, kontrasnya naik dari 77–85 menjadi 98 di desktop dan
+122 di ponsel.
+
+**Profil.** Diukur di SwiftShader pada 1280×800, grafis tinggi:
+
+- 35–41 draw call per frame;
+- sekitar 300 ribu segitiga (148–154 ribu glyph);
+- CPU `render()` sekitar 2 ms, sama dengan versi sebelumnya;
+- membangun semua chunk 180–280 ms, dalam rentang derau versi sebelumnya;
+- `game.js` bertambah 5 KB (2.822.659 → 2.827.617 byte).
+
+Grafis rendah memakai 37 draw call dengan sekitar 152 ribu segitiga. Biaya
+loop delapan cahaya tidak terukur di SwiftShader. GPU ponsel sungguhan belum
+diuji.
+
+**Scorecard visual** (skala 0–3, sebelum → sesudah):
+
+| Kategori               | Skor      |
+| ---------------------- | --------- |
+| Arah seni              | 2,5 → 2,5 |
+| Ronin                  | 2 → 2     |
+| Musuh                  | 2 → 2,5   |
+| Interaktif             | 2 → 2     |
+| Dunia                  | 2,5 → 2,5 |
+| Material               | 2 → 2     |
+| Cahaya                 | 1,5 → 2   |
+| VFX                    | 1,5 → 2   |
+| UI                     | 2 → 2     |
+| Bukti performa         | 1,5 → 2   |
+
+- Musuh naik karena kini ada tanda serangan balik dan bekas yang berbeda untuk
+  tiap serangan.
+- Rata-ratanya 2,15. Kini tidak ada kategori di bawah 2, tetapi ambang
+  premium (2,3) belum tercapai.
+- Langkah berikutnya untuk VFX: kontak lembut dengan kedalaman dan partikel 2D
+  yang deterministik.
+- Langkah berikutnya untuk performa: uji di perangkat sungguhan.
+
+Verifikasi:
+
+- 88 tes lulus, termasuk enam tes baru.
+- Typecheck dan Prettier bersih.
+- Diperiksa di browser tanpa error konsol:
+  - membaca prasasti di desktop dan ponsel;
+  - peta di tiga ukuran;
+  - fallback 2D;
+  - audit HUD ponsel di empat ukuran, tanpa temuan.
+
+Belum dilakukan: uji di perangkat sungguhan, dan uji dengan pemain manusia
+untuk merasakan tingkat kesulitan baru.

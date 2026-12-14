@@ -549,6 +549,7 @@ function ending() {
 }
 function event(msg: string, v: V, n?: number) {
   fx.add(msg, v, n);
+  sc?.mark(msg, v, n ?? 0, g.p);
   if (!noZoom && sc)
     sc.addTrauma(
       msg === "hurt" ? 0.3 : msg === "hit" ? 0.15 : msg === "surge" ? 0.35 : 0,
@@ -590,6 +591,8 @@ async function begin(data?: Save, training = false) {
       [move] = await Promise.all([physics(), document.fonts.load("24px Plex")]);
     }
     sc ??= new Scene(cn("world"), low);
+    // With reduced motion the blow marks keep their shapes but nothing flies.
+    sc.marks.still = still.matches;
     fx ??= new Effects(cn("effects"));
     fx.pool.forEach((v) => (v.t = 0));
     fx.hitTime = 0;

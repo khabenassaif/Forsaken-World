@@ -23,7 +23,7 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | Perintah        | Kegunaan                                             |
 | --------------- | ---------------------------------------------------- |
 | `npm run build` | Bundel game ke `dist/`, plus build uji `stage-1..3/` |
-| `npm test`      | 82 tes simulasi tanpa browser                        |
+| `npm test`      | 88 tes simulasi tanpa browser                        |
 | `npm run check` | Typecheck TypeScript                                 |
 
 ## Kontrol
@@ -75,6 +75,38 @@ dan menjatuhkan roh.
 Hanya satu roh yang menyerang dalam satu waktu. Roh lain berputar mengelilingi
 Ronin sekitar 2,5 unit sambil menunggu giliran, dan berbalik arah kalau
 terhalang.
+
+Tingkat kesulitan naik bertahap:
+
+- **Roh pertama** di dekat titik awal (60 HP) adalah tempat belajar: satu
+  tebasan berat menjatuhkannya.
+- **Empat roh berikutnya** punya 90 HP. Untuk menjatuhkan mereka perlu satu
+  tebasan berat dan satu ringan, atau tiga tebasan ringan beruntun.
+- **Serangan balik:** roh yang terluka tapi belum jatuh membalas lebih cepat.
+  Ancang-ancang cakar berikutnya hanya 0,5 detik, bukan 0,72. Waktu itu masih
+  cukup untuk melihat telegraf dan menghindar. Tandanya, mata roh menyala dan
+  percikan tertarik ke arahnya.
+- **Ash Guardian** punya 340 HP. Saat mengamuk, ia menyusul setiap sapuan
+  dengan cakar, dan jeda antar-serangannya hanya 60% dari biasanya.
+
+Pemain yang hanya membalas pukulan tanpa menghindar akan kehabisan ransum atau
+gugur di Guardian. Pemain yang membaca telegraf menang dengan HP yang masih
+lega.
+
+Setiap pukulan meninggalkan bekas glyph di dunia, dan tiap jenis pukulan punya
+bentuk sendiri:
+
+| Pukulan              | Bekas                                              |
+| -------------------- | -------------------------------------------------- |
+| Cakar roh            | Tiga garis cakaran di tanah                        |
+| Sapuan Guardian      | Bulan sabit serpihan yang terlempar, lalu jadi abu |
+| Gelombang Guardian   | Retakan yang menjalar keluar                       |
+| Tebasan ringan Ronin | Satu goresan                                       |
+| Tebasan berat Ronin  | Goresan bersilang dengan percikan                  |
+
+Semua bekas menyala putih sesaat, lalu mendingin dari bara ke abu. Jika
+perangkat meminta gerakan dikurangi, bentuknya tetap muncul tetapi tidak ada
+percikan yang terlempar.
 
 ## Gema Ronin
 
@@ -210,6 +242,13 @@ Tempat-tempat di lembah:
 - **Altar** — panggung batu bundar bercincin rune bara di persimpangan, tempat
   Ash Guardian bangkit. Panggung ini datar, jadi arena tetap lapang.
 
+Lentera, lentera kertas paviliun, dan lentera batu makam menebar cahaya hangat
+ke rumput dan tanah di sekitarnya. Ronin membawa cahaya dingin yang samar di
+sekelilingnya. Glyph yang terang diangkat sedikit lebih kuat daripada yang
+gelap, jadi kontras malam bertambah tanpa bayangan ikut terang. Cahaya ini
+tidak mengenai figur, jadi detail glyph-nya tetap terbaca. Mode cadangan 2D
+belum memakai cahaya ini.
+
 Peta kecil di kanan atas menampilkan tanah sebenarnya: padang rumput, jalan,
 air, altar, pohon, bambu, dan makam. Tekan `M`, atau ketuk peta kecil, untuk
 membuka **Peta Lembah** berisi nama setiap tempat. Selama peta terbuka,
@@ -255,6 +294,7 @@ bertulis. Dari jarak 1,75 atau kurang, tekan `F` atau ketuk **Baca**:
 | -------------------------------------------- | ------------------------------------------------------- |
 | `src/game.ts`                                | Simulasi 60 Hz: pemain, musuh, boss, damage, save, boon |
 | `src/balance.ts`                             | Seluruh angka keseimbangan, terpisah dari logika        |
+| `src/marks.ts`                               | Bekas glyph dari setiap pukulan                         |
 | `src/world.ts`                               | Peta lembah, tempat, rintangan, lentera, titik spawn    |
 | `src/hud.ts`                                 | Jejak bar HP/stamina dan kilatan saat berkurang         |
 | `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |

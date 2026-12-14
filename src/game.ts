@@ -50,7 +50,11 @@ function enemy(p: V, i: number) {
     trail: [] as V[],
     id: i,
     type,
-    hp: B[type].hp,
+    hp: type === "boss" ? B.boss.hp : i === 0 ? B.spirit.hp : B.spirit.veteran,
+    /** Full health, to heal back to and to measure the bar against. */
+    max: type === "boss" ? B.boss.hp : i === 0 ? B.spirit.hp : B.spirit.veteran,
+    /** Cut but not felled: the next claw comes sooner. */
+    riposte: false,
     deathAge: 0,
     enraged: false,
     recoil: pos(0, 0),
@@ -225,7 +229,9 @@ export class Game {
     this.targets();
   }
   targets() {
+    // Practice dummies are all first-spirit sturdy, so a heavy fells either.
     this.enemies = [enemy(pos(-1.4, 0), 0), enemy(pos(2.4, -2.6), 1)];
+    for (const e of this.enemies) e.hp = e.max = B.spirit.hp;
     this.defeated = [];
     this.p.stamina = 100;
     this.p.hp = 100;
@@ -897,6 +903,7 @@ export class Game {
     e.flash = 0.13;
     this.event("hit", e, power);
     // A downed spirit takes the blow where it lies; nothing keeps it down longer.
+    if (e.hp > 0 && e.type === "spirit") e.riposte = true;
     if (e.hp > 0 && e.type === "spirit" && e.phase !== "down") {
       if (impact !== "echo" || !this.topple(e, source)) {
         e.phase = "stagger";
@@ -1005,7 +1012,8 @@ export class Game {
     if (e.phase === "return") {
       const homeDistance = dist(e, e.home);
       if (homeDistance <= 0.15) {
-        e.hp = def.hp;
+        e.hp = e.max;
+        e.riposte = false;
         e.enraged = false;
         e.phase = rest(e);
         e.timer = 0;
@@ -1033,7 +1041,7 @@ export class Game {
         )
           this.hurt(a.power, e);
         e.phase = "recover";
-        e.timer = a.rest;
+        e.timer = a.rest * (e.enraged ? B.boss.rageRest : 1);
       }
       return;
     }
@@ -1079,11 +1087,13 @@ export class Game {
         e.id !== 5
           ? "claw"
           : e.enraged
-            ? (["pulse", "sweep", "pulse"] as const)[e.turn++ % 3]
+            ? (["sweep", "claw", "pulse"] as const)[e.turn++ % 3]
             : e.turn++ % 2
               ? "pulse"
               : "sweep";
-      e.timer = B[e.pattern].wind;
+      e.timer = e.riposte ? B.claw.riposte : B[e.pattern].wind;
+      if (e.riposte) this.event("riposte", e);
+      e.riposte = false;
       this.event("wind", e);
     } else {
       e.phase = "chase";

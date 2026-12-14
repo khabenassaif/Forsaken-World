@@ -260,7 +260,7 @@ export class Effects {
         }
         if (e.id != 5) {
           let y = bar.y;
-          const previousHp = this.health.get(e.id) ?? B.spirit.hp;
+          const previousHp = this.health.get(e.id) ?? e.max;
           const delayedHp =
             e.hp > previousHp
               ? e.hp
@@ -269,9 +269,9 @@ export class Effects {
           c.fillStyle = "#140b0a";
           c.fillRect(bar.x - 24, y, 48, 6);
           c.fillStyle = "#f4c5a3";
-          c.fillRect(bar.x - 23, y + 1, (46 * delayedHp) / B.spirit.hp, 4);
+          c.fillRect(bar.x - 23, y + 1, (46 * delayedHp) / e.max, 4);
           c.fillStyle = "#ff7960";
-          c.fillRect(bar.x - 23, y + 1, (46 * e.hp) / 60, 4);
+          c.fillRect(bar.x - 23, y + 1, (46 * e.hp) / e.max, 4);
         }
         if (e.phase === "down") {
           // Stars circle a downed spirit: it cannot strike, and it is open.

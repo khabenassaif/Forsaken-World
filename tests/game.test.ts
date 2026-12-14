@@ -287,7 +287,7 @@ test("Uncommitted progress rolls back upon death", () => {
   let restored = new Game(move, undefined, save);
   assert.equal(restored.p.xp, 0);
   assert.equal(restored.defeated.length, 0);
-  assert.equal(restored.enemies.filter((e) => e.hp === 60).length, 5);
+  assert.equal(restored.enemies.filter((e) => e.hp === e.max).length, 5);
 });
 test("Heavy windup, recovery and stamina regeneration follow the 60 Hz tick", () => {
   const g = new Game(move),
@@ -631,7 +631,8 @@ test("Guardian second phase announces once and resets on return", () => {
   const e = g.enemies[0];
   const events: string[] = [];
   g.event = (name) => events.push(name);
-  g.damage(e, 145);
+  g.damage(e, B.boss.hp / 2 - 1);
+  assert.equal(e.enraged, false);
   g.damage(e, 1);
   assert.equal(e.enraged, true);
   assert.equal(events.filter((x) => x === "enrage").length, 1);
@@ -640,7 +641,7 @@ test("Guardian second phase announces once and resets on return", () => {
   e.timer = 0;
   Object.assign(g.p, { x: e.x + 1, z: e.z });
   g.ai(e);
-  assert.equal(e.pattern, "pulse");
+  assert.equal(e.pattern, "sweep");
   e.phase = "return";
   Object.assign(e, e.home);
   g.ai(e);
@@ -1628,7 +1629,7 @@ test("The grave spirit sleeps unseen and untouchable, rises when the ronin comes
   assert.equal(e.phase, "dormant");
   assert.equal(g.inCombat, false);
   g.damage(e, 50);
-  assert.equal(e.hp, B.spirit.hp, "a sleeping haunt cannot be cut");
+  assert.equal(e.hp, e.max, "a sleeping haunt cannot be cut");
   // Closer, it wakes and rises from its back, still out of reach.
   Object.assign(g.p, inYard(0, 3.9));
   assert.ok(dist(g.p, e) < B.lair.wake);
@@ -1637,18 +1638,18 @@ test("The grave spirit sleeps unseen and untouchable, rises when the ronin comes
   assert.equal(events.filter((m) => m === "rise").length, 1);
   assert.ok(fallen(e) > 0.95, "it starts lying down");
   g.damage(e, 50);
-  assert.equal(e.hp, B.spirit.hp, "rising, it cannot be cut");
+  assert.equal(e.hp, e.max, "rising, it cannot be cut");
   run(g, Math.ceil(B.lair.rise * 60) + 2);
   assert.notEqual(e.phase, "rise");
   assert.equal(fallen(e), 0, "it stands");
   assert.equal(g.inCombat, true);
   g.damage(e, 10);
-  assert.equal(e.hp, B.spirit.hp - 10, "risen, it can be cut");
+  assert.equal(e.hp, e.max - 10, "risen, it can be cut");
   // Left behind, it goes home, heals and lies down again.
   Object.assign(g.p, pos(12, 14));
   run(g, 60 * 20);
   assert.equal(e.phase, "dormant");
-  assert.equal(e.hp, B.spirit.hp);
+  assert.equal(e.hp, e.max);
   assert.ok(dist(e, e.home) <= 0.15);
 });
 test("The bamboo spirit waits unseen, shows itself as a warning, then rushes the ronin on the path", () => {
@@ -1669,7 +1670,7 @@ test("The bamboo spirit waits unseen, shows itself as a warning, then rushes the
   assert.equal(e.phase, "stir");
   assert.equal(events.filter((m) => m === "ambush").length, 1);
   g.damage(e, 50);
-  assert.equal(e.hp, B.spirit.hp, "stirring, it cannot be cut yet");
+  assert.equal(e.hp, e.max, "stirring, it cannot be cut yet");
   // The warning comes in time: no blow lands before stir plus a full claw windup.
   const fair = Math.floor((B.ambush.stir + B.claw.wind) * 60);
   let rushed = Infinity;
@@ -1732,4 +1733,160 @@ test("Each place has an inscription that can be read up close, never where F wou
   practice.practice();
   Object.assign(practice.p, pos(inscriptions[0].x + 1.2, inscriptions[0].z));
   assert.equal(practice.readable, -1);
+});
+test("The first spirit falls to one heavy blow; the four after it need a second cut", () => {
+  const g = new Game(move);
+  const [first, ...rest] = g.enemies.filter((e) => e.type === "spirit");
+  assert.equal(first.max, B.spirit.hp);
+  assert.ok(B.heavy.power >= first.max, "one heavy fells the first");
+  for (const e of rest) {
+    assert.equal(e.max, B.spirit.veteran);
+    assert.ok(B.heavy.power < e.max, "a heavy alone does not fell a veteran");
+    assert.ok(B.heavy.power + B.light.power >= e.max, "a heavy and a light do");
+  }
+});
+test("A spirit cut but not felled answers sooner, still in time to dodge", () => {
+  const g = new Game(move);
+  const e = g.enemies.find((o) => o.id === 1)!;
+  g.enemies = [e];
+  Object.assign(g.p, pos(e.x + 1.2, e.z));
+  g.damage(e, 10);
+  assert.equal(e.phase, "stagger");
+  // The hit freezes the fight for a few frames before the stagger runs out.
+  run(g, Math.ceil(B.spiritStagger * 60) + B.hitstop.light + 2);
+  assert.equal(e.phase, "wind");
+  assert.ok(
+    Math.abs(e.timer - B.claw.riposte) < 0.05,
+    `riposte windup ${e.timer}`,
+  );
+  // A human sees and answers a telegraph in about a quarter second; the
+  // riposte leaves twice that, and the windup after it is the usual one.
+  assert.ok(B.claw.riposte >= 0.45 && B.claw.riposte < B.claw.wind);
+  run(g, Math.ceil(B.claw.riposte * 60) + Math.ceil(B.claw.rest * 60) + 2);
+  assert.equal(e.riposte, false);
+});
+test("In its rage the Guardian follows a sweep with a claw and rests less", () => {
+  const g = boss();
+  const e = g.enemies[0];
+  g.damage(e, B.boss.hp / 2);
+  assert.equal(e.enraged, true);
+  Object.assign(g.p, pos(e.x + 1, e.z));
+  const seen: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    e.phase = "idle";
+    e.timer = 0;
+    g.ai(e);
+    seen.push(e.pattern);
+    e.timer = 0;
+    g.ai(e);
+    assert.equal(e.phase, "recover");
+    assert.ok(Math.abs(e.timer - B[e.pattern].rest * B.boss.rageRest) < 1e-9);
+    g.p.hp = 100;
+    g.hurtGrace = 0;
+  }
+  assert.deepEqual(seen, ["sweep", "claw", "pulse"]);
+});
+/** A Chapter I player that decides every `delay` frames; the skilled one dodges telegraphs. */
+function chapter(skilled: boolean, delay: number) {
+  const g = new Game(move);
+  let minHp = 100,
+    x = 0,
+    z = 0;
+  for (let i = 0; i < 60 * 300 && g.mode === "playing"; i++) {
+    if (i % delay === 0) {
+      const live = g.enemies
+        .filter((e) => e.hp > 0)
+        .sort((a, b) => dist(g.p, a) - dist(g.p, b));
+      const e = live[0],
+        d = dist(e, g.p),
+        u = unit(e.x - g.p.x, e.z - g.p.z);
+      const threat = live.find(
+        (o) =>
+          o.phase === "wind" &&
+          dist(o, g.p) <= B[o.pattern].radius + 0.6 &&
+          o.timer <= 0.5,
+      );
+      const wary = skilled && e.phase === "wind" && d < 3.2;
+      if (skilled && threat && g.p.stamina >= B.dodge.cost) {
+        const away = unit(g.p.x - threat.x, g.p.z - threat.z);
+        [x, z] = [away.x, away.z];
+        g.step(x, z);
+        g.press("dodge");
+        continue;
+      }
+      if (g.p.hp < 55 && g.p.rations) g.press("eat");
+      else if (!wary && d < 2.75 && g.p.stamina >= 32) g.press("heavy");
+      else if (!wary && d < 2.35 && g.p.stamina >= 15) g.press("light");
+      [x, z] = d > 2.4 ? [u.x, u.z] : wary ? [-u.x, -u.z] : [0, 0];
+    }
+    g.step(x, z);
+    minHp = Math.min(minHp, g.p.hp);
+  }
+  return { mode: g.mode, minHp, rations: g.p.rations };
+}
+test("Fights press a player who never dodges; reading the telegraphs is what wins", () => {
+  // Both decide every 300 ms. One trades blows and eats; one dodges windups.
+  const naive = chapter(false, 18),
+    skilled = chapter(true, 18);
+  assert.equal(skilled.mode, "won");
+  assert.ok(
+    naive.mode === "dead" || naive.rations === 0,
+    "trading blows should cost every ration or the run",
+  );
+  assert.ok(naive.minHp < 40, `naive lowest HP ${naive.minHp}`);
+  assert.ok(
+    skilled.minHp >= naive.minHp + 15 && skilled.rations > naive.rations,
+    `skilled ${JSON.stringify(skilled)} vs naive ${JSON.stringify(naive)}`,
+  );
+});
+import { Marks } from "../src/marks";
+test("Blow marks flash, cool and vanish on time, from a fixed pool, the same every run", () => {
+  const glyphs = (m: Marks, now: number) => {
+    const out: number[] = [];
+    m.draw(
+      { add: (x, y, z, s, _c, color, k = 1) => out.push(x, y, z, s, color, k) },
+      now,
+    );
+    return out;
+  };
+  const a = new Marks(),
+    b = new Marks();
+  for (const m of [a, b]) {
+    m.add("claw", pos(1, 2), 0, -1, 10);
+    m.add("pulse", pos(0, -6), 1, 0, 10);
+    m.add("cleave", pos(3, 1), 1, 1, 10.2);
+  }
+  assert.equal(a.live(10.3), 3);
+  assert.deepEqual(glyphs(a, 10.4), glyphs(b, 10.4), "no randomness");
+  // White-hot in the first frames, then cooler and dimmer.
+  const early = glyphs(a, 10.02),
+    late = glyphs(a, 10.9);
+  assert.ok(early.length > 0 && late.length > 0);
+  assert.ok(
+    Math.max(...early.filter((_, i) => i % 6 === 5)) >
+      Math.max(...late.filter((_, i) => i % 6 === 5)),
+  );
+  assert.equal(a.live(12), 0);
+  assert.equal(glyphs(a, 12).length, 0);
+  // The pool never grows: the oldest mark gives way.
+  for (let i = 0; i < 40; i++) a.add("cut", pos(i, 0), 1, 0, 20);
+  assert.equal(a.live(20.1), 24);
+  // Reduced motion keeps the strokes but throws no sparks.
+  const calm = new Marks(),
+    moving = new Marks();
+  calm.still = true;
+  for (const m of [calm, moving]) m.add("cleave", pos(0, 0), 1, 0, 0);
+  assert.ok(glyphs(calm, 0.1).length > 0);
+  assert.ok(glyphs(calm, 0.1).length < glyphs(moving, 0.1).length);
+});
+test("A spirit's quick answer is announced once, so it can be shown", () => {
+  const events: string[] = [];
+  const g = new Game(move, (m) => events.push(m));
+  const e = g.enemies.find((o) => o.id === 1)!;
+  g.enemies = [e];
+  Object.assign(g.p, pos(e.x + 1.2, e.z));
+  g.damage(e, 10);
+  run(g, 30);
+  assert.equal(events.filter((m) => m === "riposte").length, 1);
+  assert.ok(events.indexOf("riposte") < events.lastIndexOf("wind"));
 });
