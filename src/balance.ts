@@ -142,4 +142,108 @@ export const B = {
   claw: { radius: 1.95, wind: 0.72, rest: 1.18, power: 16, riposte: 0.5 },
   pulse: { radius: 3.5, wind: 1.13, rest: 1.45, power: 31 },
   sweep: { radius: 2.7, wind: 0.7, rest: 1.05, power: 23 },
+  // Archer spirits of the fortress keep their distance and shoot. The aim
+  // follows the ronin until `lock` seconds before the release, then holds.
+  archer: {
+    hp: 50,
+    xp: 30,
+    souls: 6,
+    speed: 2.5,
+    aggro: 9,
+    near: 3.6,
+    far: 7.6,
+  },
+  arrow: { aim: 0.9, lock: 0.32, rest: 1.25, speed: 13, range: 11, power: 14 },
+  // The Cursed Daimyo: a nodachi sweep up close, a lunge from the middle
+  // distance, and from two thirds of his health a fan of ash arrows. Below a
+  // third he rages and rests only `rageRest` of the usual time between blows.
+  daimyo: {
+    hp: 600,
+    xp: 150,
+    souls: 60,
+    speed: 2.9,
+    aggro: 11,
+    rageRest: 0.62,
+    stages: [2 / 3, 1 / 3],
+  },
+  nodachi: { radius: 3.05, wind: 0.9, rest: 1.15, power: 30 },
+  lunge: {
+    radius: 0.95,
+    wind: 0.86,
+    rest: 1.2,
+    power: 30,
+    reach: 6,
+    speed: 17,
+  },
+  volley: {
+    radius: 11,
+    wind: 1.0,
+    rest: 1.3,
+    power: 13,
+    arrows: 5,
+    spread: 0.62,
+  },
+  daimyoLeash: 16,
 };
+/**
+ * The three fighters a player can choose. The ronin keeps the Chapter I
+ * numbers. The monk's staff reaches further and his heavy blow spins all
+ * the way round; the kunoichi's twin tanto are quick and her roll is long.
+ */
+export const heroes = {
+  ronin: {
+    name: "Ronin",
+    weapon: "Katana",
+    speed: B.speed,
+    light: B.light,
+    heavy: { ...B.heavy, round: false },
+    dodge: B.dodge,
+  },
+  biksu: {
+    name: "Biksu",
+    weapon: "Tongkat",
+    speed: 4.8,
+    light: {
+      cost: 16,
+      power: 27,
+      start: 0.15,
+      active: 0.1,
+      end: 0.46,
+      reach: 2.95,
+    },
+    heavy: {
+      cost: 36,
+      power: 54,
+      start: 0.34,
+      active: 0.16,
+      end: 0.86,
+      reach: 3.2,
+      round: true,
+    },
+    dodge: { cost: 26, start: 0.09, active: 0.1, end: 0.3, speed: 10.5 },
+  },
+  kunoichi: {
+    name: "Kunoichi",
+    weapon: "Tanto kembar",
+    speed: 5.7,
+    light: {
+      cost: 11,
+      power: 21,
+      start: 0.08,
+      active: 0.07,
+      end: 0.3,
+      reach: 2.1,
+    },
+    heavy: {
+      cost: 28,
+      power: 47,
+      start: 0.22,
+      active: 0.1,
+      end: 0.6,
+      reach: 2.45,
+      round: false,
+    },
+    dodge: { cost: 18, start: 0.07, active: 0.15, end: 0.27, speed: 13.5 },
+  },
+};
+export type HeroId = keyof typeof heroes;

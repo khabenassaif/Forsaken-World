@@ -5,7 +5,7 @@ import { physics } from "./physics";
 import { Scene } from "./scene";
 import { Effects, map } from "./fx";
 import { inscriptions } from "./world";
-import { B } from "./balance";
+import { B, heroes, HeroId } from "./balance";
 import { HomeScene } from "./home";
 import { load, persist } from "./storage";
 import { pos, dist, V, joystickInput } from "./world";
@@ -86,6 +86,13 @@ function sound(name: string) {
           dodge: 0.19,
           light: 0.155,
           impact: 0.19,
+          aim: 0.2,
+          loose: 0.09,
+          pierce: 0.14,
+          lunge: 0.3,
+          volley: 0.36,
+          seal: 0.8,
+          stage: 0.5,
         } as Record<string, number>
       )[name] || 0.048;
     let buf = ctx.createBuffer(
@@ -101,11 +108,11 @@ function sound(name: string) {
       filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
     filter.frequency.value =
-      name == "hit" || name == "menu" || name === "ambush"
+      name == "hit" || name == "menu" || name === "ambush" || name === "loose"
         ? 2700
-        : name === "wind"
+        : name === "wind" || name === "lunge" || name === "volley"
           ? 1050
-          : name === "rise"
+          : name === "rise" || name === "seal" || name === "stage"
             ? 320
             : 560;
     source.buffer = buf;
@@ -197,8 +204,10 @@ function home() {
     items.push([
       "Lanjutkan · " +
         (saved.quest.status === "complete"
-          ? "Chapter selesai"
-          : saved.quest.progress + "/5 roh · Lv. " + saved.player.level),
+          ? "Tamat"
+          : saved.quest.status === "fortress"
+            ? "Benteng Kabut · Lv. " + saved.player.level
+            : saved.quest.progress + "/5 roh · Lv. " + saved.player.level),
       () => begin(saved),
     ]);
   items.push(
@@ -206,13 +215,13 @@ function home() {
       "Permainan Baru",
       () =>
         !saved
-          ? begin()
+          ? choose()
           : dialog(
               "Mulai lagi?",
               "Checkpoint dan progres lama akan diganti.",
               [
                 ["Batal", home],
-                ["Mulai dari awal", () => begin()],
+                ["Mulai dari awal", choose],
               ],
               home,
             ),
@@ -223,10 +232,29 @@ function home() {
   );
   menu("choices", items);
 }
+/** A new game starts with the choice of fighter. */
+function choose() {
+  dialog(
+    "Pilih Petarung",
+    "<p><b>Ronin</b> · Katana. Seimbang: tebasan cepat, serangan berat yang jauh.</p>" +
+      "<p><b>Biksu</b> · Tongkat. Jangkauan terpanjang, lebih lambat. Serangan beratnya memutar tongkat dan mengenai sekeliling.</p>" +
+      "<p><b>Kunoichi</b> · Tanto kembar. Paling cepat dan gulingannya paling lama kebal, tetapi jangkauannya pendek.</p>",
+    [
+      ...(Object.keys(heroes) as HeroId[]).map(
+        (id): Choice => [
+          heroes[id].name + " · " + heroes[id].weapon,
+          () => begin(undefined, false, id),
+        ],
+      ),
+      ["Batal", home],
+    ],
+    home,
+  );
+}
 function guide(exit: () => void) {
   dialog(
     "Cara Bermain",
-    "<p>Bebaskan lima roh merah, lalu kalahkan Ash Guardian. Cari tanda merah di peta. Lentera emas adalah checkpoint.</p>" +
+    "<p>Bebaskan lima roh merah, lalu kalahkan Ash Guardian. Runtuhnya Guardian memecah segel jembatan utara: di seberangnya Benteng Kabut, para pemanah roh, dan Daimyo Terkutuk di halamannya. Cari tanda merah di peta. Lentera emas adalah checkpoint.</p>" +
       [
         ["WASD / Panah", "Bergerak"],
         ["J / K", "Serangan ringan / berat"],
@@ -395,14 +423,17 @@ function stopReading() {
   el("play").classList.remove("reading");
   resume();
 }
-const chartTitle = "Peta Lembah";
+// Also asked on the home menu, before any game exists.
+const chartTitle = () => (g && g.p.z < -18.2 ? "Peta Benteng" : "Peta Lembah");
 /** The whole valley with its places named; the game waits while it is open. */
 function valleyMap() {
   if (page !== "game" || g.mode !== "playing" || g.training || frozen) return;
   dialog(
-    chartTitle,
-    '<canvas id="chart" width="560" height="560" role="img" aria-label="Peta Ronin Valley"></canvas>' +
-      "<p>Belah ketupat emas: lentera. Merah: roh dan Ash Guardian. Panah putih: Ronin.</p>",
+    chartTitle(),
+    '<canvas id="chart" width="560" height="560" role="img" aria-label="' +
+      chartTitle() +
+      '"></canvas>' +
+      "<p>Belah ketupat emas: lentera. Merah: musuh; yang besar adalah Ash Guardian atau Daimyo. Panah putih: kamu. Peta menampilkan wilayah tempatmu berdiri: lembah atau benteng.</p>",
     [["Kembali", resume]],
     resume,
   );
@@ -490,7 +521,13 @@ function pause() {
     );
   dialog(
     "Jeda",
-    "Ronin Valley &nbsp; · &nbsp; " + g.defeated.length + " / 5 roh",
+    g.sealed
+      ? "Ronin Valley &nbsp; · &nbsp; " +
+          g.defeated.filter((i) => i < 5).length +
+          " / 5 roh"
+      : "Benteng Kabut &nbsp; · &nbsp; " +
+          g.defeated.filter((i) => i > 5).length +
+          " / 6 musuh",
     [
       ["Lanjut bermain", resume],
       ["Cara Bermain", () => guide(pause)],
@@ -525,8 +562,12 @@ function save() {
 function ending() {
   if (g.mode == "won")
     dialog(
-      "Lembah Terbebas",
-      "CHAPTER I &nbsp; ◆ &nbsp; SELESAI<p>Ash Guardian telah runtuh. Untuk pertama kalinya, lembah kembali sunyi dan jalan pulang terbuka.</p><div>Roh dibebaskan<strong>5 / 5</strong></div><div>Level " +
+      "Benteng Kabut Runtuh",
+      "TAMAT &nbsp; ◆ &nbsp; " +
+        g.kit.name.toUpperCase() +
+        "<p>Daimyo Terkutuk telah jatuh di halamannya sendiri. Kabut di atas benteng terangkat, dan lembah di bawahnya akhirnya sunyi.</p><div>Musuh dikalahkan<strong>" +
+        g.defeated.length +
+        " / 12</strong></div><div>Level " +
         g.p.level +
         "<strong>" +
         g.p.xp +
@@ -570,10 +611,22 @@ function event(msg: string, v: V, n?: number) {
   if (msg === "enrage")
     toast("Ash Guardian mengamuk · Waspadai gelombang beruntun!");
   if (msg == "boss") toast("Ash Guardian bangkit! Cari tanda merah besar.");
+  if (msg == "seal")
+    toast("Segel jembatan utara pecah · Benteng Kabut terbuka.");
+  if (msg == "stage")
+    toast(
+      n === 1
+        ? "Daimyo mengangkat panah abu · Jaga jarak dengan waspada!"
+        : "Daimyo murka · Serangannya makin rapat!",
+    );
   if (msg == "level")
-    toast("Level " + n + " · Bonus damage katana +" + g.damageBonus);
-  if (msg == "kill" && g.defeated.length < 5)
-    toast("+25 XP  ·  +5 souls  ·  " + g.defeated.length + "/5 roh");
+    toast("Level " + n + " · Bonus damage senjata +" + g.damageBonus);
+  const valley = g.defeated.filter((i) => i < 5).length,
+    fortress = g.defeated.filter((i) => i > 5 && i < 11).length;
+  if (msg == "kill" && "id" in v && (v as any).id < 5 && valley <= 5)
+    toast("+25 XP  ·  +5 souls  ·  " + valley + "/5 roh");
+  if (msg == "kill" && "id" in v && (v as any).id > 5 && (v as any).id < 11)
+    toast("+" + n + " XP  ·  Benteng " + fortress + "/5");
   if (msg == "light" || msg == "heavy") tutorial = 2;
   if (msg == "tired") toast("Stamina habis. Tunggu sebentar.");
   if (msg == "eat") toast("Ransum dimakan · " + g.p.rations + " tersisa");
@@ -582,7 +635,7 @@ function event(msg: string, v: V, n?: number) {
   if (msg == "far") toast("Dekati lentera emas untuk menyimpan.");
   if (msg == "unsafe") toast("Ada musuh di dekat lentera.");
 }
-async function begin(data?: Save, training = false) {
+async function begin(data?: Save, training = false, hero?: HeroId) {
   if (loading) return;
   loading = true;
   try {
@@ -597,7 +650,10 @@ async function begin(data?: Save, training = false) {
     fx.pool.forEach((v) => (v.t = 0));
     fx.hitTime = 0;
     fx.health.clear();
-    g = new Game(move, event, data);
+    g = new Game(move, event, data, hero);
+    // The echo skill carries the chosen fighter's name.
+    el("echo").querySelector(".spell")!.firstChild!.textContent =
+      "Gema " + g.kit.name;
     presentUntil = 0;
     sc.trauma = 0;
     tutorial = data && data.defeatedIds.length ? 2 : 0;
@@ -709,17 +765,33 @@ function draw(dt: number) {
   write("souls", p.souls + " souls");
   write("xp", p.xp + " XP");
   write("pack", "Tas · " + p.rations + " ransum");
-  let boss = g.enemies.find((e) => e.id === 5);
-  el("boss").hidden = !boss || dist(boss, p) > 11;
+  // The bar belongs to whichever great foe stands near: the Guardian or the daimyo.
+  // The daimyo's bar shows once the duel is on: in his courtyard or when he moves.
+  let boss = g.enemies.find(
+    (e) =>
+      (e.type === "boss" ||
+        (e.type === "daimyo" && (p.z < -42.4 || e.phase !== "idle"))) &&
+      e.hp > 0 &&
+      dist(e, p) <= 11,
+  );
+  el("boss").hidden = !boss;
   if (boss) {
     el("boss").querySelector("em")!.style.width =
-      (boss.hp / B.boss.hp) * 100 + "%";
+      (boss.hp / boss.max) * 100 + "%";
     write(
       "boss-name",
-      boss.enraged ? "ASH GUARDIAN · MENGAMUK" : "ASH GUARDIAN",
+      boss.type === "boss"
+        ? boss.enraged
+          ? "ASH GUARDIAN · MENGAMUK"
+          : "ASH GUARDIAN"
+        : ["DAIMYO TERKUTUK", "DAIMYO · PANAH ABU", "DAIMYO · MURKA"][
+            boss.stage
+          ],
     );
     el("boss").classList.toggle("enraged", boss.enraged);
   }
+  write("hero-name", g.kit.name.toUpperCase());
+  write("region", p.z < -18.2 ? "BENTENG KABUT" : "RONIN VALLEY");
   const guide = g.guidance;
   write(
     "guidance",
@@ -733,10 +805,20 @@ function draw(dt: number) {
     g.training
       ? "Latihan · Gema Ronin"
       : g.mode == "won"
-        ? "Chapter I selesai"
-        : boss
+        ? "Tamat · Benteng Kabut runtuh"
+        : g.enemies.some((e) => e.type === "boss" && e.hp > 0)
           ? "Kalahkan Ash Guardian"
-          : "Bebaskan roh  " + g.defeated.length + " / 5",
+          : !g.sealed && p.z > -18.2
+            ? "Seberangi jembatan utara"
+            : !g.sealed && p.z < -42.4
+              ? "Kalahkan Daimyo Terkutuk"
+              : !g.sealed
+                ? "Taklukkan Benteng Kabut  " +
+                  g.defeated.filter((i) => i > 5 && i < 11).length +
+                  " / 5"
+                : "Bebaskan roh  " +
+                  g.defeated.filter((i) => i < 5).length +
+                  " / 5",
   );
   // Near an inscription the touch save button reads it instead.
   const stone = g.readable >= 0 && !g.inCombat;
@@ -852,7 +934,7 @@ onkeydown = (e) => {
       e.code == "KeyM" &&
       page == "panel" &&
       !e.repeat &&
-      el("heading").textContent === chartTitle
+      el("heading").textContent === chartTitle()
     )
       back();
     return;

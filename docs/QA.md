@@ -694,3 +694,124 @@ Verifikasi:
 
 Belum dilakukan: uji di perangkat sungguhan, dan uji dengan pemain manusia
 untuk merasakan tingkat kesulitan baru.
+
+### Benteng Kabut, pemanah roh, Daimyo, dan pilihan petarung · 15 Desember 2026
+
+Versi 0.19.0. Permintaan: "tambahkan variasi karakter, musuh, final boss, dan
+latar tempat". Jawaban pilihan: area baru dengan final boss, petarung yang
+bisa dipilih, dan pemanah roh (jarak jauh). Skill yang dipakai:
+`find-skills`, `threejs-gameplay-systems` (rujukan desain encounter yang
+sudah dimuat), dan `threejs-qa-release` untuk pengecekan akhir.
+
+`find-skills` menemukan `gamedev-skills/awesome-gamedev-agent-skills@level-design`
+(26,6K) dan `mengto/skills@design-game-encounters` (2,5K) untuk desain area,
+lalu `mengto/skills@create-game-vfx` (2,7K) untuk VFX. Tidak ada yang dipasang
+tanpa izin.
+
+**Area.** Jembatan papan di atas air (z −18 sampai −24,6), lalu Benteng
+Kabut (|x| ≤ 14,5, z −24,5 sampai −55,5): halaman luar, tembok luar dengan
+gerbang beratap, halaman tengah, tembok dalam, dan halaman Daimyo di depan
+menara tiga tingkat. Tanah beku, jalan batu, lantai batu berpetak, obor, panji
+merah, dan pinus. Fisika memakai `walkable()` (lembah ∪ jembatan ∪ benteng)
+menggantikan batas ±18, dengan geser per sumbu di tepinya. Segel merah
+menahan siapa pun di z = −18 sampai Ash Guardian runtuh.
+
+Pohon lembah yang berdiri di atas air dihapus dari parit. Shader tetap
+memakai delapan cahaya, tetapi kini delapan api terdekat dari kamera dipilih
+tiap frame dari 18 api (6 lentera, 2 lentera paviliun, 2 lentera batu,
+8 obor).
+
+**Musuh.** Tiga pemanah roh (50 HP) menjaga jarak 3,6–7,6 unit, membidik
+0,9 detik, dan bidikannya mengunci 0,32 detik sebelum lepas. Jalur bidikan
+tampil di tanah: pucat saat masih mengikuti, merah saat terkunci. Panah
+terbang 13 unit/detik sejauh 11 unit, berhenti di objek apa pun, dan panah
+yang menembus gulingan tidak bisa melukai lagi. Pemanah yang didekati
+mundur. Bila terpojok, ia menembak dari tempatnya. Dua roh veteran (90 HP)
+menjaga jalan.
+
+**Daimyo Terkutuk.** 600 HP, nodachi 1,45× panjang katana. Pola:
+
+- dari dekat (≤ 2,7): sapuan nodachi, ancang-ancang 0,9 detik, 30 damage;
+- jarak menengah (≤ 6,5): terjangan lurus sejauh 6 unit, jalur ditandai,
+  30 damage, jeda 2,4 detik;
+- di bawah 2/3 HP: kipas lima panah abu sampai 10 unit, jeda 3 detik;
+- di bawah 1/3 HP: murka, jeda istirahat ×0,62, sapuan bergantian dengan
+  terjangan.
+
+Ia hanya mulai bertarung bila pemain masuk halamannya, dan bila tersesat di
+luar ia kembali. Lentera dalam diletakkan di balik tembok agar tidak terlihat
+olehnya. Lentera pertama di ujung jembatan, di luar jarak pandang semua musuh.
+
+**Petarung.** Ronin memakai angka lama. Biksu: tongkat, jangkauan
+2,95/3,2, serangan berat memutar 360°, lari 4,8. Kunoichi: tanto kembar,
+ringan 11 stamina, gulingan kebal 0,15 detik, lari 5,7. Masing-masing punya
+warna, penutup kepala, dan senjata sendiri di figur glyph. Pemanah membawa
+busur yang talinya ditarik sesuai bidikan. Daimyo memakai kabuto bersabit
+emas dan pelindung bahu.
+
+**Simpanan.** Skema v3: `player.id` harus salah satu dari tiga petarung
+(`Object.hasOwn`, jadi `"constructor"` ditolak). Musuh benteng dan lentera
+4–5 hanya sah setelah Guardian runtuh. XP dan souls dihitung per jenis
+musuh. Status quest: `spirits` → `boss` → `fortress` → `complete`. Simpanan
+v2 yang sudah tamat diangkat menjadi `fortress`, sehingga pemain lama
+langsung bisa menyeberang.
+
+**Tes.** 99 tes lulus (`npm test`), `npx tsc --noEmit` bersih, Prettier
+bersih. Tes yang diubah karena perilaku berubah: QA04 kini berhenti saat
+Guardian runtuh dan memeriksa segel terbuka serta keenam musuh benteng
+muncul; "Victory presentation" kini memakai Daimyo; bot Chapter I berhenti
+di Guardian. Tes baru: segel jembatan, isi benteng, bidikan dan panah,
+langkah keluar jalur, gulingan dan tembok, pemanah mundur, pola Daimyo,
+murka dan akhir, kit petarung, pengangkatan simpanan v2, dan bot benteng.
+
+Bot benteng (`siege` di `tests/game.test.ts`), keputusan tiap 100–500 ms,
+mulai di lentera pertama setelah Guardian:
+
+| Bot | Hasil |
+| --- | --- |
+| Naif (tiga petarung × 300/400/500 ms) | tidak pernah tersisa ransum; HP terendah ≤ 34; 4 dari 9 gugur |
+| Terampil, Ronin | menang di 300, 400, 500 ms |
+| Terampil, Biksu | menang di 400 dan 500 ms; di 300 ms bot tersangkut di sudut tembok |
+| Terampil, Kunoichi | menang di 300, 400, 500 ms |
+
+Bot terampil tidak pernah gugur di ketiga kecepatan itu. Waktu habis
+(400 detik) terjadi karena bot sederhana tersangkut di sudut atau terlalu
+pasif menghadapi Daimyo yang murka, bukan karena serangan yang tidak bisa
+dihindari.
+
+**Browser.** Build produksi di Chromium (SwiftShader), tanpa galat konsol:
+
+- Jalan dari lentera jembatan ke halaman luar, pertarungan dengan pemanah
+  dan roh, halaman tengah, gerbang dalam, dan Peta Benteng (desktop
+  1280×800). Ponsel 390×844 di halaman Daimyo: judul wilayah "BENTENG
+  KABUT", tujuan, bar Daimyo, dan tombol "Gema Kunoichi" muat.
+- Pilihan petarung di desktop, ponsel tegak 390×844, dan ponsel mendatar
+  844×390: keempat tombol ≥ 44 px dan di dalam layar. Memilih Biksu
+  mengubah nama HUD dan tombol gema.
+- Segel merah di jembatan terlihat dari gerbang utara lembah.
+- Viewer khusus (`shots/viewer/duel.ts`) memotret jalur bidikan pemanah
+  (terkunci), jalur terjangan dan kipas panah Daimyo, putaran tongkat Biksu,
+  dan menara.
+- Uji `file://` dari HTML mandiri: versi v0.19.0, pilihan petarung, peta,
+  tanpa galat. Uji ini menemukan satu galat baru: menekan M di menu sebelum
+  ada permainan membaca `g.p` yang belum ada. Sudah diperbaiki.
+
+Profil (SwiftShader 1280×800, kamera diam, 20 frame):
+
+| Tempat | Draw call/frame | Glyph | Waktu CPU/frame | Bangun chunk awal |
+| --- | --- | --- | --- | --- |
+| Lembah (0, 0) | 41 | 152 ribu | 2,3 ms | 248 ms |
+| Jembatan (0, −21) | 41 | 104 ribu | 1,7 ms | 204 ms |
+| Halaman tengah (0, −36) | 41 | 93 ribu | 2,7 ms | 183 ms |
+| Halaman Daimyo (0, −48) | 41 | 99 ribu | 1,6 ms | 161 ms |
+| Halaman Daimyo, grafis rendah | 37 | 59 ribu | 1,7 ms | 113 ms |
+
+Chunk benteng paling penuh memakai 21% kapasitasnya, jadi tidak ada glyph
+yang terpotong. `game.js` 2.827.617 → 2.847.851 byte.
+
+**Dibanding video referensi.** Rekaman 2026-12-15 memperlihatkan ronin dari
+dekat dengan aura elemen bergantian (api, petir, es, cahaya suci, dash roh)
+dan pantulannya di air. Keduanya belum ada di game ini.
+
+Yang belum diperiksa: perangkat ponsel sungguhan, GPU fisik, dan permainan
+manusia di benteng. Seluruh angka keseimbangan benteng berasal dari bot.

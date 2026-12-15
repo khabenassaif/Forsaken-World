@@ -12,8 +12,9 @@ import {
   rng,
   clearPath,
   joystickInput,
+  walkable,
 } from "../src/world";
-import { B } from "../src/balance";
+import { B, HeroId } from "../src/balance";
 const move = await physics();
 function run(g: Game, n: number, x = 0, z = 0) {
   for (let i = 0; i < n; i++) g.step(x, z);
@@ -143,7 +144,11 @@ test("QA04 + QA05 play Chapter I from spawn using movement and combat, replay", 
   const g = new Game(move, (msg) => events.push(msg));
   let cp = g.snapshot();
   assert.ok(valid(cp));
-  for (let i = 0; i < 60 * 180 && g.mode === "playing"; i++) {
+  for (
+    let i = 0;
+    i < 60 * 180 && g.mode === "playing" && !g.defeated.includes(5);
+    i++
+  ) {
     let e = g.enemies
         .filter((e) => e.hp)
         .sort((a, b) => dist(g.p, a) - dist(g.p, b))[0],
@@ -155,17 +160,27 @@ test("QA04 + QA05 play Chapter I from spawn using movement and combat, replay", 
     if (d > 2.55) g.step(u.x, u.z);
     else g.step();
   }
-  assert.equal(g.mode, "won");
+  // The Guardian's fall no longer ends the game: it breaks the seal north.
+  assert.equal(g.mode, "playing");
+  assert.ok(g.defeated.includes(5));
   assert.equal(g.p.xp, 225);
   assert.equal(g.p.level, 4);
   assert.equal(g.p.souls, 75);
   assert.equal(events.filter((x) => x == "boss").length, 1);
+  assert.equal(events.filter((x) => x == "seal").length, 1);
+  assert.deepEqual(
+    g.enemies.filter((e) => e.hp > 0).map((e) => e.id),
+    [6, 7, 8, 9, 10, 11],
+  );
+  Object.assign(g.p, { x: lamps[0].x + 1.22, z: lamps[0].z });
+  g.press("save");
+  run(g, 1);
   const final = g.snapshot();
+  assert.equal(final.quest.status, "fortress");
   assert.ok(valid(final));
   let next = new Game(move, undefined, final);
-  run(next, 800);
+  assert.equal(next.enemies.length, 6);
   assert.deepEqual(next.p, final.player);
-  assert.equal(next.enemies.length, 0);
   for (const v of [
     null,
     {},
@@ -176,6 +191,18 @@ test("QA04 + QA05 play Chapter I from spawn using movement and combat, replay", 
   ])
     assert.equal(valid(v), false);
 });
+/** A game whose Guardian has fallen: the fortress is open. */
+function fortress(hero: HeroId = "ronin") {
+  const cp = new Game(move, undefined, undefined, hero).snapshot();
+  const open = {
+    ...cp,
+    defeatedIds: [0, 1, 2, 3, 4, 5],
+    quest: { id: "valley", progress: 6, status: "fortress" },
+    player: { ...cp.player, xp: 225, souls: 75, level: 4 },
+  };
+  assert.ok(valid(open));
+  return new Game(move, undefined, open);
+}
 function boss() {
   const cp = new Game(move).snapshot();
   const five = {
@@ -262,7 +289,8 @@ test("Rejected save and duplicate reward are safe", () => {
 });
 test("All lanterns produce valid saves", () => {
   lamps.forEach((lamp, i) => {
-    let g = new Game(move);
+    // The fortress lanterns can be reached only once the Guardian has fallen.
+    let g = i < 4 ? new Game(move) : fortress();
     g.enemies = [];
     Object.assign(g.p, { x: lamp.x + 1.22, z: lamp.z });
     g.press("save");
@@ -457,16 +485,19 @@ test("Summon impact fires once per cast and corpse animation cannot duplicate re
   assert.equal(events.filter((message) => message === "surge").length, 1);
 });
 test("Victory presentation advances dissolution while gameplay stays finished", () => {
-  const g = boss(),
-    guardian = g.enemies[0];
-  g.damage(guardian, 1000);
+  const g = fortress(),
+    daimyo = g.enemies.find((e) => e.type === "daimyo")!;
+  g.damage(daimyo, 1000);
   assert.equal(g.mode, "won");
   const player = { ...g.p };
   run(g, 50, 1, 1);
   assert.deepEqual(g.p, player);
-  assert.ok(guardian.deathAge >= 0.7);
-  assert.equal(g.p.xp, 225);
-  assert.ok(valid(g.snapshot()));
+  assert.ok(daimyo.deathAge >= 0.7);
+  assert.equal(g.p.xp, 225 + B.daimyo.xp);
+  const end = g.snapshot();
+  assert.ok(valid(end));
+  assert.equal(end.quest.status, "complete");
+  assert.equal(new Game(move, undefined, end).mode, "won");
 });
 test("Hitstop holds combat timers and buffered input before collision-safe recoil", () => {
   const g = new Game(move),
@@ -1523,10 +1554,20 @@ test("The new places stand clear of every lantern, spawn, gate and the start", (
   assert.equal(solid("toro").length, 2);
   assert.deepEqual(
     places.map((p) => p.name),
-    ["Kolam", "Paviliun", "Sungai", "Hutan Bambu", "Makam", "Altar"],
+    [
+      "Kolam",
+      "Paviliun",
+      "Sungai",
+      "Hutan Bambu",
+      "Makam",
+      "Altar",
+      "Jembatan",
+      "Gerbang Luar",
+      "Gerbang Dalam",
+      "Halaman Daimyo",
+    ],
   );
-  for (const p of places)
-    assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) < 18);
+  for (const p of places) assert.ok(walkable(p.x, p.z), p.name);
 });
 test("The brook can be waded and seen across; nothing solid stands in it", () => {
   for (const o of objects)
@@ -1792,7 +1833,11 @@ function chapter(skilled: boolean, delay: number) {
   let minHp = 100,
     x = 0,
     z = 0;
-  for (let i = 0; i < 60 * 300 && g.mode === "playing"; i++) {
+  for (
+    let i = 0;
+    i < 60 * 300 && g.mode === "playing" && !g.defeated.includes(5);
+    i++
+  ) {
     if (i % delay === 0) {
       const live = g.enemies
         .filter((e) => e.hp > 0)
@@ -1822,7 +1867,9 @@ function chapter(skilled: boolean, delay: number) {
     g.step(x, z);
     minHp = Math.min(minHp, g.p.hp);
   }
-  return { mode: g.mode, minHp, rations: g.p.rations };
+  // Chapter I ends when the Guardian falls and the way north opens.
+  const mode = g.defeated.includes(5) ? "won" : g.mode;
+  return { mode, minHp, rations: g.p.rations };
 }
 test("Fights press a player who never dodges; reading the telegraphs is what wins", () => {
   // Both decide every 300 ms. One trades blows and eats; one dodges windups.
@@ -1889,4 +1936,401 @@ test("A spirit's quick answer is announced once, so it can be shown", () => {
   run(g, 30);
   assert.equal(events.filter((m) => m === "riposte").length, 1);
   assert.ok(events.indexOf("riposte") < events.lastIndexOf("wind"));
+});
+import { bridge, fortSpawns, daimyoHome, court } from "../src/world";
+import { heroes } from "../src/balance";
+import { kindOf, quest } from "../src/game";
+test("The bridge north stays sealed until the Ash Guardian falls", () => {
+  const g = new Game(move);
+  g.enemies = [];
+  Object.assign(g.p, { x: 0, z: -16 });
+  run(g, 120, 0, -1);
+  assert.equal(g.p.z, bridge.z1, "held at the seal");
+  assert.equal(g.near, -1);
+  const open = fortress();
+  open.enemies = [];
+  Object.assign(open.p, { x: 0, z: -16 });
+  run(open, 120, 0, -1);
+  assert.ok(open.p.z < bridge.z0 - 1, `walked onto the far shore: ${open.p.z}`);
+  // Off the bridge's planks the water holds anyone back.
+  Object.assign(open.p, { x: 0, z: -21 });
+  run(open, 60, 1, 0);
+  assert.ok(open.p.x <= bridge.half);
+});
+test("The fortress holds three archers, two spirits and the daimyo, by id", () => {
+  assert.deepEqual([6, 7, 8, 9, 10, 11].map(kindOf), [
+    "archer",
+    "archer",
+    "archer",
+    "spirit",
+    "spirit",
+    "daimyo",
+  ]);
+  const g = fortress();
+  for (const s of fortSpawns) {
+    const e = g.enemies.find((e) => e.id === s.id)!;
+    assert.equal(e.type, s.kind);
+    assert.ok(walkable(e.x, e.z));
+    assert.ok(objects.every((o) => dist(o, e) > o.r + 0.32));
+  }
+  const lord = g.enemies.find((e) => e.id === 11)!;
+  assert.deepEqual(pos(lord.x, lord.z), daimyoHome);
+  assert.ok(lord.x > court.x0 && lord.x < court.x1 && lord.z < court.z1);
+});
+/** One foe alone with the player, `d` away along -z, everything else gone. */
+function standoff(id: number, d: number, hero: HeroId = "ronin") {
+  const g = fortress(hero),
+    e = g.enemies.find((e) => e.id === id)!;
+  g.enemies = [e];
+  // The daimyo is met in his courtyard; the others in the outer yard.
+  const at = id === 11 ? -44.5 : -28;
+  Object.assign(g.p, { x: 0, z: at });
+  Object.assign(e, { x: 0, z: at - d });
+  e.home = pos(e.x, e.z);
+  return { g, e };
+}
+test("An archer aims (shown), holds its aim, then looses an arrow that wounds", () => {
+  const events: string[] = [],
+    { g, e } = standoff(6, 6);
+  g.event = (m) => events.push(m);
+  g.step();
+  assert.equal(e.phase, "aim");
+  assert.deepEqual(events, ["aim"]);
+  run(g, Math.round(B.arrow.aim * 60) + 1);
+  assert.ok(events.includes("loose"));
+  assert.equal(g.arrows.length, 1);
+  assert.equal(e.phase, "recover");
+  run(g, 40);
+  assert.equal(g.p.hp, 100 - B.arrow.power);
+  assert.ok(events.includes("pierce"));
+  assert.equal(g.arrows.length, 0);
+});
+test("A step aside after the aim locks lets the arrow fly past", () => {
+  const { g, e } = standoff(6, 6);
+  g.step();
+  run(g, Math.round((B.arrow.aim - B.arrow.lock) * 60) + 2);
+  assert.equal(e.phase, "aim");
+  run(g, 50, 1, 0);
+  assert.equal(g.p.hp, 100);
+});
+test("A roll through an arrow is spent on it; a wall stops one", () => {
+  const { g } = standoff(6, 6);
+  g.enemies = [];
+  g.loose(pos(0, -36), pos(0, 1), B.arrow.power, false);
+  let rolled = false;
+  for (let i = 0; i < 60; i++) {
+    const a = g.arrows[0];
+    // Rolling into it: the roll's untouchable moment meets the arrow.
+    if (!rolled && a && dist(a, g.p) < 3) {
+      g.press("dodge");
+      rolled = true;
+    }
+    g.step();
+  }
+  assert.ok(rolled);
+  assert.equal(g.p.hp, 100);
+  // Behind the outer wall the same shot never arrives.
+  const wall = objects.find((o) => o.type === "wall" && o.z === -32)!;
+  Object.assign(g.p, { x: wall.x, z: wall.z + 1.2 });
+  g.loose(pos(wall.x, wall.z - 3), pos(0, 1), B.arrow.power, false);
+  run(g, 40);
+  assert.equal(g.p.hp, 100);
+  assert.equal(g.arrows.length, 0);
+});
+test("An archer backs away from a ronin who closes in", () => {
+  const { g, e } = standoff(6, 2);
+  const start = dist(g.p, e);
+  run(g, 30);
+  assert.ok(dist(g.p, e) > start + 0.8, `kept its distance: ${dist(g.p, e)}`);
+  assert.ok(e.phase === "kite" || e.phase === "aim");
+});
+test("The daimyo cuts close, lunges from the middle distance, and only later looses arrows", () => {
+  const events: string[] = [],
+    { g, e } = standoff(11, 2);
+  g.event = (m) => events.push(m);
+  g.step();
+  assert.equal(e.pattern, "nodachi");
+  assert.equal(e.phase, "wind");
+  // A lunge from five paces, announced, then a dash that cuts once.
+  const far = standoff(11, 5);
+  far.g.event = (m) => events.push(m);
+  far.g.step();
+  assert.equal(far.e.pattern, "lunge");
+  run(far.g, Math.round(B.lunge.wind * 60) + 1);
+  assert.equal(far.e.phase, "dash");
+  run(far.g, 30);
+  assert.equal(far.g.p.hp, 100 - B.lunge.power);
+  // Whole, he never shoots; from two thirds he answers distance with a fan.
+  const wide = standoff(11, 9);
+  run(wide.g, 30);
+  assert.notEqual(wide.e.pattern, "volley");
+  wide.g.damage(wide.e, wide.e.max / 3 + 1);
+  assert.equal(wide.e.stage, 1);
+  run(wide.g, B.hitstop.light);
+  Object.assign(wide.e, {
+    x: 0,
+    z: wide.g.p.z - 9,
+    phase: "idle",
+    timer: 0,
+    cool: 0,
+  });
+  wide.g.step();
+  assert.equal(wide.e.pattern, "volley");
+  run(wide.g, Math.round(B.volley.wind * 60) + 1);
+  assert.equal(wide.g.arrows.length, B.volley.arrows);
+  assert.ok(wide.g.arrows.every((a) => a.ash));
+});
+test("The daimyo rages at a third, rests less, and his fall ends the game", () => {
+  const events: { m: string; n?: number }[] = [],
+    { g, e } = standoff(11, 2);
+  g.event = (m, _v, n) => events.push({ m, n });
+  g.damage(e, e.max * 0.7);
+  assert.equal(e.stage, 2);
+  assert.ok(e.enraged);
+  assert.deepEqual(
+    events.filter((x) => x.m === "stage").map((x) => x.n),
+    [1, 2],
+  );
+  run(g, B.hitstop.light + 1);
+  assert.equal(e.pattern, "nodachi");
+  run(g, Math.round(B.nodachi.wind * 60) + 1);
+  assert.equal(e.phase, "recover");
+  assert.ok(e.timer <= B.nodachi.rest * B.daimyo.rageRest + 1e-9);
+  g.damage(e, e.hp);
+  assert.equal(g.mode, "won");
+  assert.equal(quest(g.defeated).status, "complete");
+});
+test("Each fighter has the kit it is shown with", () => {
+  // The monk's heavy blow spins the staff round: it hits a foe behind him.
+  const m = standoff(9, 1.6, "biksu");
+  m.g.dir = pos(0, 1);
+  m.e.x = 0;
+  m.e.z = m.g.p.z - 1.6;
+  m.g.visualDir = pos(0, 1);
+  m.g.press("heavy");
+  m.g.step(0, 0);
+  m.g.dir = pos(0, 1);
+  const before = m.e.hp;
+  run(m.g, Math.round(heroes.biksu.heavy.end * 60));
+  assert.ok(m.e.hp < before, "the spin reaches behind");
+  const r = standoff(9, 1.6, "ronin");
+  r.g.press("heavy");
+  r.g.step();
+  r.g.dir = pos(0, 1);
+  const whole = r.e.hp;
+  run(r.g, Math.round(heroes.ronin.heavy.start * 60) + 3);
+  assert.equal(r.e.hp, whole, "a katana cut does not reach behind");
+  // The kunoichi's roll keeps her untouchable longest; she runs fastest.
+  const roll = (h: HeroId) => heroes[h].dodge.active;
+  assert.ok(roll("kunoichi") > roll("ronin") && roll("ronin") >= roll("biksu"));
+  assert.ok(heroes.kunoichi.speed > heroes.ronin.speed);
+  assert.ok(heroes.biksu.light.reach > heroes.ronin.light.reach);
+  // The choice is kept in the save, and an unknown fighter is refused.
+  const s = fortress("kunoichi").snapshot();
+  assert.equal(s.player.id, "kunoichi");
+  assert.equal(new Game(move, undefined, s).kit.name, "Kunoichi");
+  assert.equal(valid({ ...s, player: { ...s.player, id: "samurai" } }), false);
+  assert.equal(
+    valid({ ...s, player: { ...s.player, id: "constructor" } }),
+    false,
+  );
+});
+test("A finished Chapter I save from before the fortress opens the way north", () => {
+  const done = fortress().snapshot(),
+    old: any = {
+      ...done,
+      schemaVersion: 2,
+      quest: { id: "valley", progress: 5, status: "complete" },
+    };
+  assert.equal(valid(old), false);
+  const lifted = upgrade(old);
+  assert.ok(valid(lifted));
+  assert.equal(lifted.quest.status, "fortress");
+  const g = new Game(move, undefined, lifted);
+  assert.equal(g.mode, "playing");
+  assert.equal(g.enemies.length, 6);
+  // A fortress lantern is no checkpoint while the Guardian stands.
+  const early = new Game(move).snapshot();
+  assert.equal(
+    valid({
+      ...early,
+      checkpointId: 4,
+      player: { ...early.player, x: lamps[4].x + 1.2, z: lamps[4].z },
+    }),
+    false,
+  );
+  // Nor can the fortress's foes have fallen before the Guardian did.
+  assert.equal(
+    valid({
+      ...early,
+      defeatedIds: [6],
+      quest: quest([6]),
+      player: { ...early.player, xp: B.archer.xp, souls: B.archer.souls },
+    }),
+    false,
+  );
+});
+/**
+ * A player in the fortress who looks every `delay` steps. The skilled one
+ * rolls from windups, aims and arrows and keeps breath for a roll; the naive
+ * one trades blows and eats. Both rest once at the inner lantern.
+ */
+function siege(hero: HeroId, skilled: boolean, delay: number) {
+  const g = fortress(hero),
+    kit = heroes[hero],
+    yard = (q: { z: number }) =>
+      q.z > -18.3 ? 0 : q.z > -32 ? 1 : q.z > -42.5 ? 2 : 3,
+    gates = [-18, -32, -42.5];
+  let minHp = 100,
+    x = 0,
+    z = 0,
+    i = 0,
+    stuck = 0,
+    last = pos(0, 0),
+    rested = false,
+    pending = 0;
+  for (; i < 60 * 400 && g.mode === "playing"; i++) {
+    const live = g.enemies
+      .filter((e) => e.hp > 0)
+      .sort((a, b) => dist(g.p, a) - dist(g.p, b));
+    if (pending > 0) {
+      pending--;
+      if (g.state !== "dodge") g.press("dodge");
+    }
+    if (i % delay === 0) {
+      const e = live[0];
+      let goal = e ? pos(e.x, e.z) : pos(0, -50);
+      if (e?.id === 11 && !rested && yard(g.p) === 2) {
+        if (g.near === 5) {
+          g.press("save");
+          rested = true;
+        }
+        goal = pos(lamps[5].x + 1.2, lamps[5].z);
+      }
+      const py = yard(g.p),
+        ty = yard(goal);
+      if (py !== ty) {
+        const gz = gates[Math.min(py, ty)],
+          sign = ty > py ? -1 : 1;
+        goal =
+          Math.abs(g.p.x) > 0.8
+            ? pos(0, gz - sign * 1.5)
+            : pos(0, gz + sign * 2.5);
+      }
+      const d = e ? dist(e, g.p) : 99,
+        u = unit(goal.x - g.p.x, goal.z - g.p.z),
+        melee = live.find(
+          (o) =>
+            o.phase === "wind" &&
+            o.pattern !== "lunge" &&
+            o.pattern !== "volley" &&
+            dist(o, g.p) <= B[o.pattern].radius + 0.6 &&
+            o.timer <= 0.55,
+        ),
+        other =
+          live.find(
+            (o) =>
+              (o.phase === "wind" &&
+                o.pattern === "lunge" &&
+                dist(o, g.p) <= B.lunge.reach + 1.5 &&
+                o.timer <= 0.55) ||
+              (o.phase === "wind" &&
+                o.pattern === "volley" &&
+                o.timer <= 0.5) ||
+              (o.phase === "aim" && o.timer <= 0.45),
+          ) ??
+          g.arrows.find(
+            (a) =>
+              !a.grazed &&
+              dist(a, g.p) < 3.5 &&
+              (g.p.x - a.x) * a.dir.x + (g.p.z - a.z) * a.dir.z > 0,
+          ),
+        threat = melee ?? other;
+      if (skilled && threat) {
+        const dir =
+            threat && "life" in threat
+              ? threat.dir
+              : unit(g.p.x - threat.x, g.p.z - threat.z),
+          away = melee ? dir : i % 2 ? pos(-dir.z, dir.x) : pos(dir.z, -dir.x);
+        [x, z] = [away.x, away.z];
+        if (g.p.stamina >= kit.dodge.cost) {
+          g.press("dodge");
+          pending = 15;
+        }
+      } else {
+        pending = 0;
+        const wary =
+            skilled &&
+            e &&
+            (e.phase === "wind" || e.phase === "aim") &&
+            d < 3.6,
+          open =
+            !skilled ||
+            !e ||
+            e.type !== "daimyo" ||
+            ["recover", "chase", "idle"].includes(e.phase),
+          reserve = skilled ? kit.dodge.cost : 0;
+        if (g.p.hp < 60 && g.p.rations && !wary) g.press("eat");
+        else if (
+          e &&
+          open &&
+          !wary &&
+          d < kit.heavy.reach - 0.1 &&
+          g.p.stamina >= kit.heavy.cost + reserve
+        )
+          g.press("heavy");
+        else if (
+          e &&
+          open &&
+          !wary &&
+          d < kit.light.reach - 0.1 &&
+          g.p.stamina >= kit.light.cost + reserve
+        )
+          g.press("light");
+        [x, z] =
+          wary && py === ty
+            ? [-u.x, -u.z]
+            : d > 2 || py !== ty
+              ? [u.x, u.z]
+              : [0, 0];
+        if (
+          skilled &&
+          e?.type === "daimyo" &&
+          g.p.stamina < kit.dodge.cost + kit.light.cost &&
+          !wary &&
+          d < 4
+        )
+          [x, z] = [-u.x, -u.z];
+      }
+      if (e && d < 3 && !clearPath(g.p, e)) [x, z] = [-u.z, u.x];
+      if (dist(last, g.p) < 0.05 && (x || z)) stuck++;
+      else stuck = 0;
+      last = pos(g.p.x, g.p.z);
+      if (stuck > 3) [x, z] = [z, -x];
+    }
+    g.step(x, z);
+    minHp = Math.min(minHp, g.p.hp);
+  }
+  return { mode: g.mode, minHp, rations: g.p.rations, secs: i / 60 };
+}
+test("The fortress falls to any fighter who reads its tells; trading blows costs everything", () => {
+  // Reactions of 300, 400 and 500 ms. The bot is simple and can stall on
+  // a wall corner, so a stall is allowed; dying with the tells read is not.
+  for (const hero of ["ronin", "biksu", "kunoichi"] as HeroId[]) {
+    const runs = [18, 24, 30].map((delay) => siege(hero, true, delay));
+    assert.ok(
+      runs.every((r) => r.mode !== "dead"),
+      `${hero} ${JSON.stringify(runs)}`,
+    );
+    const wins = runs.filter((r) => r.mode === "won");
+    assert.ok(wins.length >= 2, `${hero} ${JSON.stringify(runs)}`);
+    assert.ok(wins.every((r) => r.minHp >= 40));
+  }
+  for (const delay of [18, 24, 30]) {
+    const naive = siege("ronin", false, delay);
+    assert.ok(
+      naive.rations === 0 && naive.minHp < 40,
+      `naive ${JSON.stringify(naive)}`,
+    );
+  }
 });

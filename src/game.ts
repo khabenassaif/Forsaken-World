@@ -14,10 +14,15 @@ import {
   clearPath,
   haunts,
   inscriptions,
+  fortSpawns,
+  daimyoHome,
+  walkable,
+  bridge,
+  inCourt,
 } from "./world";
 import { Ragdoll } from "./ragdoll";
 import { pose, place, scaleOf, toward } from "./skeleton";
-import { B } from "./balance";
+import { B, heroes, HeroId } from "./balance";
 export type Action = "echo" | "dodge" | "light" | "heavy" | "eat" | "save";
 export type Boon = "edge" | "pouch";
 export type EventFn = (what: string, v: V, n?: number) => void;
@@ -28,9 +33,9 @@ export const boonCosts: Record<Boon, number[]> = {
 /** Souls already converted into boons, which a save must account for exactly. */
 const invested = (owned: number, costs: number[]) =>
   costs.slice(0, owned).reduce((total, cost) => total + cost, 0);
-const player = () => ({
+const player = (hero: HeroId = "ronin") => ({
   ...start,
-  id: "ronin",
+  id: hero as string,
   hp: 100,
   stamina: 100,
   hunger: 100,
@@ -42,17 +47,67 @@ const player = () => ({
   pouch: 0,
   rations: B.rations,
 });
+export type Kind = "spirit" | "boss" | "archer" | "daimyo";
+/** What stands at each id: the valley's five spirits and its Guardian, then the fortress. */
+export const kindOf = (i: number): Kind =>
+  i === 5
+    ? "boss"
+    : i === 11
+      ? "daimyo"
+      : (fortSpawns.find((s) => s.id === i)?.kind ?? "spirit");
+/** The two that keep their feet when struck and fill the boss bar. */
+export const big = (e: { type: Kind }) =>
+  e.type === "boss" || e.type === "daimyo";
+/** Which figure draws a foe. */
+export const roleOf = (e: { type: Kind }) =>
+  e.type === "boss"
+    ? "guardian"
+    : e.type === "daimyo"
+      ? "daimyo"
+      : e.type === "archer"
+        ? "archer"
+        : "wraith";
+export type Pattern =
+  | "claw"
+  | "sweep"
+  | "pulse"
+  | "nodachi"
+  | "lunge"
+  | "volley";
+export type Arrow = V & {
+  dir: V;
+  /** Seconds it still flies. */
+  life: number;
+  power: number;
+  /** The daimyo's ash arrows burn a different colour. */
+  ash: boolean;
+  /** Passed through a roll: it can no longer wound. */
+  grazed: boolean;
+};
 function enemy(p: V, i: number) {
-  const type: "boss" | "spirit" = i == 5 ? "boss" : "spirit";
+  const type = kindOf(i),
+    full =
+      type === "spirit"
+        ? i === 0
+          ? B.spirit.hp
+          : B.spirit.veteran
+        : B[type].hp;
   return {
     ...p,
     home: { ...p },
     trail: [] as V[],
     id: i,
     type,
-    hp: type === "boss" ? B.boss.hp : i === 0 ? B.spirit.hp : B.spirit.veteran,
+    hp: full,
     /** Full health, to heal back to and to measure the bar against. */
-    max: type === "boss" ? B.boss.hp : i === 0 ? B.spirit.hp : B.spirit.veteran,
+    max: full,
+    /** The daimyo's stage: 0 whole, 1 with arrows, 2 in his rage. */
+    stage: 0,
+    /** A lunge in flight: seconds left, and whether it has already cut. */
+    dash: 0,
+    struck: false,
+    /** Seconds before the daimyo will lunge or loose arrows again. */
+    cool: 0,
     /** Cut but not felled: the next claw comes sooner. */
     riposte: false,
     deathAge: 0,
@@ -71,7 +126,7 @@ function enemy(p: V, i: number) {
     /** Ragdoll once it has fallen for good. */
     body: undefined as Ragdoll | undefined,
     seen: { ...p },
-    pattern: "claw" as "claw" | "sweep" | "pulse",
+    pattern: "claw" as Pattern,
     /** The place a haunt keeps to, if it is one. */
     lair: "" as "" | "grave" | "bamboo",
   };
@@ -120,6 +175,20 @@ export function fallen(e: {
     left = Math.max(0, e.timer);
   return Math.min(ease((e.span - left) / k.fall), ease(left / k.rise));
 }
+/** Where the story stands for a set of fallen foes. */
+export function quest(d: number[]) {
+  return {
+    id: "valley",
+    progress: d.length,
+    status: d.includes(11)
+      ? "complete"
+      : d.includes(5)
+        ? "fortress"
+        : d.filter((i) => i < 5).length === 5
+          ? "boss"
+          : "spirits",
+  };
+}
 export type Save = {
   schemaVersion: number;
   timestamp: number;
@@ -128,19 +197,25 @@ export type Save = {
   defeatedIds: number[];
   quest: { id: string; progress: number; status: string };
 };
-/** Lifts a Chapter I save written before boons existed, rather than discarding it. */
+/**
+ * Lifts an older save rather than discarding it: one written before boons
+ * existed, then one written before the fortress, whose Guardian may have
+ * fallen already and so now opens the way north.
+ */
 export function upgrade(a: any) {
   if (a?.schemaVersion === 1 && a.player && typeof a.player === "object")
-    return {
+    a = {
       ...a,
       schemaVersion: 2,
       player: { ...a.player, spent: 0, edge: 0, pouch: 0 },
     };
+  if (a?.schemaVersion === 2 && Array.isArray(a.defeatedIds))
+    a = { ...a, schemaVersion: 3, quest: quest(a.defeatedIds) };
   return a;
 }
 export function valid(a: any): a is Save {
   if (
-    a?.schemaVersion !== 2 ||
+    a?.schemaVersion !== 3 ||
     !Number.isFinite(a.timestamp) ||
     !Array.isArray(a.defeatedIds) ||
     !Number.isInteger(a.checkpointId) ||
@@ -148,15 +223,23 @@ export function valid(a: any): a is Save {
   )
     return false;
   const p = a.player,
-    d = a.defeatedIds,
-    n = d.length,
-    b = d.includes(5);
+    d: number[] = a.defeatedIds;
+  if (!d.every((i: any) => Number.isInteger(i) && i >= 0 && i < 12))
+    return false;
+  const n = d.length,
+    b = d.includes(5),
+    earned = (key: "xp" | "souls") =>
+      d.reduce((total, i) => total + B[kindOf(i)][key], 0),
+    q = quest(d);
   return (
-    p?.id === "ronin" &&
-    n <= 6 &&
-    d.every((i: any) => Number.isInteger(i) && i >= 0 && i < 6) &&
+    typeof p?.id === "string" &&
+    Object.hasOwn(heroes, p.id) &&
     new Set(d).size === n &&
-    (!b || n === 6) &&
+    // The Guardian rises only after the valley's five; the fortress and its
+    // lanterns open only after the Guardian.
+    (!b || d.filter((i) => i < 5).length === 5) &&
+    (b || d.every((i) => i <= 5)) &&
+    (b || a.checkpointId < 4) &&
     [p.hp, p.stamina, p.hunger].every(
       (v) => Number.isFinite(v) && v >= 0 && v <= 100,
     ) &&
@@ -166,9 +249,9 @@ export function valid(a: any): a is Save {
     Number.isFinite(p.x) &&
     Number.isFinite(p.z) &&
     dist(p, lamps[a.checkpointId]) <= 2.5 &&
-    Math.max(Math.abs(p.x), Math.abs(p.z)) <= 18 &&
+    walkable(p.x, p.z) &&
     objects.every((o) => dist(o, p) > o.r + 0.32) &&
-    p.xp === Math.min(n, 5) * B.spirit.xp + (b ? B.boss.xp : 0) &&
+    p.xp === earned("xp") &&
     Number.isInteger(p.edge) &&
     p.edge >= 0 &&
     p.edge <= B.edgeCosts.length &&
@@ -179,12 +262,11 @@ export function valid(a: any): a is Save {
     Number.isInteger(p.spent) &&
     p.spent ===
       invested(p.edge, B.edgeCosts) + invested(p.pouch, B.pouchCosts) &&
-    p.souls ===
-      Math.min(n, 5) * B.spirit.souls + (b ? B.boss.souls : 0) - p.spent &&
+    p.souls === earned("souls") - p.spent &&
     p.level === 1 + Math.floor(p.xp / B.xpPerLevel) &&
-    a.quest?.id === "valley" &&
-    a.quest.progress === Math.min(5, n) &&
-    a.quest.status === (b ? "complete" : n === 5 ? "boss" : "spirits")
+    a.quest?.id === q.id &&
+    a.quest.progress === q.progress &&
+    a.quest.status === q.status
   );
 }
 export class Game {
@@ -313,13 +395,7 @@ export class Game {
   }
   /** Knock a spirit onto its back, away from the source. A boss keeps its feet. */
   topple(e: Enemy, source: V, lie = B.knockdown.lie) {
-    if (
-      e.type !== "spirit" ||
-      e.hp <= 0 ||
-      e.phase === "down" ||
-      e.poise > 0 ||
-      veiled(e)
-    )
+    if (big(e) || e.hp <= 0 || e.phase === "down" || e.poise > 0 || veiled(e))
       return false;
     const away = unit(e.x - source.x, e.z - source.z),
       k = B.knockdown;
@@ -540,6 +616,8 @@ export class Game {
   }
   enemies = spawns.map((p, i) => haunted(enemy(p, i)));
   defeated: number[] = [];
+  /** Arrows in flight: the archers' and the daimyo's ash arrows. */
+  arrows: Arrow[] = [];
   state = "idle";
   elapsed = 0;
   dir = pos(0, -1);
@@ -563,18 +641,50 @@ export class Game {
     public move: (p: V, x: number, z: number) => void,
     public event: EventFn = () => {},
     save?: Save,
+    hero: HeroId = "ronin",
   ) {
+    // The bridge north is sealed until the Ash Guardian falls.
+    const free = move;
+    this.move = (q, x, z) => {
+      free(q, x, z);
+      if (q.z < bridge.z1 && this.sealed) q.z = bridge.z1;
+    };
+    this.p = player(hero);
     if (save && valid(save)) {
       this.p = { ...save.player };
       this.checkpoint = save.checkpointId;
       this.defeated = [...save.defeatedIds];
       this.enemies = this.enemies.filter((e) => !this.defeated.includes(e.id));
-      if (this.defeated.length == 5) this.enemies.push(enemy(altar, 5));
-      if (this.defeated.length == 6) this.mode = "won";
+      this.rouse();
+      if (this.defeated.includes(11)) this.mode = "won";
     }
   }
+  /** The chosen fighter's weapon and footwork. */
+  get kit() {
+    return heroes[this.p.id as HeroId] ?? heroes.ronin;
+  }
+  get sealed() {
+    return !this.defeated.includes(5);
+  }
+  /**
+   * Foes that appear as the story moves on: the Guardian once the valley's
+   * five have fallen, the fortress and its daimyo once the Guardian has.
+   */
+  rouse() {
+    const d = this.defeated,
+      have = (id: number) =>
+        d.includes(id) || this.enemies.some((e) => e.id === id);
+    if (d.filter((i) => i < 5).length === 5 && !have(5))
+      this.enemies.push(enemy(altar, 5));
+    if (!d.includes(5)) return;
+    for (const s of fortSpawns)
+      if (!have(s.id)) this.enemies.push(enemy(s.at, s.id));
+    if (!have(11)) this.enemies.push(enemy(daimyoHome, 11));
+  }
   get near() {
-    return lamps.findIndex((s) => dist(s, this.p) <= 2.48);
+    return lamps.findIndex(
+      (s, i) => dist(s, this.p) <= 2.48 && (i < 4 || !this.sealed),
+    );
   }
   get needsRation() {
     return this.p.hp < 100 || this.p.hunger <= 99;
@@ -624,7 +734,9 @@ export class Game {
   get guidance() {
     const exhausted =
       this.p.hp < 40 || (this.p.rations === 0 && this.p.hunger < 25);
-    const candidates = exhausted ? lamps : this.enemies.filter((e) => e.hp > 0);
+    const candidates = exhausted
+      ? lamps.filter((_, i) => i < 4 || !this.sealed)
+      : this.enemies.filter((e) => e.hp > 0);
     const target = [...candidates].sort(
       (a, b) => dist(a, this.p) - dist(b, this.p),
     )[0];
@@ -647,34 +759,36 @@ export class Game {
       direction: compass[(Math.round(angle / (Math.PI / 4)) + 8) % 8],
       label: exhausted
         ? "Lentera"
-        : "type" in target && target.type === "boss"
-          ? "Ash Guardian"
-          : "Roh terdekat",
+        : !("type" in target)
+          ? "Lentera"
+          : target.type === "boss"
+            ? "Ash Guardian"
+            : target.type === "daimyo"
+              ? "Daimyo Terkutuk"
+              : target.type === "archer"
+                ? "Pemanah roh"
+                : "Roh terdekat",
     };
   }
   get invincible() {
+    const roll = this.kit.dodge;
     return (
       this.hurtGrace > 0 ||
       (this.state == "dodge" &&
-        this.elapsed >= B.dodge.start &&
-        this.elapsed < B.dodge.start + B.dodge.active)
+        this.elapsed >= roll.start &&
+        this.elapsed < roll.start + roll.active)
     );
   }
   snapshot(): Save {
-    const n = this.defeated.length,
-      player = { ...this.p };
+    const player = { ...this.p };
     if (this.mode == "won") Object.assign(player, start);
     return {
-      schemaVersion: 2,
+      schemaVersion: 3,
       timestamp: Date.now(),
       checkpointId: this.mode == "won" ? 0 : this.checkpoint,
       player,
       defeatedIds: [...this.defeated],
-      quest: {
-        id: "valley",
-        progress: Math.min(n, 5),
-        status: n === 6 ? "complete" : n === 5 ? "boss" : "spirits",
-      },
+      quest: quest(this.defeated),
     };
   }
   press(a: Action) {
@@ -729,7 +843,7 @@ export class Game {
       this.event("save", p);
       return;
     }
-    let skill = B[a];
+    let skill = this.kit[a];
     if (p.stamina < skill.cost) return this.event("tired", p);
     // A light cut pressed as the last one ends chains into the next stroke.
     this.combo = a === "light" && this.chain > 0 ? (this.combo + 1) % 3 : 0;
@@ -748,7 +862,7 @@ export class Game {
             e.hp > 0 &&
             e.phase !== "return" &&
             !veiled(e) &&
-            dist(e, p) < B[a].reach + 0.5 &&
+            dist(e, p) < this.kit[a].reach + 0.5 &&
             clearPath(p, e),
         )
         .sort((a, b) => dist(a, p) - dist(b, p))[0];
@@ -757,8 +871,10 @@ export class Game {
     this.event(a, p, a === "light" ? this.combo : undefined);
   }
   strike(a: "light" | "heavy") {
-    let s = B[a],
+    let s = this.kit[a],
       p = this.p;
+    // The monk's heavy blow spins the staff all the way round.
+    const round = a === "heavy" && this.kit.heavy.round;
     if (this.elapsed + 1e-8 < s.start || this.elapsed >= s.start + s.active)
       return;
     for (let e of [...this.enemies]) {
@@ -770,7 +886,8 @@ export class Game {
         veiled(e) ||
         d > s.reach ||
         !clearPath(p, e) ||
-        (e.x - p.x) * this.dir.x + (e.z - p.z) * this.dir.z < 0.12 * d
+        (!round &&
+          (e.x - p.x) * this.dir.x + (e.z - p.z) * this.dir.z < 0.12 * d)
       )
         continue;
       this.hit.add(e.id);
@@ -792,7 +909,7 @@ export class Game {
     impact: "light" | "heavy" | "echo",
     facing: V = e.dir,
   ) {
-    const role = e.type === "boss" ? "guardian" : "wraith",
+    const role = roleOf(e),
       scale = scaleOf(role),
       // The body starts already thrown back from where the blow came.
       rig = pose(role, {
@@ -803,7 +920,7 @@ export class Game {
         hitFrom: toward(e.dir, -away.x, -away.z),
       }),
       joints = place(rig.joints, e, e.dir, scale, height(e.x, e.z)),
-      heavy = e.type === "boss" ? 0.45 : 1,
+      heavy = big(e) ? 0.45 : 1,
       force = B.ragdoll.push[impact] * heavy,
       // Struck on the flank, the body turns as it goes down.
       flank = facing.x * away.z - facing.z * away.x;
@@ -827,6 +944,7 @@ export class Game {
       push = from ? Math.min(B.ragdoll.push.heavy, 1.6 + force * 0.08) : 0.5,
       flank = facing.x * away.z - facing.z * away.x,
       rig = pose("hero", {
+        twin: this.p.id === "kunoichi",
         t: 0,
         walk: 0,
         gait: 0,
@@ -896,15 +1014,22 @@ export class Game {
       e.enraged = true;
       this.event("enrage", e);
     }
+    // The daimyo takes up his arrows at two thirds, and rages at one third.
+    if (e.type === "daimyo" && e.hp > 0)
+      while (e.stage < 2 && e.hp <= e.max * B.daimyo.stages[e.stage]) {
+        e.stage++;
+        e.enraged = e.stage === 2;
+        this.event("stage", e, e.stage);
+      }
     const away = unit(e.x - source.x, e.z - source.z);
-    const force = B.knockback[impact] * (e.type === "boss" ? 0.25 : 1);
+    const force = B.knockback[impact] * (big(e) ? 0.25 : 1);
     e.recoil = pos(away.x * force, away.z * force);
     this.hitstop = Math.max(this.hitstop, B.hitstop[impact]);
     e.flash = 0.13;
     this.event("hit", e, power);
     // A downed spirit takes the blow where it lies; nothing keeps it down longer.
     if (e.hp > 0 && e.type === "spirit") e.riposte = true;
-    if (e.hp > 0 && e.type === "spirit" && e.phase !== "down") {
+    if (e.hp > 0 && !big(e) && e.phase !== "down") {
       if (impact !== "echo" || !this.topple(e, source)) {
         e.phase = "stagger";
         e.timer = B.spiritStagger;
@@ -936,11 +1061,16 @@ export class Game {
       p.level = 1 + Math.floor(p.xp / B.xpPerLevel);
       this.event("kill", e, B[e.type].xp);
       if (p.level > previousLevel) this.event("level", p, p.level);
-      if (e.type == "boss") {
+      if (e.type === "daimyo") {
         this.mode = "won";
+        this.arrows = [];
         this.event("won", p);
-      } else if (this.defeated.length == 5) {
-        this.enemies.push(enemy(altar, 5));
+      } else if (e.type === "boss") {
+        // The seal on the bridge breaks and the fortress wakes.
+        this.rouse();
+        this.event("seal", pos(0, bridge.z1));
+      } else if (e.id < 5 && this.defeated.filter((i) => i < 5).length === 5) {
+        this.rouse();
         this.hit.add(5);
         this.event("boss", altar);
       }
@@ -961,6 +1091,7 @@ export class Game {
       d = dist(p, e);
     }
     e.timer -= t;
+    e.cool = Math.max(0, e.cool - t);
     e.patience = Math.max(0, e.patience - t);
     e.poise = Math.max(0, e.poise - t);
     if (e.phase === "down") {
@@ -1004,7 +1135,12 @@ export class Game {
     if (
       (e.phase === "chase" || e.phase === "circle") &&
       (d > def.aggro + B.enemyDisengageMargin ||
-        dist(e, e.home) > (e.type === "boss" ? B.bossLeash : B.spiritLeash) ||
+        dist(e, e.home) >
+          (e.type === "boss"
+            ? B.bossLeash
+            : e.type === "daimyo"
+              ? B.daimyoLeash
+              : B.spiritLeash) ||
         e.trail.length >= 64)
     ) {
       e.phase = "return";
@@ -1015,6 +1151,8 @@ export class Game {
         e.hp = e.max;
         e.riposte = false;
         e.enraged = false;
+        e.stage = 0;
+        e.dash = 0;
         e.phase = rest(e);
         e.timer = 0;
         e.turn = 0;
@@ -1030,7 +1168,46 @@ export class Game {
       return;
     }
     if (e.phase === "stagger" && e.timer > 0) return;
+    // A lunge in flight: the daimyo crosses the ground in a straight line and
+    // cuts whatever it passes, once.
+    if (e.phase === "dash") {
+      const step = Math.min(e.dash, t) * B.lunge.speed;
+      e.dash = Math.max(0, e.dash - t);
+      this.move(e, e.dir.x * step, e.dir.z * step);
+      if (!e.struck && dist(e, p) <= B.lunge.radius + 0.35) {
+        e.struck = true;
+        this.hurt(B.lunge.power, e);
+      }
+      if (e.dash <= 0) {
+        e.phase = "recover";
+        e.timer = B.lunge.rest * (e.enraged ? B.daimyo.rageRest : 1);
+      }
+      return;
+    }
+    // An archer's aim follows the ronin, then holds still just before it looses.
+    if (e.phase === "aim") {
+      if (e.timer > B.arrow.lock) e.dir = unit(p.x - e.x, p.z - e.z);
+      if (e.timer <= 0) {
+        this.loose(e, e.dir, B.arrow.power, false);
+        e.phase = "recover";
+        e.timer = B.arrow.rest;
+      }
+      return;
+    }
     if (e.phase == "wind") {
+      if (e.timer <= 0 && e.pattern === "lunge") {
+        e.phase = "dash";
+        e.dash = B.lunge.reach / B.lunge.speed;
+        e.struck = false;
+        this.event("lunge", e);
+        return;
+      }
+      if (e.timer <= 0 && e.pattern === "volley") {
+        this.volley(e);
+        e.phase = "recover";
+        e.timer = a.rest * (e.enraged ? B.daimyo.rageRest : 1);
+        return;
+      }
       if (e.timer <= 0) {
         this.event("impact", e, a.radius);
         if (
@@ -1041,12 +1218,22 @@ export class Game {
         )
           this.hurt(a.power, e);
         e.phase = "recover";
-        e.timer = a.rest * (e.enraged ? B.boss.rageRest : 1);
+        e.timer =
+          a.rest *
+          (!e.enraged
+            ? 1
+            : e.type === "daimyo"
+              ? B.daimyo.rageRest
+              : B.boss.rageRest);
       }
       return;
     }
     if (e.phase == "recover" && e.timer > 0) return;
-    if (d <= def.aggro && clearPath(e, p)) {
+    // The daimyo keeps to his courtyard: the duel begins inside the inner
+    // gate, and once begun a roll back through it does not end it.
+    const watched =
+      e.type !== "daimyo" || e.phase !== "idle" || inCourt(p.x, p.z);
+    if (d <= def.aggro && clearPath(e, p) && watched) {
       e.patience = B.losPatience;
       e.seen = pos(p.x, p.z);
     } else {
@@ -1057,7 +1244,8 @@ export class Game {
         (e.phase === "chase" ||
           e.phase === "stagger" ||
           e.phase === "circle") &&
-        d <= def.aggro + B.enemyDisengageMargin;
+        d <= def.aggro + B.enemyDisengageMargin &&
+        watched;
       if (!searching) {
         if (
           e.phase === "chase" ||
@@ -1065,7 +1253,10 @@ export class Game {
           e.phase === "circle"
         )
           e.phase = "return";
-        else e.phase = "idle";
+        // The daimyo never waits outside his courtyard: he goes back to it.
+        else
+          e.phase =
+            e.type === "daimyo" && dist(e, e.home) > 0.5 ? "return" : "idle";
         return;
       }
       e.phase = "chase";
@@ -1078,19 +1269,14 @@ export class Game {
       return;
     }
     e.dir = unit(p.x - e.x, p.z - e.z);
+    if (e.type === "archer") return this.shoot(e, d);
     // One spirit strikes at a time; the rest wait their turn at a distance.
-    const waiting = e.type === "spirit" && this.attackers(e) >= B.attackers;
+    const waiting = e.type === "spirit" && this.attackers(e) >= B.attackers,
+      pattern = waiting ? null : this.choose(e, d);
     if (waiting && d < B.circle.radius + 0.9) this.circle(e, d);
-    else if (d <= (e.id === 5 ? 2.35 : 1.52)) {
+    else if (pattern) {
       e.phase = "wind";
-      e.pattern =
-        e.id !== 5
-          ? "claw"
-          : e.enraged
-            ? (["sweep", "claw", "pulse"] as const)[e.turn++ % 3]
-            : e.turn++ % 2
-              ? "pulse"
-              : "sweep";
+      e.pattern = pattern;
       e.timer = e.riposte ? B.claw.riposte : B[e.pattern].wind;
       if (e.riposte) this.event("riposte", e);
       e.riposte = false;
@@ -1102,6 +1288,113 @@ export class Game {
       }
       this.advance(e, def.speed * t);
     }
+  }
+  /** The blow a foe in reach starts now, or null to keep closing in. */
+  choose(e: Enemy, d: number): Pattern | null {
+    if (e.type === "spirit") return d <= 1.52 ? "claw" : null;
+    if (e.type === "boss")
+      return d > 2.35
+        ? null
+        : e.enraged
+          ? (["sweep", "claw", "pulse"] as const)[e.turn++ % 3]
+          : e.turn++ % 2
+            ? "pulse"
+            : "sweep";
+    // The daimyo cuts up close, lunges across the middle distance, and once
+    // he has taken up his arrows answers distance with a fan of them. In his
+    // rage he follows a sweep with a lunge even up close.
+    if (d <= 2.7) return e.stage === 2 && e.turn++ % 2 ? "lunge" : "nodachi";
+    if (e.cool > 0) return null;
+    if (d <= 6.5) {
+      e.cool = 2.4;
+      return "lunge";
+    }
+    if (e.stage >= 1 && d <= B.volley.radius - 1) {
+      e.cool = 3;
+      return "volley";
+    }
+    return null;
+  }
+  /**
+   * An archer holds the middle distance: it backs away from a ronin who
+   * comes close, walks in on one who stays far, and between the two it aims.
+   * Backed against a wall it shoots from where it stands.
+   */
+  shoot(e: Enemy, d: number) {
+    const k = B.archer;
+    if (d < k.near) {
+      const face = e.dir,
+        before = pos(e.x, e.z),
+        step = k.speed * B.step;
+      e.phase = "kite";
+      e.dir = pos(-face.x, -face.z);
+      this.advance(e, step);
+      e.dir = face;
+      if (dist(before, e) < step * 0.3) this.aim(e);
+      return;
+    }
+    if (d > k.far) {
+      e.phase = "chase";
+      if (dist(e, e.trail.at(-1) ?? e.home) >= 0.75)
+        e.trail.push(pos(e.x, e.z));
+      this.advance(e, k.speed * B.step);
+      return;
+    }
+    this.aim(e);
+  }
+  aim(e: Enemy) {
+    e.phase = "aim";
+    e.timer = B.arrow.aim;
+    this.event("aim", e);
+  }
+  /** An arrow leaves the bow (or the daimyo's blade) along `dir`. */
+  loose(from: V, dir: V, power: number, ash: boolean) {
+    this.arrows.push({
+      x: from.x + dir.x * 0.6,
+      z: from.z + dir.z * 0.6,
+      dir: pos(dir.x, dir.z),
+      life: B.arrow.range / B.arrow.speed,
+      power,
+      ash,
+      grazed: false,
+    });
+    this.event("loose", from);
+  }
+  /** The daimyo's fan of ash arrows, centred on where the ronin stands. */
+  volley(e: Enemy) {
+    const v = B.volley,
+      base = Math.atan2(e.dir.z, e.dir.x);
+    for (let k = 0; k < v.arrows; k++) {
+      const a = base + (k / (v.arrows - 1) - 0.5) * 2 * v.spread;
+      this.loose(e, pos(Math.cos(a), Math.sin(a)), v.power, true);
+    }
+    this.event("volley", e);
+  }
+  /**
+   * Arrows fly straight until they find the ronin, a wall, a trunk or the
+   * end of their flight. One that passes through a roll is spent.
+   */
+  fly() {
+    const t = B.step,
+      p = this.p;
+    this.arrows = this.arrows.filter((a) => {
+      a.x += a.dir.x * B.arrow.speed * t;
+      a.z += a.dir.z * B.arrow.speed * t;
+      a.life -= t;
+      if (a.life <= 0) return false;
+      if (objects.some((o) => dist(o, a) < o.r)) {
+        this.event("thunk", a);
+        return false;
+      }
+      if (a.grazed || dist(a, p) > 0.5 || this.mode !== "playing") return true;
+      if (this.invincible) {
+        a.grazed = true;
+        return true;
+      }
+      this.hurt(a.power, pos(a.x - a.dir.x, a.z - a.dir.z));
+      this.event("pierce", a);
+      return false;
+    });
   }
   /**
    * A haunt that has shown itself knows where the ronin stands, so it goes
@@ -1152,6 +1445,7 @@ export class Game {
       p: { ...this.p, ...blend(this.p) },
       enemies: this.enemies.map((enemy) => ({ ...enemy, ...blend(enemy) })),
       shades: this.shades.map((shade) => ({ ...shade, ...blend(shade) })),
+      arrows: this.arrows.map((arrow) => ({ ...arrow, ...blend(arrow) })),
     });
   }
   step(x = 0, z = 0) {
@@ -1172,7 +1466,12 @@ export class Game {
     this.body?.step();
     if (this.mode != "playing") return;
     this.previous.clear();
-    for (const entity of [this.p, ...this.enemies, ...this.shades]) {
+    for (const entity of [
+      this.p,
+      ...this.enemies,
+      ...this.shades,
+      ...this.arrows,
+    ]) {
       this.previous.set(entity, pos(entity.x, entity.z));
     }
     const dt = B.step,
@@ -1204,13 +1503,14 @@ export class Game {
     this.elapsed += dt;
     let a = this.state;
     if (a === "move" || a === "idle") {
-      const top = this.walking && !this.inCombat ? B.walk : B.speed,
+      const kit = this.kit,
+        top = this.walking && !this.inCombat ? B.walk : kit.speed,
         target = pos(m.x * top * strength, m.z * top * strength);
       const dx = target.x - this.velocity.x,
         dz = target.z - this.velocity.z;
       const change = Math.hypot(dx, dz);
       const limit =
-        (B.speed * dt) / (x || z ? B.accelerationTime : B.decelerationTime);
+        (kit.speed * dt) / (x || z ? B.accelerationTime : B.decelerationTime);
       if (change > 0) {
         const factor = Math.min(1, limit / change);
         this.velocity.x += dx * factor;
@@ -1224,18 +1524,20 @@ export class Game {
       if (this.staminaDelay <= 1e-8)
         p.stamina = clamp(p.stamina + B.regen * dt);
     } else if (a == "light" || a == "heavy" || a == "dodge") {
+      const kit = this.kit;
       if (a === "dodge") {
-        let n = Math.min(dt, B.dodge.end - this.elapsed + dt) * B.dodge.speed;
+        let n =
+          Math.min(dt, kit.dodge.end - this.elapsed + dt) * kit.dodge.speed;
         this.move(p, this.dir.x * n, this.dir.z * n);
       } else this.strike(a);
-      if (this.elapsed + 1e-8 >= B[a].end) {
+      if (this.elapsed + 1e-8 >= kit[a].end) {
         this.state = "idle";
         if (a === "light") this.chain = B.comboWindow;
       } else if (
         a !== "dodge" &&
         this.queue === "dodge" &&
-        this.elapsed >= B[a].start + B[a].active &&
-        p.stamina >= B.dodge.cost
+        this.elapsed >= kit[a].start + kit[a].active &&
+        p.stamina >= kit.dodge.cost
       ) {
         // Recovery frames cancel into a dodge so a telegraph stays answerable.
         this.queue = null;
@@ -1267,5 +1569,6 @@ export class Game {
       (this.intro > 0 || (this.age >= 0 && this.age < B.echo.emerge));
     for (let e of this.enemies)
       if (e.hp > 0 && this.mode == "playing") this.ai(e, hold);
+    if (this.mode === "playing") this.fly();
   }
 }

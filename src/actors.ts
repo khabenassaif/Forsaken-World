@@ -55,6 +55,10 @@ export type Look = {
   side?: number;
   /** Ground velocity: hems, sleeves and the scarf trail behind it. */
   drift?: { x: number; z: number };
+  /** Which fighter a hero or an echo is: it sets the gear and the weapon. */
+  kind?: "ronin" | "biksu" | "kunoichi";
+  /** How far an archer has drawn its string, 0..1. */
+  draw?: number;
 };
 // Moonlight comes from high behind the left shoulder of the view.
 const moon = { x: -0.45, y: 0.62, z: -0.64 };
@@ -105,11 +109,29 @@ export function figure(
   const hero = role === "hero",
     echo = role === "echo",
     boss = role === "guardian",
+    lord = role === "daimyo",
+    bow = role === "archer",
+    kind = look.kind ?? "ronin",
+    monk = (hero || echo) && kind === "biksu",
+    shinobi = (hero || echo) && kind === "kunoichi",
     s = scaleOf(role);
-  const ink = hero ? 0xbed8ea : echo ? 0xff405f : boss ? 0xee6541 : 0x867ea5;
-  const edge = hero ? 0xf6ffff : echo ? 0xff9caa : boss ? 0xffdb89 : 0xc4bbee;
-  const dark = hero ? 0x4e6895 : echo ? 0xa11433 : boss ? 0x98422d : 0x56476c;
-  const accent = hero ? 0x78e4ff : echo ? 0xffede8 : 0xff5951;
+  // Each figure's ink, highlight, shadow and eye colour. The monk wears
+  // saffron, the kunoichi indigo; echoes stay red whoever cast them.
+  const [ink, edge, dark, accent] = echo
+    ? [0xff405f, 0xff9caa, 0xa11433, 0xffede8]
+    : monk
+      ? [0xe0a95c, 0xfff1d2, 0x8a5230, 0xffd98a]
+      : shinobi
+        ? [0x7e6cb8, 0xeee6ff, 0x30284f, 0xff7ab8]
+        : hero
+          ? [0xbed8ea, 0xf6ffff, 0x4e6895, 0x78e4ff]
+          : boss
+            ? [0xee6541, 0xffdb89, 0x98422d, 0xff5951]
+            : lord
+              ? [0x8a2f36, 0xffcf6a, 0x2c1519, 0xff3b30]
+              : bow
+                ? [0x6f9c8e, 0xc9f2e0, 0x34524a, 0x9dffd0]
+                : [0x867ea5, 0xc4bbee, 0x56476c, 0xff5951];
   const collapse = clamp(dissolve, 0, 1),
     ash = echo ? 0xd75676 : 0x3a3446;
   const root = J[PELVIS],
@@ -394,6 +416,30 @@ export function figure(
         0.08,
       );
   }
+  if (lord)
+    // Sode: lacquered plates hang over each shoulder, laced in gold.
+    for (const [sh, sign] of [
+      [J[SHOULDER_L], -1],
+      [J[SHOULDER_R], 1],
+    ] as const)
+      for (let row = 0; row < 5; row++)
+        for (let c = -2; c <= 2; c++)
+          glyph(
+            add(
+              sh,
+              add(
+                add(
+                  mul(right, sign * (0.1 + row * 0.02) * s),
+                  mul(fwd, c * 0.06 * s),
+                ),
+                v3(0, (0.05 - row * 0.075) * s, 0),
+              ),
+            ),
+            row === 0 ? "=" : "#",
+            row % 2 ? 0xd9a24a : ink,
+            0.12,
+            1.05,
+          );
   // Head: a dome over the collar, eyes toward its facing, then hat or horns.
   const hd = norm(sub(J[HEAD], neck)),
     ref = look.face ? cross(hd, look.face) : right,
@@ -421,7 +467,134 @@ export function figure(
       0.155,
       1.5,
     );
-  if (hero || echo) {
+  if ((hero || echo) && monk) {
+    // A white cloth wraps the monk's head and shoulders; prayer beads hang
+    // at his chest.
+    for (let i = 0; i < 8; i++)
+      ring(
+        add(base, mul(hd, (0.02 + i * 0.05) * s)),
+        hr,
+        hf,
+        0.215 * Math.sqrt(1 - (i / 9) ** 2) + 0.01,
+        0.21 * Math.sqrt(1 - (i / 9) ** 2) + 0.01,
+        i === 3 ? 0xd8d2c4 : 0xf2eee2,
+        "=~=",
+        16,
+        0.112,
+      );
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      glyph(
+        add(
+          neck,
+          add(
+            add(
+              mul(right, Math.cos(a) * 0.17 * s),
+              mul(fwd, (0.1 + Math.sin(a) * 0.09) * s),
+            ),
+            v3(0, (-0.12 - 0.1 * Math.max(0, Math.sin(a))) * s, 0),
+          ),
+        ),
+        "o",
+        i % 5 ? 0x5a3424 : 0xffd98a,
+        0.075,
+      );
+    }
+  } else if ((hero || echo) && shinobi) {
+    // A close hood, and a long tail of cloth that streams from its crown.
+    for (let i = 0; i < 9; i++)
+      ring(
+        add(base, mul(hd, (0.02 + i * 0.047) * s)),
+        hr,
+        hf,
+        0.205 * Math.sqrt(1 - (i / 10) ** 2) + 0.008,
+        0.2 * Math.sqrt(1 - (i / 10) ** 2) + 0.008,
+        i === 2 ? ink : dark,
+        "#=M",
+        16,
+        0.11,
+      );
+    const crown = add(base, mul(hd, 0.34 * s));
+    for (let i = 0; i < 18; i++) {
+      const f = i / 17;
+      glyph(
+        add(
+          crown,
+          add(
+            mul(fwd, (-0.08 - 0.62 * f) * s),
+            v3(
+              (Math.sin(f * 6 + t * 4) * 0.06 * f - dragX * f * f * 0.1) * s,
+              (-0.08 - 0.5 * f * f + 0.04 * Math.sin(f * 7 - t * 5)) * s,
+              -dragZ * f * f * 0.1 * s,
+            ),
+          ),
+        ),
+        i % 3 ? "~" : "=",
+        echo ? edge : 0xff7ab8,
+        0.1,
+      );
+    }
+  } else if (lord) {
+    // Kabuto: a flared neck guard, the bowl, and a golden crescent crest.
+    for (let j = 0; j < 4; j++)
+      ring(
+        add(base, mul(hd, (0.05 - 0.04 * j) * s)),
+        hr,
+        hf,
+        0.24 + 0.05 * j,
+        0.24 + 0.05 * j,
+        j === 3 ? edge : dark,
+        "=#=",
+        22 + j * 3,
+        0.11,
+      );
+    for (let i = 0; i < 6; i++)
+      ring(
+        add(base, mul(hd, (0.2 + i * 0.04) * s)),
+        hr,
+        hf,
+        0.22 - i * 0.025,
+        0.22 - i * 0.025,
+        i === 0 ? edge : ink,
+        "#=",
+        18,
+        0.11,
+      );
+    for (const sign of [-1, 1])
+      for (let i = 0; i < 9; i++) {
+        const f = i / 8;
+        glyph(
+          add(
+            base,
+            add(
+              add(
+                mul(hr, sign * (0.05 + 0.3 * f) * s),
+                mul(hd, (0.34 + 0.32 * f * f) * s),
+              ),
+              mul(hf, 0.17 * s),
+            ),
+          ),
+          f > 0.8 ? "^" : "/",
+          0xffd36a,
+          0.13,
+          1.6,
+        );
+      }
+  } else if (bow) {
+    // A ragged hood that hangs past the shoulders.
+    for (let i = 0; i < 7; i++)
+      ring(
+        add(base, mul(hd, (0.04 + i * 0.05) * s)),
+        hr,
+        hf,
+        0.23 * Math.sqrt(1 - (i / 8) ** 2) + 0.02,
+        0.22 * Math.sqrt(1 - (i / 8) ** 2) + 0.02,
+        i === 0 ? edge : ink,
+        "/=\\",
+        16,
+        0.112,
+      );
+  } else if (hero || echo) {
     for (let j = 0; j <= 6; j++)
       ring(
         add(base, mul(hd, (0.262 + 0.045 * j) * s)),
@@ -479,11 +652,72 @@ export function figure(
           0.145,
         );
   }
-  if (armed(role)) {
+  if (armed(role) && monk) {
+    // Bo staff: a long pole held through the sword hand, capped in iron.
+    const hand = J[HAND_R],
+      bd = norm(blade);
+    for (let i = 0; i <= 30; i++) {
+      const f = -0.85 + (i / 30) * 1.95,
+        cap = i < 2 || i > 28;
+      glyph(
+        add(hand, mul(bd, f * s)),
+        cap ? "#" : "|",
+        cap ? 0xb8c0c8 : 0xb08a5a,
+        0.12,
+        cap ? 1.2 : 0.95,
+      );
+    }
+  } else if (armed(role) && shinobi) {
+    // Twin tanto: a short straight blade forward in the right hand, the
+    // left one held reversed along the forearm.
+    const tanto = (hand: P3, d: P3) => {
+      for (let i = 0; i < 3; i++)
+        glyph(add(hand, mul(d, (-0.1 + i * 0.045) * s)), "#", dark, 0.11);
+      glyph(add(hand, mul(d, 0.05 * s)), "=", accent, 0.11);
+      for (let i = 0; i < 9; i++)
+        glyph(add(hand, mul(d, (0.09 + (i / 8) * 0.36) * s)), "/", edge, 0.12);
+    };
+    tanto(J[HAND_R], norm(blade));
+    tanto(J[HAND_L], norm(sub(J[ELBOW_L], J[HAND_L])));
+  } else if (bow) {
+    // A tall bow in the left hand, upright across the line of fire. Drawn,
+    // its string runs from both tips back to the right hand.
+    const hand = J[HAND_L],
+      pull = clamp(look.draw ?? 0, 0, 1),
+      tip = (sign: number) =>
+        add(hand, add(mul(up, sign * 0.62 * s), mul(fwd, -0.1 * s)));
+    for (let i = 0; i <= 18; i++) {
+      const f = i / 18 - 0.5,
+        bulge = 0.16 * (1 - 4 * f * f);
+      glyph(
+        add(hand, add(mul(up, f * 1.24 * s), mul(fwd, bulge * s))),
+        Math.abs(f) > 0.42 ? "(" : "|",
+        0x9a7a52,
+        0.11,
+      );
+    }
+    for (const sign of [-1, 1]) {
+      const from = tip(sign),
+        to = pull > 0.05 ? J[HAND_R] : mix(tip(-1), tip(1), 0.5);
+      for (let i = 1; i < 7; i++)
+        glyph(mix(from, to, i / 7), ".", edge, 0.07, 1.2);
+    }
+    if (pull > 0.05)
+      for (let i = 0; i < 9; i++)
+        glyph(
+          add(J[HAND_R], mul(fwd, (i / 8) * 0.72 * s)),
+          i === 8 ? ">" : "-",
+          i === 8 ? accent : 0xd9e2d0,
+          0.1,
+          1.3,
+        );
+  } else if (armed(role)) {
     // Katana: wrapped hilt, guard, then a long edge with a slight curve.
+    // The daimyo's nodachi is half again as long and glows at the edge.
     const hand = J[HAND_R],
       bd = norm(blade),
-      [bu] = across(bd, up);
+      [bu] = across(bd, up),
+      length = lord ? 1.45 : 0.95;
     for (let i = 0; i < 6; i++)
       glyph(add(hand, mul(bd, (-0.18 + i * 0.045) * s)), "#", dark, 0.12);
     for (const j of [-1, 0, 1])
@@ -493,16 +727,18 @@ export function figure(
         accent,
         0.11,
       );
-    for (let i = 0; i < 24; i++) {
-      const f = i / 23;
+    const n = lord ? 34 : 24;
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1);
       glyph(
         add(
           hand,
-          add(mul(bd, (0.12 + f * 0.95) * s), mul(bu, 0.05 * f * f * s)),
+          add(mul(bd, (0.12 + f * length) * s), mul(bu, 0.05 * f * f * s)),
         ),
         "/",
-        edge,
+        lord && i % 3 === 0 ? 0xff6a4a : edge,
         0.127,
+        lord ? 1.25 : 1,
       );
     }
     if (grip && hero) {

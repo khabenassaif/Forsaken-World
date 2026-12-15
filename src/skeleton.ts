@@ -5,7 +5,13 @@
 import { V } from "./world";
 
 export type P3 = { x: number; y: number; z: number };
-export type Role = "hero" | "echo" | "wraith" | "guardian";
+export type Role =
+  | "hero"
+  | "echo"
+  | "wraith"
+  | "guardian"
+  | "archer"
+  | "daimyo";
 export const PELVIS = 0,
   CHEST = 1,
   NECK = 2,
@@ -46,10 +52,15 @@ export const scaleOf = (role: Role) =>
     ? 1
     : role === "guardian"
       ? 1.46
-      : role === "echo"
-        ? 0.88
-        : 0.84;
-export const armed = (role: Role) => role !== "wraith";
+      : role === "daimyo"
+        ? 1.58
+        : role === "echo"
+          ? 0.88
+          : role === "archer"
+            ? 0.9
+            : 0.84;
+/** Carries a blade; spirits fight with claws and archers with a bow. */
+export const armed = (role: Role) => role !== "wraith" && role !== "archer";
 
 type Build = {
   pelvis: number;
@@ -84,6 +95,8 @@ const builds: Record<Role, Build> = {
   hero: human,
   echo: human,
   guardian: { ...human, hunch: 0.05 },
+  daimyo: { ...human, hunch: 0.02, shoulder: 0.3 },
+  archer: { ...human, upper: 0.36, fore: 0.37, hunch: 0.16, pelvis: 0.88 },
   wraith: { ...human, upper: 0.4, fore: 0.43, hunch: 0.34, pelvis: 0.86 },
 };
 
@@ -97,7 +110,14 @@ export type ActKind =
   | "sweep"
   | "sweepRest"
   | "pulse"
-  | "pulseRest";
+  | "pulseRest"
+  | "lunge"
+  | "dash"
+  | "lungeRest"
+  | "volley"
+  | "volleyRest"
+  | "aim"
+  | "aimRest";
 export type Act = { kind: ActKind; p: number; combo?: number };
 export type Motion = {
   /** Seconds, for breathing and idle sway. */
@@ -131,6 +151,8 @@ export type Motion = {
   side?: number;
   /** Holds a small flame in the off hand. */
   torch?: boolean;
+  /** A blade in each hand: the off hand never joins the hilt. */
+  twin?: boolean;
 };
 export type Rig = {
   joints: P3[];
@@ -241,6 +263,12 @@ const sweepKeys: Key[] = [
   key(v3(0.55, 1.1, -0.42), v3(0.6, 0.05, -0.8), -0.9, 0.2, 0, 0.12),
   key(v3(-0.5, 1.15, 0.42), v3(-0.92, 0, 0.38), 0.9, 0.12, 1, 0.2),
 ];
+// The daimyo's lunge: blade drawn back level at the hip, then driven
+// straight ahead with the whole body behind it.
+const thrustKeys: Key[] = [
+  key(v3(0.42, 1.12, -0.42), v3(0.12, 0.05, 1), -0.55, 0.22, 0, 0.12),
+  key(v3(0.12, 1.2, 0.86), v3(0, -0.04, 1), 0.2, 0.18, 1, 0.3),
+];
 const slamKeys: Key[] = [
   key(v3(0.02, 2.2, -0.02), v3(0, 0.6, -0.8), 0, 0, 0, -0.16),
   key(v3(0.02, 0.72, 0.74), v3(0, -0.72, 0.69), 0, 0.28, 1, 0.5),
@@ -299,6 +327,18 @@ export function pose(role: Role, m: Motion): Rig {
         p < 0.4
           ? blend(slamKeys[0], slamKeys[1], smooth(p / 0.1))
           : blend(slamKeys[1], guard, smooth((p - 0.4) / 0.6));
+    else if (act.kind === "lunge")
+      k = blend(guard, thrustKeys[0], smooth(p * 1.3));
+    else if (act.kind === "dash")
+      k = blend(thrustKeys[0], thrustKeys[1], smooth(p * 3));
+    else if (act.kind === "lungeRest")
+      k = blend(thrustKeys[1], guard, smooth(p));
+    else if (act.kind === "volley") k = blend(guard, raise, smooth(p * 1.4));
+    else if (act.kind === "volleyRest")
+      k =
+        p < 0.3
+          ? blend(raise, sweepKeys[1], smooth(p / 0.15))
+          : blend(sweepKeys[1], guard, smooth((p - 0.3) / 0.7));
     else if (act.kind === "claw") {
       // Rear back with both claws high, then rake down and forward.
       claws = -smooth(p * 1.25);
@@ -421,8 +461,26 @@ export function pose(role: Role, m: Motion): Rig {
   // Hands.
   let handR: P3, handL: P3;
   let blade = k.blade,
-    grip = (role !== "echo" || !m.torch) && !(m.relaxed && !act);
-  if (wraith) {
+    grip = (role !== "echo" || !m.torch) && !(m.relaxed && !act) && !m.twin;
+  if (role === "archer") {
+    // The bow is held out in the left hand; the right draws the string to
+    // the cheek while it aims, then springs open as the arrow goes.
+    const draw =
+        act?.kind === "aim"
+          ? smooth(Math.min(1, act.p * 1.6))
+          : act?.kind === "aimRest"
+            ? Math.max(0, 1 - act.p * 4) * 0.2
+            : 0,
+      aiming = act?.kind === "aim" || act?.kind === "aimRest";
+    handL = aiming
+      ? v3(-0.08, 1.42, 0.68)
+      : v3(-0.34, 0.92 + breath * 0.01, 0.22 - Math.sin(phase) * walk * 0.12);
+    handR = aiming
+      ? mix(v3(-0.04, 1.42, 0.6), v3(0.16, 1.5, -0.02), draw)
+      : v3(0.3, 0.9, 0.08 + Math.sin(phase) * walk * 0.12);
+    grip = false;
+    blade = v3(0, 1, 0);
+  } else if (wraith) {
     // Claws hang forward, rear up during a wind-up and rake through on impact.
     const hang = (s: number) =>
       v3(

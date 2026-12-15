@@ -1,5 +1,5 @@
 import R from "@dimforge/rapier3d-compat";
-import { V, objects, clamp } from "./world";
+import { V, objects, walkable } from "./world";
 export async function physics() {
   await R.init();
   let world = new R.World({ x: 0, y: 0, z: 0 });
@@ -12,15 +12,24 @@ export async function physics() {
   let ctrl = world.createCharacterController(0.013);
   ctrl.setSlideEnabled(true);
   world.step();
+  const free = (x: number, z: number) =>
+    walkable(x, z) &&
+    !objects.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 0.32);
   return (p: V, x: number, z: number) => {
     pawn.setTranslation({ x: p.x, y: 0, z: p.z });
     ctrl.computeColliderMovement(pawn, { x, y: 0, z });
     const v = ctrl.computedMovement();
-    const nextX = clamp(p.x + v.x, -18, 18);
-    const nextZ = clamp(p.z + v.z, -18, 18);
-    if (objects.some((o) => Math.hypot(o.x - nextX, o.z - nextZ) < o.r + 0.32))
-      return;
-    p.x = nextX;
-    p.z = nextZ;
+    // At the edge of the ground (the valley's shore, the bridge rails, the
+    // fortress bounds) the move slides along it on whichever axis stays on land.
+    for (const [nx, nz] of [
+      [p.x + v.x, p.z + v.z],
+      [p.x + v.x, p.z],
+      [p.x, p.z + v.z],
+    ])
+      if (free(nx, nz)) {
+        p.x = nx;
+        p.z = nz;
+        return;
+      }
   };
 }

@@ -90,7 +90,7 @@ export function clearPath(from: V, to: V) {
 const make = (p: V, type: string, r: number, s = 1) =>
   objects.push({ ...p, r, type, s });
 for (let g of gates)
-  for (let d of [-1, 1]) make(pos(g.x + d * 2.4, g.z), "post", 0.38);
+  for (let d of [-1, 1]) make(pos(g.x + d * 2.4, g.z), "gatepost", 0.38);
 for (let p of lamps) make(p, "lamp", 0.45);
 const random = rng(382);
 for (let k = 0; k < 400; k++) {
@@ -307,4 +307,123 @@ export const places = [
         objects.splice(i, 1);
     }
   for (const t of inscriptions) make(t, "stele", 0.3);
+}
+
+// North of the valley, past a bridge over the dark water, lies the Fortress
+// in the Mist (Benteng Kabut): an outer wall, an inner wall, and the
+// courtyard where the Cursed Daimyo waits. It stays sealed until the Ash
+// Guardian falls.
+/** The bridge: a plank deck over the water, half-width and its two ends. */
+export const bridge = { half: 1.5, z0: -24.6, z1: -18 };
+/** The fortress grounds, as a rectangle. */
+export const fort = { x0: -14.5, x1: 14.5, z0: -55.5, z1: -24.5 };
+/** The courtyard inside the inner wall, where the final fight happens. */
+export const court = { x: 0, z: -49, x0: -9.6, x1: 9.6, z0: -55.5, z1: -42.9 };
+/** The two fortress gates: gaps in the walls with a roofed gate over each. */
+export const fortGates = [pos(0, -32), pos(0, -42.5)];
+/** Inside the inner wall, where the daimyo keeps his ground. */
+export const inCourt = (x: number, z: number) =>
+  x > court.x0 && x < court.x1 && z < court.z1 + 0.6;
+export const onBridge = (x: number, z: number) =>
+  Math.abs(x) <= bridge.half && z <= bridge.z1 + 0.2 && z >= bridge.z0 - 0.2;
+export const inFort = (x: number, z: number) =>
+  x >= fort.x0 && x <= fort.x1 && z >= fort.z0 && z <= fort.z1;
+/** Ground anyone can stand on: the valley, the bridge, the fortress. */
+export const walkable = (x: number, z: number) =>
+  (Math.abs(x) <= 18 && z >= -18 && z <= 18) || onBridge(x, z) || inFort(x, z);
+/** Water lies between the valley and the fortress; past the walls, rock. */
+export const moat = (x: number, z: number) =>
+  !walkable(x, z) && z > fort.z1 - 1.2;
+/** The keep stands behind the courtyard, beyond reach. */
+export const keep = pos(0, -59.2);
+/** 1 for the valley, 2 north of the water. */
+export const area = (z: number) => (z < -18.2 ? 2 : 1);
+/** The stone road from the bridge up through both gates. */
+export const road = (x: number, z: number) =>
+  Math.abs(x - 1.4 * Math.sin(z * 0.23 + 1.1) * clamp((-25 - z) / 6, 0, 1));
+/**
+ * Fortress lanterns, after the valley's four so old checkpoints keep their
+ * numbers: one at the far end of the bridge, out of every foe's sight, and
+ * one in the lee of the inner wall, where the daimyo cannot see it.
+ */
+lamps.push(pos(-1, -21.4), pos(-6.2, -40.6));
+/** Where the fortress foes stand: archers on the flanks, spirits on the road. */
+export const fortSpawns = [
+  { id: 6, kind: "archer", at: pos(-6.5, -30.6) },
+  { id: 7, kind: "archer", at: pos(-8, -36.5) },
+  { id: 8, kind: "archer", at: pos(8.2, -37.2) },
+  { id: 9, kind: "spirit", at: pos(4.5, -30.2) },
+  { id: 10, kind: "spirit", at: pos(2.2, -35.8) },
+] as const;
+export const daimyoHome = pos(court.x, court.z);
+places.push(
+  { name: "Jembatan", x: 0, z: -21.3 },
+  { name: "Gerbang Luar", x: 0, z: -31 },
+  { name: "Gerbang Dalam", x: 0, z: -41.5 },
+  { name: "Halaman Daimyo", x: 0, z: -51 },
+);
+{
+  // Clear the valley's outer trees and rocks off the bridge and the grounds.
+  for (let i = objects.length - 1; i >= 0; i--) {
+    const o = objects[i];
+    if (
+      (o.type === "tree" || o.type === "rock") &&
+      (moat(o.x, o.z) ||
+        (Math.abs(o.x) < bridge.half + 1.2 + o.r && o.z < -17.2) ||
+        (o.x > fort.x0 - 1 && o.x < fort.x1 + 1 && o.z < fort.z1 + 1))
+    )
+      objects.splice(i, 1);
+  }
+  const r = rng(4401);
+  // Walls are rows of stone blocks close enough that nothing slips between.
+  const wall = (x0: number, z0: number, x1: number, z1: number) => {
+    const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.8);
+    for (let k = 0; k <= n; k++)
+      make(
+        pos(x0 + ((x1 - x0) * k) / n, z0 + ((z1 - z0) * k) / n),
+        "wall",
+        0.5,
+        0.9 + 0.25 * r(),
+      );
+  };
+  // The outer wall, with a gate gap on the road.
+  wall(fort.x0 + 0.5, -32, -2.4, -32);
+  wall(2.4, -32, fort.x1 - 0.5, -32);
+  // The inner wall closes the courtyard on three sides.
+  wall(court.x0, -42.5, -2.4, -42.5);
+  wall(2.4, -42.5, court.x1, -42.5);
+  wall(court.x0, -42.5, court.x0, fort.z0 + 0.3);
+  wall(court.x1, -42.5, court.x1, fort.z0 + 0.3);
+  wall(court.x0, fort.z0 + 0.3, court.x1, fort.z0 + 0.3);
+  for (const g of fortGates)
+    for (const d of [-1, 1]) make(pos(g.x + d * 2.4, g.z), "gatepost", 0.38);
+  // Torches light the gates and the four corners of the courtyard.
+  // Torches stand in the wall line either side of each gate, out of the way.
+  for (const g of fortGates)
+    for (const d of [-1, 1]) make(pos(g.x + d * 3.2, g.z), "torch", 0.25);
+  for (const x of [-7.8, 7.8])
+    for (const z of [-44.6, -53.6]) make(pos(x, z), "torch", 0.25);
+  // Red banners stand on the road between the gates.
+  for (const z of [-34.5, -39.5])
+    for (const d of [-1, 1]) make(pos(d * 3.4, z), "banner", 0.22);
+  const keep = [...lamps.slice(4), ...fortSpawns.map((s) => s.at), daimyoHome];
+  for (const p of lamps.slice(4)) make(p, "lamp", 0.45);
+  // Pines on the slopes and in a dark band beyond the grounds, kept off the
+  // road, the walls, the lanterns and the foes.
+  for (let k = 0; k < 900; k++) {
+    const p = pos(-21 + r() * 42, fort.z0 - 2 + r() * (fort.z1 - fort.z0 + 2)),
+      s = 0.75 + 0.6 * r(),
+      pine = r() < 0.85;
+    const inCourt = p.x > court.x0 - 1 && p.x < court.x1 + 1 && p.z < -41.6;
+    if (
+      inCourt ||
+      road(p.x, p.z) < 3.2 ||
+      Math.abs(p.z + 32) < 1.6 ||
+      Math.abs(p.z + 42.5) < 1.6 ||
+      keep.some((t) => dist(t, p) < 3.4) ||
+      objects.some((t) => dist(t, p) < t.r + 0.6 + 0.5 * s)
+    )
+      continue;
+    make(p, pine ? "pine" : "rock", (pine ? 0.48 : 0.7) * s, s);
+  }
 }

@@ -2,7 +2,15 @@ import { B } from "./balance";
 import { Sweep } from "./sweep";
 import { Glow } from "./glow";
 import { figure, type Look } from "./actors";
-import { asleep, fallen, type Game } from "./game";
+import { asleep, fallen, roleOf, type Game, type Pattern } from "./game";
+import {
+  northGround,
+  fortProp,
+  fortGate,
+  keepHall,
+  sealWall,
+  arrowGlyphs,
+} from "./fortress";
 import { Marks } from "./marks";
 import {
   armed,
@@ -103,6 +111,8 @@ const pace: Record<Role, number> = {
   echo: 4.6,
   wraith: 2.12,
   guardian: 2.7,
+  archer: 2.5,
+  daimyo: 2.9,
 };
 import * as T from "three";
 import {
@@ -123,6 +133,8 @@ import {
   dais,
   grass,
   lamps,
+  fortGates,
+  keep,
 } from "./world";
 const letters =
   " .:;,\x27`-=+*#%&@/\\|~^v!><(){}[]?oxwWHAOMiIrltu$YV_T0123456789";
@@ -259,8 +271,10 @@ class Batch {
 }
 function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
   const hall =
-    Math.floor(pavilion.x / 6) == i && Math.floor(pavilion.z / 6) == j;
-  let b = new Batch(hall ? 30000 : 22000, mat),
+      Math.floor(pavilion.x / 6) == i && Math.floor(pavilion.z / 6) == j,
+    tower = Math.floor(keep.x / 6) == i && Math.floor(keep.z / 6) == j,
+    north = j * 6 < -18;
+  let b = new Batch(tower ? 46000 : hall ? 30000 : north ? 34000 : 22000, mat),
     r = rng(5883 + i * 65 + j * 1201),
     pick = (s: string) => s[Math.floor(r() * s.length)];
   const step = low ? 0.19 : 0.112,
@@ -271,6 +285,11 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
       let x = i * 6 + u * pitch,
         z = j * 6 + v * pitch,
         y = height(x, z);
+      // North of the valley: the bridge, the moat and the fortress ground.
+      if (z < -18) {
+        northGround(b, x, y, z, pitch, r, pick, low);
+        continue;
+      }
       const water = Math.max(Math.abs(x), Math.abs(z)) > 18;
       // The pond: black still water with faint ripples, ringed by stones.
       const wet = shore(x, z);
@@ -394,6 +413,7 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
     let { x, z, s, type } = o;
     if (type === "pond" || type === "pavilion") continue;
     if (Math.floor(x / 6) != i || Math.floor(z / 6) != j) continue;
+    if (fortProp(b, o, r, pick, low)) continue;
     let y = height(x, z);
     const dot = (
       dx: number,
@@ -714,7 +734,11 @@ function chunk(i: number, j: number, mat: T.ShaderMaterial, low: boolean) {
             -1,
           );
     }
+  for (const g of fortGates)
+    if (Math.floor(g.x / 6) == i && Math.floor(g.z / 6) == j)
+      fortGate(b, g, low);
   if (hall) building(b, low);
+  if (tower) keepHall(b, low);
   b.end();
   return b;
 }
@@ -845,6 +869,9 @@ export class Scene {
   scene = new T.Scene();
   mat: T.ShaderMaterial;
   figureMat: T.ShaderMaterial;
+  /** Every fire that lights the ground, and the eight nearest the camera that the shader takes. */
+  fires: T.Vector3[] = [];
+  glows: T.Vector3[] = [];
   dynamic: Batch;
   /** Glyph marks left by blows, and the render time they are measured from. */
   marks: Marks;
@@ -892,15 +919,20 @@ export class Scene {
             (pavilion.d + 0.12) * Math.cos(turn),
           0.7,
         ),
-      glows = [
+      fires = [
         ...lamps.map((l) => new T.Vector3(l.x, l.z, 1)),
         eave(-pavilion.w * 0.55),
         eave(pavilion.w * 0.55),
         ...objects
           .filter((o) => o.type === "toro")
           .map((o) => new T.Vector3(o.x, o.z, 0.55)),
-      ].slice(0, 8);
-    while (glows.length < 8) glows.push(new T.Vector3(0, 0, 0));
+        ...objects
+          .filter((o) => o.type === "torch")
+          .map((o) => new T.Vector3(o.x, o.z, 0.9)),
+      ],
+      glows = Array.from({ length: 8 }, () => new T.Vector3(0, 0, 0));
+    this.fires = fires;
+    this.glows = glows;
     const sheet = atlas(),
       material = (saturation: number, gain: number) =>
         new T.ShaderMaterial({
@@ -1128,9 +1160,15 @@ export class Scene {
       m.uniforms.clock.value = time;
       m.uniforms.player.value.set(p.x, p.z);
     }
+    // The shader takes eight fires: the ones nearest the camera.
+    const near = [...this.fires].sort(
+      (a, b) =>
+        Math.hypot(a.x - c.x, a.y - c.z) - Math.hypot(b.x - c.x, b.y - c.z),
+    );
+    this.glows.forEach((g, i) => (near[i] ? g.copy(near[i]) : g.set(0, 0, 0)));
     let seen = new Set<string>();
     for (let i = -5; i <= 4; i++)
-      for (let j = -5; j <= 4; j++) {
+      for (let j = -11; j <= 4; j++) {
         let dx = Math.abs(i * 6 + 3 - c.x),
           dz = Math.abs(j * 6 + 3 - c.z);
         if (dx > this.width / 2 + 5.9 || dz > this.depth * 0.708 + 10) continue;
@@ -1169,7 +1207,7 @@ export class Scene {
         this.sign(e, time);
         continue;
       }
-      const role: Role = e.id === 5 ? "guardian" : "wraith",
+      const role: Role = roleOf(e),
         look: Look = {
           flash: e.hp > 0 ? e.flash > 0 : e.deathAge < 0.08,
           // A body lies dark where it fell, then crumbles back into the valley.
@@ -1184,6 +1222,11 @@ export class Scene {
               : clamp((e.deathAge - B.corpse.linger) / B.corpse.fade, 0, 1),
           dim: e.hp > 0 ? 1 : 0.74,
           grip: true,
+          // An archer's string comes back as its aim fills.
+          draw:
+            e.phase === "aim"
+              ? clamp((1 - e.timer / B.arrow.aim) * 1.6, 0, 1)
+              : 0,
         };
       if (e.hp <= 0 && e.body) {
         const joints = e.body.joints(alpha);
@@ -1197,16 +1240,33 @@ export class Scene {
         );
         continue;
       }
-      const pattern = e.pattern as "claw" | "sweep" | "pulse",
+      // The nodachi swings in the Guardian's sweep; an archer's rest is the
+      // bow coming down after the shot.
+      const pattern = e.pattern as Pattern,
+        stroke = (pattern === "nodachi" ? "sweep" : pattern) as
+          | "claw"
+          | "sweep"
+          | "pulse"
+          | "lunge"
+          | "volley",
         act: Motion["act"] =
-          e.phase === "wind"
-            ? { kind: pattern, p: 1 - e.timer / B[pattern].wind }
-            : e.phase === "recover"
+          e.phase === "aim"
+            ? { kind: "aim", p: 1 - e.timer / B.arrow.aim }
+            : e.phase === "dash"
               ? {
-                  kind: `${pattern}Rest` as const,
-                  p: 1 - e.timer / B[pattern].rest,
+                  kind: "dash",
+                  p: 1 - e.dash / (B.lunge.reach / B.lunge.speed),
                 }
-              : undefined;
+              : e.phase === "wind"
+                ? { kind: stroke, p: 1 - e.timer / B[pattern].wind }
+                : e.phase === "recover" && e.type === "archer"
+                  ? { kind: "aimRest", p: 1 - e.timer / B.arrow.rest }
+                  : e.phase === "recover"
+                    ? {
+                        kind: `${stroke}Rest` as const,
+                        p: 1 - e.timer / B[pattern].rest,
+                      }
+                    : undefined;
       const hit = Math.max(
         e.phase === "stagger" ? clamp(e.timer / B.spiritStagger, 0, 1) : 0,
         (e.flash / 0.13) * 0.6,
@@ -1239,6 +1299,10 @@ export class Scene {
     // The dais runes smoulder while the Guardian stands, and flare in its rage.
     const guardian = enemies.find((e) => e.id === 5 && e.hp > 0);
     if (guardian) this.runes(time, guardian.enraged);
+    // The seal hangs across the bridge until the Guardian falls; arrows fly.
+    if (game?.sealed && Math.abs(c.z + 18) < 16) sealWall(b, time);
+    for (const a of game?.arrows ?? [])
+      if (dist(a, c) < 18) arrowGlyphs(b, a, time);
     if (game) {
       const form = game.form,
         fade = game.fade;
@@ -1267,6 +1331,7 @@ export class Scene {
             dissolve: Math.max(1 - form, fade),
             torch: a.side === -1,
             side: a.side,
+            kind: game.p.id as Look["kind"],
           },
           dt,
           false,
@@ -1283,12 +1348,35 @@ export class Scene {
         vec.norm(vec.sub(joints[HAND_R], joints[ELBOW_R])),
         "hero",
         time,
-        { grip: false, dim: 0.85 },
+        { grip: false, dim: 0.85, kind: game.p.id as Look["kind"] },
       );
       b.end();
       this.present();
       return;
     }
+    const kit = game?.kit,
+      kind = (game?.p.id ?? "ronin") as Look["kind"],
+      // The monk's heavy blow turns him all the way round with the staff.
+      spin =
+        action === "heavy" && kit?.heavy.round
+          ? ease(
+              clamp(
+                (clock - kit.heavy.start * 0.5) /
+                  (kit.heavy.active + kit.heavy.start * 0.9),
+                0,
+                1,
+              ),
+            ) *
+            Math.PI *
+            2
+          : 0,
+      facing = game?.visualDir ?? dir,
+      turned = spin
+        ? pos(
+            facing.x * Math.cos(spin) - facing.z * Math.sin(spin),
+            facing.x * Math.sin(spin) + facing.z * Math.cos(spin),
+          )
+        : facing;
     const busy =
       action === "light" ||
       action === "heavy" ||
@@ -1298,21 +1386,26 @@ export class Scene {
       "hero",
       "hero",
       p,
-      game?.visualDir ?? dir,
+      turned,
       {
         t: time,
         walk: busy ? 0 : 1,
         gait: 0,
         lean: game?.lean ?? 0,
+        twin: kind === "kunoichi",
         act:
           action === "light"
-            ? { kind: "light", p: clock / B.light.end, combo: game?.combo ?? 0 }
+            ? {
+                kind: "light",
+                p: clock / (kit ?? B).light.end,
+                combo: game?.combo ?? 0,
+              }
             : action === "heavy"
-              ? { kind: "heavy", p: clock / B.heavy.end }
+              ? { kind: "heavy", p: clock / (kit ?? B).heavy.end }
               : age >= 0 && age < 1.2
                 ? { kind: "cast", p: age / 1.2 }
                 : undefined,
-        roll: action === "dodge" ? clock / B.dodge.end : 0,
+        roll: action === "dodge" ? clock / (kit ?? B).dodge.end : 0,
         hit: action === "hit" ? clamp(1 - clock / 0.22, 0, 1) : 0,
         hitFrom:
           action === "hit"
@@ -1320,7 +1413,7 @@ export class Scene {
             : undefined,
         relaxed: !!game && !game.inCombat && game.age < 0,
       },
-      { flash: action === "hit" },
+      { flash: action === "hit", kind },
       dt,
       true,
       // The hero glances at the closest threat; with none he looks into turns.
@@ -1335,7 +1428,22 @@ export class Scene {
    */
   mark(msg: string, v: V & { dir?: V; pattern?: string }, n: number, from: V) {
     if (msg === "impact" && v.dir && v.pattern)
-      this.marks.add(v.pattern as "claw", v, v.dir.x, v.dir.z, this.now);
+      this.marks.add(
+        v.pattern === "nodachi" ? "sweep" : (v.pattern as "claw"),
+        v,
+        v.dir.x,
+        v.dir.z,
+        this.now,
+      );
+    // The lunge rakes the ground along the line it will cross.
+    else if (msg === "lunge" && v.dir)
+      this.marks.add(
+        "claw",
+        pos(v.x + v.dir.x * 3, v.z + v.dir.z * 3),
+        v.dir.x,
+        v.dir.z,
+        this.now,
+      );
     else if (msg === "riposte" && v.dir)
       this.marks.add("tell", v, v.dir.x, v.dir.z, this.now);
     else if (msg === "hit")

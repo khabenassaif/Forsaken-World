@@ -1,11 +1,12 @@
 # Forsaken World · Ronin Valley
 
 Game aksi dark fantasy Jepang untuk satu pemain, berjalan di browser. Seorang
-ronin membebaskan lima roh di lembah terkutuk, lalu menghadapi Ash Guardian.
-Seluruh dunia digambar dari glyph teks, dan lukisan beranda dicat sendiri oleh
-kode — tidak ada aset gambar yang wajib ada.
+petarung membebaskan lima roh di lembah terkutuk dan menumbangkan Ash Guardian.
+Runtuhnya Guardian membuka jembatan utara ke Benteng Kabut, tempat Daimyo
+Terkutuk menunggu. Seluruh dunia digambar dari glyph teks, dan lukisan beranda
+dicat sendiri oleh kode — tidak ada aset gambar yang wajib ada.
 
-Chapter I sudah bisa dimainkan dari awal sampai tamat.
+Game bisa dimainkan dari awal sampai tamat: lembah, lalu benteng.
 
 ## Menjalankan
 
@@ -23,7 +24,7 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | Perintah        | Kegunaan                                             |
 | --------------- | ---------------------------------------------------- |
 | `npm run build` | Bundel game ke `dist/`, plus build uji `stage-1..3/` |
-| `npm test`      | 88 tes simulasi tanpa browser                        |
+| `npm test`      | 99 tes simulasi tanpa browser                        |
 | `npm run check` | Typecheck TypeScript                                 |
 
 ## Kontrol
@@ -108,6 +109,46 @@ Semua bekas menyala putih sesaat, lalu mendingin dari bara ke abu. Jika
 perangkat meminta gerakan dikurangi, bentuknya tetap muncul tetapi tidak ada
 percikan yang terlempar.
 
+## Petarung
+
+Permainan Baru dimulai dengan memilih petarung. Pilihan disimpan di checkpoint.
+
+| Petarung | Senjata      | Ciri                                                                                          |
+| -------- | ------------ | --------------------------------------------------------------------------------------------- |
+| Ronin    | Katana       | Angka Chapter I: seimbang, lari 5,2 unit/detik                                                |
+| Biksu    | Tongkat      | Jangkauan 2,95 / 3,2, lebih lambat (4,8). Serangan berat memutar tongkat, mengenai sekeliling |
+| Kunoichi | Tanto kembar | Paling cepat (5,7), tebasan ringan murah, gulingan kebal 0,15 detik, jangkauan pendek         |
+
+Gema mengikuti petarung yang dipilih (_Gema Biksu_, _Gema Kunoichi_).
+
+## Benteng Kabut
+
+Setelah Ash Guardian runtuh, segel merah di jembatan utara pecah. Di seberang
+air berdiri Benteng Kabut: halaman luar, tembok batu berplester putih dengan
+gerbang beratap, halaman tengah, lalu halaman dalam di depan menara. Obor dan
+panji merah berdiri di sepanjang jalan batu, pinus beku di lerengnya.
+
+- **Pemanah roh** (tiga ekor) menjaga jarak 3,6–7,6 unit. Saat membidik,
+  sebuah jalur tipis di tanah mengikuti posisimu. 0,32 detik sebelum panah
+  lepas, jalurnya mengunci dan memerah. Melangkah keluar dari jalur, atau
+  berguling menembusnya, membuat panah lewat. Tembok, pohon, dan tiang
+  menahan panah. Didekati, pemanah mundur. Terpojok, ia menembak dari
+  tempatnya.
+- **Dua roh veteran** menjaga jalan di antara gerbang.
+- **Daimyo Terkutuk** (600 HP) hanya bertarung di halamannya. Dari dekat ia
+  menebas dengan nodachi (sapuan 3,05 unit). Dari jarak menengah ia
+  menerjang lurus (jalur ditandai di tanah). Di bawah 2/3 HP ia menembakkan
+  kipas lima panah abu ke arahmu. Di bawah 1/3 HP ia murka: jeda antar
+  serangannya tinggal 62%, dan dari dekat ia bisa menyambung sapuan dengan
+  terjangan.
+- Dua lentera baru: di ujung jembatan dan di balik tembok dalam. Keduanya di
+  luar pandangan musuh, jadi aman untuk beristirahat sebelum duel. Lentera
+  benteng tidak bisa dipakai sebelum segel pecah.
+- Peta dan radar menampilkan wilayah tempatmu berdiri: lembah atau benteng.
+
+Daimyo yang tumbang mengakhiri permainan. Simpanan lama yang sudah menamatkan
+Chapter I diangkat otomatis: jembatan utara langsung terbuka.
+
 ## Gema Ronin
 
 `Q` memanggil dua gema merah (40 stamina, pulih 18 detik). Urutannya:
@@ -140,6 +181,7 @@ _Gerak kamera · Tenang_ mematikan seluruh zoom.
 ## Progres dan souls
 
 - Tiap roh memberi 25 XP dan 5 souls; Ash Guardian memberi 100 XP dan 50 souls.
+- Pemanah roh memberi 30 XP dan 6 souls; Daimyo Terkutuk 150 XP dan 60 souls.
 - Tiap 75 XP naik satu level, dan tiap level menambah 4 damage katana.
 - **Souls bisa ditempa menjadi boon permanen** di lentera yang aman, lewat tas:
   - _Asah katana_ — 8, 14, 22 souls, masing-masing +4 damage.
@@ -149,8 +191,9 @@ _Gerak kamera · Tenang_ mematikan seluruh zoom.
 
 Checkpoint disimpan di IndexedDB dan divalidasi ketat: XP, souls, souls yang
 sudah dibelanjakan, boon, posisi, dan status quest harus cocok satu sama lain,
-sehingga simpanan yang diubah-ubah ditolak. Simpanan skema lama (v1) otomatis
-diangkat ke v2, tidak dibuang.
+sehingga simpanan yang diubah-ubah ditolak. Skema sekarang v3: petarung yang
+dipilih, musuh benteng, dan lentera benteng ikut divalidasi. Simpanan v1 dan v2
+otomatis diangkat ke v3, tidak dibuang.
 
 ## Figur dan animasi
 
@@ -295,7 +338,8 @@ bertulis. Dari jarak 1,75 atau kurang, tekan `F` atau ketuk **Baca**:
 | `src/game.ts`                                | Simulasi 60 Hz: pemain, musuh, boss, damage, save, boon |
 | `src/balance.ts`                             | Seluruh angka keseimbangan, terpisah dari logika        |
 | `src/marks.ts`                               | Bekas glyph dari setiap pukulan                         |
-| `src/world.ts`                               | Peta lembah, tempat, rintangan, lentera, titik spawn    |
+| `src/world.ts`                               | Peta lembah dan benteng, rintangan, lentera, spawn      |
+| `src/fortress.ts`                            | Glyph benteng: tanah beku, tembok, gerbang, menara      |
 | `src/hud.ts`                                 | Jejak bar HP/stamina dan kilatan saat berkurang         |
 | `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |
 | `src/scene.ts`, `src/actors.ts`, `src/fx.ts` | Render glyph Three.js dan efek                          |
@@ -318,8 +362,11 @@ berkas itu dipakai sebagai pengganti dan dikamerai lewat `home-depth.ts`.
 
 Sudah ada:
 
-- Chapter I penuh: lima roh, Ash Guardian dua fase, akhir chapter.
-- Empat lentera sebagai checkpoint, simpan/lanjutkan, ulang checkpoint.
+- Chapter I penuh: lima roh, Ash Guardian dua fase.
+- Benteng Kabut: tiga pemanah roh, dua roh veteran, Daimyo Terkutuk tiga
+  fase, dan akhir permainan.
+- Tiga petarung yang bisa dipilih: Ronin, Biksu, Kunoichi.
+- Enam lentera sebagai checkpoint, simpan/lanjutkan, ulang checkpoint.
 - Gema Ronin dengan celah, gema yang berjaga lalu memudar, close-up, roh yang
   bisa dijatuhkan, dan mayat yang tertinggal.
 - Stamina, kelaparan, ransum, XP, level, souls, boon.
@@ -339,10 +386,13 @@ Belum ada atau belum terverifikasi:
 - Kontrol sentuh masih eksperimental. HUD sudah diaudit di empat ukuran
   layar ponsel (tegak dan mendatar) di browser, tetapi belum diuji di
   perangkat sungguhan.
-- APK, parry, crafting, area di luar lembah, dan multiplayer belum
-  dikerjakan.
+- APK, parry, crafting, dan multiplayer belum dikerjakan.
 - Masuk dan keluar sungai belum punya suara air.
-- Chapter berikutnya belum ada; souls dari Ash Guardian belum punya pembeli.
+- Aura elemen (api, petir, es, cahaya) seperti di video referensi kedua
+  belum ada, begitu pula pantulan figur di air.
+- Petarung Biksu dan Kunoichi memakai kerangka dan animasi yang sama dengan
+  Ronin; yang berbeda adalah senjata, warna, perlengkapan kepala, dan angka.
+- Gema memakai warna merah yang sama untuk ketiga petarung.
 
 ## Lisensi pihak ketiga
 
