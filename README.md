@@ -121,14 +121,16 @@ Permainan Baru dimulai dengan memilih petarung. Pilihan disimpan di checkpoint.
 
 Gema mengikuti petarung yang dipilih (_Gema Biksu_, _Gema Kunoichi_).
 
-Sosok ronin mengikuti rekaman rujukan 15 Desember: jubah hitam panjang sampai
-pergelangan kaki yang dilapisi baris huruf putih, kasa lebar dengan pinggiran
-emas dan lambang putih di puncaknya, serta tali emas di pinggang dengan simpul
-yang menggantung. Gambarnya ditarik 1,13× ke atas dari tanah (`TALL` di
-`src/actors.ts`) agar tinggi dan ramping. Rangka, jangkauan serangan, dan
-ragdoll tidak berubah. Gema ronin memakai bentuk yang sama dalam warna merah.
-Syal dan mata tidak lagi digambar pada ronin karena sosok rujukan tidak
-memilikinya.
+Sosok ronin mengikuti rekaman rujukan 15 Desember. Ia memakai jubah hitam
+panjang yang melebar ke ujung, dengan baris huruf dan garis putih yang rapat
+serta kerah yang bersilang di dada. Kasanya berupa piringan anyaman gelap
+dengan pinggiran emas, mahkota gelap, dan lambang putih, dan duduk tepat di
+atas bahu. Tali emas melingkar di pinggang dengan simpul yang menggantung, dan
+kaki terlihat di bawah ujung jubah. Kaki digambar 1,4× lebih panjang dan badan
+1,06× (`LEGS` dan `TRUNK` di `src/actors.ts`), jadi ia tinggi dengan badan
+pendek seperti di rujukan. Rangka, jangkauan serangan, dan ragdoll tidak
+berubah. Gema ronin memakai bentuk yang sama dalam warna merah. Syal dan mata
+tidak lagi digambar pada ronin karena sosok rujukan tidak memilikinya.
 
 ## Elemen
 

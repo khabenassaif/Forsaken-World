@@ -959,3 +959,53 @@ dan 1,7 ms. Pada pembesaran 1, 3.737 glyph dan 2,5 ms. `game.js`
 
 Yang belum diperiksa: perangkat dan GPU sungguhan. Biksu dan kunoichi tidak
 diubah.
+
+### Bentuk fisik ronin disesuaikan lagi · 15 Desember 2026
+
+Versi 0.22.0. Permintaan: "bentuk fisiknya coba dipasin lagi". Frame rekaman
+rujukan (detik 7,4, 9,6, dan 13,4) dijajarkan dengan tangkapan viewer pada
+rasio aslinya, lalu proporsi diukur sebagai bagian dari tinggi figur H:
+
+| Ukuran | Rujukan | v0.21.0 | v0.22.0 |
+| --- | --- | --- | --- |
+| Lebar kasa | 0,27 H | 0,39 H | ±0,30 H |
+| Lebar bahu dengan lengan baju | 0,38–0,41 H | 0,45 H | ±0,40 H |
+| Kaki terlihat di bawah jubah | ±0,06 H | ±0,03 H | ±0,06 H |
+| Lebar ujung jubah / lebar bahu | ±0,72 | ±0,69 | ±0,77 |
+
+**Perubahan** (`src/actors.ts`):
+
+- Kaki digambar 1,4× lebih panjang dan badan 1,06× (`LEGS`, `TRUNK`), bukan
+  peregangan rata 1,13×. `TALL` tetap diekspor sebagai tinggi kepala untuk
+  halo di `ritual.ts`.
+- Kasa: piringan datar berjari-jari 0,33 (sebelumnya kerucut 0,455) yang duduk
+  tepat di atas bahu. Permukaannya kisi anyaman salib abu-abu di atas hitam,
+  bukan cincin putih, jadi tidak lagi menyatu dengan jubah. Pinggiran emas
+  dua lapis, mahkota gelap kecil, lalu lambang putih.
+- Kepala di bawah kasa tinggal kerah dua cincin.
+- Kain: setiap dua cincin ada satu baris huruf atau garis putih yang lebih
+  kecil (0,088), sebelumnya huruf besar setiap tiga cincin. Ini menambah sekitar
+  230 glyph per ronin.
+- Kerah putih bersilang dari dada ke sabuk. Sabuk emas naik dua cincin.
+- Jubah melebar ke ujung. Ujungnya naik supaya sepatu putih terlihat.
+- Lengan baju sedikit lebih ramping.
+
+**Tes.** `tsc` bersih, Prettier bersih, 103 tes lulus.
+
+**Browser.**
+
+- Viewer dari dekat (pembesaran 3), tanpa aura dan dengan petir, dijajarkan
+  dengan rujukan. Ada juga potongan dekat bagian kasa dan badan atas.
+- Jarak bermain (pembesaran 1 dan 1,6): kasa berpinggiran emas, jubah
+  bergaris, dan sepatu tetap terbaca.
+- Mode Latihan di ponsel 398×649 sampai bidikan Gema Ronin: gema merah
+  berjubah, ronin dari dekat dengan kasa baru, tanpa galat.
+
+Biaya (SwiftShader, 10 frame, angkanya naik-turun antar-run): dari dekat
+3.354 glyph dinamis dan 1,2–2,6 ms CPU per frame (v0.21: 3.158 dan 1,9 ms).
+Pada pembesaran 1, 4.327 glyph dan 2,6–4,5 ms (v0.21: 3.737 dan 2,5 ms),
+karena pantulan di air juga menggambar ulang ronin. `game.js`
+2.859.123 → 2.859.668 byte.
+
+Yang belum diperiksa: perangkat dan GPU sungguhan, serta ragdoll ronin dengan
+kaki yang lebih panjang.
