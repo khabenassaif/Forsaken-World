@@ -55,7 +55,7 @@
       </div>
       <footer>
         <div><kbd>↑</kbd> <kbd>↓</kbd> Pilih <kbd>Enter</kbd> Konfirmasi</div>
-        <span>v0.19.0</span>
+        <span>v0.20.0</span>
       </footer>
       <div class="tools">
         <button id="sound" aria-label="Efek suara" title="Efek suara"></button
@@ -70,6 +70,18 @@
       <div id="lens">
         <canvas id="world"></canvas><canvas id="effects"></canvas>
       </div>
+      <button
+        id="rite"
+        type="button"
+        data-el="api"
+        aria-label="Ikat elemen ke senjata (1 Api, 2 Petir, 3 Es, 4 Cahaya)"
+      >
+        <span class="sigil">◆</span
+        ><span class="spell"
+          ><span id="riteName">Elemen · Api</span
+          ><small id="riteState">Siap</small></span
+        ><kbd>1–4</kbd>
+      </button>
       <button id="echo" type="button" aria-label="Panggil Gema Ronin (Q)">
         <span class="sigil">◇</span
         ><span class="spell">Gema Ronin<small id="echoState">Siap</small></span

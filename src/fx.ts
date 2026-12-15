@@ -68,9 +68,21 @@ export class Effects {
         "topple",
         "rise",
         "ambush",
+        "burn",
+        "zap",
+        "mend",
       ].includes(msg)
     )
       return;
+    // Element wounds and mending: a number and a few motes in the element's colour.
+    const element =
+      msg === "burn"
+        ? "#ff9a3c"
+        : msg === "zap"
+          ? "#e8ff5a"
+          : msg === "mend"
+            ? "#94ffae"
+            : "";
     // The body stays where it falls, so a death throws up a little dust only.
     // A grave spirit throws up embers as it rises; the bamboo sheds leaves.
     const debris =
@@ -79,7 +91,11 @@ export class Effects {
       msg === "topple" ||
       msg === "rise" ||
       msg === "ambush";
-    for (let i = 0; i < (msg === "topple" ? 9 : debris ? 20 : 12); i++) {
+    for (
+      let i = 0;
+      i < (element ? 5 : msg === "topple" ? 9 : debris ? 20 : 12);
+      i++
+    ) {
       let a = Math.random() * tau,
         speed = 0.6 + Math.random() * 3;
       Object.assign(this.pool[this.next++ % this.pool.length], {
@@ -99,15 +115,18 @@ export class Effects {
           ? ""
           : msg == "eat"
             ? "+42"
-            : msg == "impact" || msg == "save"
-              ? ""
-              : msg == "vanish" || msg == "topple"
+            : msg == "mend"
+              ? "+" + n
+              : msg == "impact" || msg == "save"
                 ? ""
-                : msg == "kill"
-                  ? "+" + (n || 25) + " XP"
-                  : "−" + n,
-        color:
-          msg === "rise"
+                : msg == "vanish" || msg == "topple"
+                  ? ""
+                  : msg == "kill"
+                    ? "+" + (n || 25) + " XP"
+                    : "−" + n,
+        color: element
+          ? element
+          : msg === "rise"
             ? "#ff7b5c"
             : msg === "ambush"
               ? "#6ce0a0"
@@ -180,6 +199,26 @@ export class Effects {
       c.restore();
     };
     shadow(g.p, 0.64, 0.35);
+    // A bound element, or the spirit of a roll, glows around the fighter: a
+    // halo over the hat and a softer haze about the body.
+    const aura =
+      g.element && g.bound > 0 ? g.element : g.state === "dodge" ? "roh" : null;
+    if (aura) {
+      const k = aura === "roh" ? 0.45 : Math.min(1, g.bound / 1.5),
+        rgb = {
+          api: "255,130,40",
+          petir: "214,255,70",
+          es: "130,215,255",
+          cahaya: "255,238,190",
+          roh: "70,150,255",
+        }[aura],
+        flicker =
+          aura === "petir" ? 0.6 + 0.4 * Math.abs(Math.sin(time * 37)) : 1,
+        head = sc.project(g.p, 1.95),
+        body = sc.project(g.p, 1.1);
+      glow(head.x, head.y, 1.25 * u, `rgba(${rgb},${0.34 * k * flicker})`);
+      glow(body.x, body.y, 1.9 * u, `rgba(${rgb},${0.16 * k * flicker})`);
+    }
     for (const enemy of g.enemies) {
       if (enemy.hp > 0 && asleep(enemy)) continue;
       const fall = fallen(enemy),

@@ -23,6 +23,7 @@ import {
   ANKLE_R,
 } from "./skeleton";
 export type { Role } from "./skeleton";
+import { aura as cloak, type Aura } from "./aura";
 export type GlyphBatch = {
   add: (
     x: number,
@@ -59,6 +60,10 @@ export type Look = {
   kind?: "ronin" | "biksu" | "kunoichi";
   /** How far an archer has drawn its string, 0..1. */
   draw?: number;
+  /** An element or spirit around the figure, and how strongly. */
+  aura?: Aura;
+  auraK?: number;
+  low?: boolean;
 };
 // Moonlight comes from high behind the left shoulder of the view.
 const moon = { x: -0.45, y: 0.62, z: -0.64 };
@@ -351,7 +356,15 @@ export function figure(
       ),
       shoulder = Math.max(0, (f - 0.55) / 0.45);
     [tu, tw] = across(tangent, right);
-    const color = i === 1 || i === 4 ? edge : i > 1 && i < 4 ? dark : ink;
+    // The ronin's obi is tied with a gold cord, as in the reference.
+    const cord = hero && kind === "ronin" && i === 2,
+      color = cord
+        ? 0xffd36a
+        : i === 1 || i === 4
+          ? edge
+          : i > 1 && i < 4
+            ? dark
+            : ink;
     ring(
       C,
       tu,
@@ -359,9 +372,25 @@ export function figure(
       0.2 + 0.07 * shoulder,
       0.16 + 0.02 * f,
       color,
-      i < 5 ? "=i===:" : "x%#=",
+      cord ? "~-~=" : i < 5 ? "=i===:" : "x%#=",
       26,
     );
+    if (cord)
+      // The knot hangs at the front and sways with the step.
+      for (let k = 1; k <= 6; k++)
+        glyph(
+          add(
+            C,
+            add(
+              mul(tw, 0.17 * s),
+              v3(Math.sin(t * 3 + k) * 0.012 * k * s, -0.055 * k * s, 0),
+            ),
+          ),
+          k % 2 ? "~" : "|",
+          0xffd36a,
+          0.1,
+          1.2,
+        );
     if (f > 0.5)
       glyph(
         add(C, add(mul(tw, 0.2 * s), mul(tu, (f - 0.78) * 0.5 * s))),
@@ -602,7 +631,13 @@ export function figure(
         hf,
         0.31 - 0.043 * j,
         0.31 - 0.043 * j,
-        j === 0 ? edge : hero ? 0x688fb9 : ink,
+        j === 0
+          ? hero && kind === "ronin"
+            ? 0xffd36a
+            : edge
+          : hero
+            ? 0x688fb9
+            : ink,
         "/^=",
         36 - j * 4,
         0.114,
@@ -801,4 +836,6 @@ export function figure(
       );
     }
   }
+  if (look.aura && !dissolve)
+    cloak(b, J, look.aura, t, s, look.auraK ?? 1, look.low);
 }

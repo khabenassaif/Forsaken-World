@@ -24,7 +24,7 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | Perintah        | Kegunaan                                             |
 | --------------- | ---------------------------------------------------- |
 | `npm run build` | Bundel game ke `dist/`, plus build uji `stage-1..3/` |
-| `npm test`      | 99 tes simulasi tanpa browser                        |
+| `npm test`      | 103 tes simulasi tanpa browser                       |
 | `npm run check` | Typecheck TypeScript                                 |
 
 ## Kontrol
@@ -120,6 +120,28 @@ Permainan Baru dimulai dengan memilih petarung. Pilihan disimpan di checkpoint.
 | Kunoichi | Tanto kembar | Paling cepat (5,7), tebasan ringan murah, gulingan kebal 0,15 detik, jangkauan pendek         |
 
 Gema mengikuti petarung yang dipilih (_Gema Biksu_, _Gema Kunoichi_).
+
+## Elemen
+
+Tombol `1`–`4` mengikat elemen ke senjata selama 10 detik. Biayanya 25 stamina,
+dan setelah habis senjata perlu 8 detik sebelum bisa diikat lagi. Di layar
+sentuh, tombol _Elemen_ mengikat elemen yang tertera. Bila sedang aktif atau
+sedang pulih, ketukan memilih elemen berikutnya.
+
+| Elemen | Efek pada setiap pukulan petarung                                    | Aura di figur                                   |
+| ------ | -------------------------------------------------------------------- | ----------------------------------------------- |
+| Api    | Membakar: 3 × 6 damage tiap 0,6 detik                                | Lidah api di tepi topi, bahu, dan lengan        |
+| Petir  | Melompat ke musuh lain terdekat (≤ 4,2 unit), 50%                    | Petir bercabang dari kepala dan lengan, lingkar |
+| Es     | Jam musuh melambat ke 60% selama 3 detik (langkah dan ancang-ancang) | Kristal berputar, es di tepi topi, salju turun  |
+| Cahaya | Memulihkan 4 HP (ringan) atau 8 HP (berat)                           | Tiang cahaya naik di sekitar kepala, kilau emas |
+
+Cahaya yang dibawa petarung ikut berwarna elemen, jadi rumput di sekitarnya
+tersiram jingga, hijau-kuning, biru, atau putih keemasan. Gulingan melepaskan
+roh biru yang naik dari tubuh. Musuh yang terbakar atau membeku membawa sisa
+api atau es kecil di tubuhnya.
+
+Petarung, musuh, dan gema yang berdiri di tepi kolam, sungai, atau parit
+benteng terpantul di air: terbalik, lebih gelap, dan beriak.
 
 ## Benteng Kabut
 
@@ -340,6 +362,7 @@ bertulis. Dari jarak 1,75 atau kurang, tekan `F` atau ketuk **Baca**:
 | `src/marks.ts`                               | Bekas glyph dari setiap pukulan                         |
 | `src/world.ts`                               | Peta lembah dan benteng, rintangan, lentera, spawn      |
 | `src/fortress.ts`                            | Glyph benteng: tanah beku, tembok, gerbang, menara      |
+| `src/aura.ts`                                | Aura elemen dan roh dari glyph                          |
 | `src/hud.ts`                                 | Jejak bar HP/stamina dan kilatan saat berkurang         |
 | `src/physics.ts`                             | Collider dan gerak karakter dengan Rapier               |
 | `src/scene.ts`, `src/actors.ts`, `src/fx.ts` | Render glyph Three.js dan efek                          |
@@ -366,6 +389,8 @@ Sudah ada:
 - Benteng Kabut: tiga pemanah roh, dua roh veteran, Daimyo Terkutuk tiga
   fase, dan akhir permainan.
 - Tiga petarung yang bisa dipilih: Ronin, Biksu, Kunoichi.
+- Empat elemen senjata (Api, Petir, Es, Cahaya) dengan auranya, roh biru saat
+  berguling, dan pantulan figur di air.
 - Enam lentera sebagai checkpoint, simpan/lanjutkan, ulang checkpoint.
 - Gema Ronin dengan celah, gema yang berjaga lalu memudar, close-up, roh yang
   bisa dijatuhkan, dan mayat yang tertinggal.
@@ -388,8 +413,6 @@ Belum ada atau belum terverifikasi:
   perangkat sungguhan.
 - APK, parry, crafting, dan multiplayer belum dikerjakan.
 - Masuk dan keluar sungai belum punya suara air.
-- Aura elemen (api, petir, es, cahaya) seperti di video referensi kedua
-  belum ada, begitu pula pantulan figur di air.
 - Petarung Biksu dan Kunoichi memakai kerangka dan animasi yang sama dengan
   Ronin; yang berbeda adalah senjata, warna, perlengkapan kepala, dan angka.
 - Gema memakai warna merah yang sama untuk ketiga petarung.

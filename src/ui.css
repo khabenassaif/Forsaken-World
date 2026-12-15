@@ -593,7 +593,7 @@ i:has(em) em {
     animation: none;
   }
 }
-#play.reading :is(#tips, #keys, #touch, #echo) {
+#play.reading :is(#tips, #keys, #touch, #echo, #rite) {
   visibility: hidden;
 }
 #radar:focus-visible {
@@ -836,6 +836,61 @@ i:has(em) em {
     0 6px 18px #00000061,
     inset 0 1px 0 #ffffff12;
 }
+/* The element button sits above the echo; its sigil takes the element's colour. */
+#rite {
+  position: fixed;
+  z-index: 2;
+  bottom: calc(4% + 62px);
+  left: 3%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 50px;
+  padding: 8px 12px;
+  background: linear-gradient(#1d1a14e9, #110f0ce9);
+  border: 1px solid #8a76508c;
+  border-radius: 5px;
+  color: #f2e2c0;
+  text-align: left;
+  box-shadow:
+    0 6px 18px #00000061,
+    inset 0 1px 0 #ffffff12;
+}
+#rite .sigil {
+  font-size: 26px;
+  color: var(--el, #ffb25c);
+  text-shadow: 0 0 10px var(--el, #ffb25c);
+}
+#rite[data-el="api"] {
+  --el: #ff9a3c;
+}
+#rite[data-el="petir"] {
+  --el: #e8ff5a;
+}
+#rite[data-el="es"] {
+  --el: #8fe4ff;
+}
+#rite[data-el="cahaya"] {
+  --el: #fff1c4;
+}
+#rite.active {
+  border-color: var(--el);
+  box-shadow:
+    0 6px 18px #00000061,
+    0 0 16px color-mix(in srgb, var(--el) 35%, transparent);
+}
+#rite.waiting .sigil {
+  opacity: 0.45;
+  text-shadow: none;
+}
+#rite .spell {
+  font:
+    600 14px Cinzel,
+    serif;
+}
+#rite kbd {
+  margin: 0 0 0 8px;
+}
 #echo.ready {
   border-color: #7fb6d6b8;
   box-shadow:
@@ -897,6 +952,30 @@ i:has(em) em {
   }
   #echo kbd {
     display: none;
+  }
+  #rite {
+    bottom: calc(5vh + 184px);
+    left: auto;
+    right: 4vw;
+    min-height: 44px;
+    padding: 5px 8px;
+  }
+  #rite .sigil {
+    font-size: 20px;
+  }
+  #rite .spell {
+    font-size: 12px;
+  }
+  #rite kbd {
+    display: none;
+  }
+}
+/* Held upright, a phone has no room above the echo for the tip line and the
+   element button both: the element button sits beside the echo instead. */
+@media ((pointer: coarse) or (max-width: 700px)) and (orientation: portrait) {
+  #rite {
+    bottom: calc(5vh + 128px);
+    right: calc(4vw + 150px);
   }
 }
 
@@ -1352,20 +1431,20 @@ i:has(em) em {
 }
 /* After a won fight the lens closes in on a still ronin. The chrome steps
    back so the moment reads, and returns the instant he moves. */
-#play :is(.where, #keys, #tips, #radar, #echo, #stats, #touch) {
+#play :is(.where, #keys, #tips, #radar, #echo, #rite, #stats, #touch) {
   transition: opacity 0.6s ease;
 }
 #play.vigil :is(.where, #keys, #tips, #radar) {
   opacity: 0;
 }
-#play.vigil :is(#echo, #stats) {
+#play.vigil :is(#echo, #rite, #stats) {
   opacity: 0.3;
 }
 #play.vigil #touch {
   opacity: 0.55;
 }
 @media (prefers-reduced-motion: reduce) {
-  #play :is(.where, #keys, #tips, #radar, #echo, #stats, #touch) {
+  #play :is(.where, #keys, #tips, #radar, #echo, #rite, #stats, #touch) {
     transition: none;
   }
 }
@@ -1376,7 +1455,7 @@ i:has(em) em {
 }
 /* The footage walks with no HUD at all. Here it nearly vanishes, but a
    wounded ronin keeps his bars readable. */
-#play.calm :is(.where, #stats, #echo) {
+#play.calm :is(.where, #stats, #echo, #rite) {
   opacity: 0.14;
 }
 #play.calm #stats.wounded {
@@ -1405,13 +1484,15 @@ i:has(em) em {
   margin: var(--safe-t) var(--safe-r) 0 0;
 }
 #echo,
+#rite,
 #stick,
 #touch button:nth-of-type(5) {
   margin: 0 0 var(--safe-b) var(--safe-l);
 }
 @media (pointer: coarse), (max-width: 700px) {
   /* On touch screens the echo button sits on the right, above the actions. */
-  #echo {
+  #echo,
+  #rite {
     margin: 0 var(--safe-r) var(--safe-b) 0;
   }
 }

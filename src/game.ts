@@ -22,7 +22,7 @@ import {
 } from "./world";
 import { Ragdoll } from "./ragdoll";
 import { pose, place, scaleOf, toward } from "./skeleton";
-import { B, heroes, HeroId } from "./balance";
+import { B, heroes, HeroId, elements, Element } from "./balance";
 export type Action = "echo" | "dodge" | "light" | "heavy" | "eat" | "save";
 export type Boon = "edge" | "pouch";
 export type EventFn = (what: string, v: V, n?: number) => void;
@@ -108,6 +108,10 @@ function enemy(p: V, i: number) {
     struck: false,
     /** Seconds before the daimyo will lunge or loose arrows again. */
     cool: 0,
+    /** Fire on it: seconds left, and seconds to the next tick. Frost on it. */
+    burn: 0,
+    burnTick: 0,
+    chill: 0,
     /** Cut but not felled: the next claw comes sooner. */
     riposte: false,
     deathAge: 0,
@@ -618,6 +622,10 @@ export class Game {
   defeated: number[] = [];
   /** Arrows in flight: the archers' and the daimyo's ash arrows. */
   arrows: Arrow[] = [];
+  /** The element bound to the weapon, seconds it still holds, and the wait after. */
+  element: Element | null = null;
+  bound = 0;
+  rebind = 0;
   state = "idle";
   elapsed = 0;
   dir = pos(0, -1);
@@ -797,6 +805,65 @@ export class Game {
       this.ttl = B.inputBuffer;
     }
   }
+  /**
+   * Bind an element to the weapon at once, mid-swing or not: it costs
+   * stamina, holds for a while, and then needs time before the next.
+   */
+  bind(kind: Element) {
+    const p = this.p;
+    if (this.mode !== "playing") return;
+    if (this.bound > 0 || this.rebind > 0) return this.event("unready", p);
+    if (p.stamina < elements.cost) return this.event("tired", p);
+    p.stamina -= elements.cost;
+    this.staminaDelay = B.staminaRecoveryDelay;
+    this.element = kind;
+    this.bound = elements.time;
+    this.event("bind", p, ["api", "petir", "es", "cahaya"].indexOf(kind));
+  }
+  /** What the bound element does to a foe the fighter's own blow just struck. */
+  infuse(e: Enemy, blow: "light" | "heavy") {
+    const p = this.p;
+    if (!this.element || this.bound <= 0) return;
+    if (this.element === "cahaya") {
+      const n = Math.min(100 - p.hp, elements.mend[blow]);
+      if (n > 0) {
+        p.hp += n;
+        this.event("mend", p, n);
+      }
+      return;
+    }
+    if (this.element === "petir") {
+      const next = this.enemies
+        .filter(
+          (o) =>
+            o !== e &&
+            o.hp > 0 &&
+            !veiled(o) &&
+            o.phase !== "return" &&
+            dist(o, e) <= elements.chain.reach,
+        )
+        .sort((a, b) => dist(a, e) - dist(b, e))[0];
+      if (next) {
+        this.event("chain", e, next.id);
+        this.damage(
+          next,
+          Math.round(this.kit[blow].power * elements.chain.share),
+          e,
+          "light",
+          "zap",
+        );
+      }
+      return;
+    }
+    if (e.hp <= 0) return;
+    if (this.element === "api") {
+      if (e.burn <= 0) e.burnTick = elements.burn.tick;
+      e.burn = elements.burn.tick * elements.burn.ticks;
+    } else {
+      e.chill = elements.chill.time;
+      this.event("chill", e);
+    }
+  }
   hurt(n: number, from?: V) {
     if (
       this.invincible ||
@@ -900,6 +967,7 @@ export class Game {
         finisher ? "heavy" : a,
       );
       if (finisher && e.hp > 0) this.topple(e, p);
+      this.infuse(e, a);
     }
   }
   /** The blow that ends a fight throws the body: a ragdoll seeded from its last pose. */
@@ -987,7 +1055,7 @@ export class Game {
         -toward.z * e.orbit * 0.8 + toward.x * radial,
         toward.x * e.orbit * 0.8 + toward.z * radial,
       ),
-      stride = B.spirit.speed * B.circle.pace * B.step,
+      stride = B.spirit.speed * B.circle.pace * B.step * this.thaw(e),
       before = pos(e.x, e.z);
     this.move(e, way.x * stride, way.z * stride);
     // Blocked by a trunk or a rock: circle the other way.
@@ -998,6 +1066,8 @@ export class Game {
     power: number,
     source: V = this.p,
     impact: "light" | "heavy" | "echo" = "light",
+    /** An element's wound: no hitstop, no stagger, its own event. */
+    quiet?: "burn" | "zap",
   ) {
     if (
       e.hp <= 0 ||
@@ -1022,14 +1092,14 @@ export class Game {
         this.event("stage", e, e.stage);
       }
     const away = unit(e.x - source.x, e.z - source.z);
-    const force = B.knockback[impact] * (big(e) ? 0.25 : 1);
+    const force = quiet ? 0 : B.knockback[impact] * (big(e) ? 0.25 : 1);
     e.recoil = pos(away.x * force, away.z * force);
-    this.hitstop = Math.max(this.hitstop, B.hitstop[impact]);
-    e.flash = 0.13;
-    this.event("hit", e, power);
+    if (!quiet) this.hitstop = Math.max(this.hitstop, B.hitstop[impact]);
+    e.flash = quiet ? 0.06 : 0.13;
+    this.event(quiet ?? "hit", e, power);
     // A downed spirit takes the blow where it lies; nothing keeps it down longer.
-    if (e.hp > 0 && e.type === "spirit") e.riposte = true;
-    if (e.hp > 0 && !big(e) && e.phase !== "down") {
+    if (e.hp > 0 && e.type === "spirit" && !quiet) e.riposte = true;
+    if (e.hp > 0 && !big(e) && e.phase !== "down" && !quiet) {
       if (impact !== "echo" || !this.topple(e, source)) {
         e.phase = "stagger";
         e.timer = B.spiritStagger;
@@ -1076,8 +1146,23 @@ export class Game {
       }
     }
   }
+  /** How fast a foe's clock runs: frost slows it. */
+  thaw(e: Enemy) {
+    return e.chill > 0 ? elements.chill.pace : 1;
+  }
   ai(e: Enemy, hold = false) {
-    let t = B.step,
+    // Fire wounds on its own clock; a burning foe can fall to it.
+    e.chill = Math.max(0, e.chill - B.step);
+    if (e.burn > 0) {
+      e.burn -= B.step;
+      e.burnTick -= B.step;
+      if (e.burnTick <= 1e-9) {
+        e.burnTick += elements.burn.tick;
+        this.damage(e, elements.burn.power, e, "light", "burn");
+        if (e.hp <= 0) return;
+      }
+    }
+    let t = B.step * this.thaw(e),
       p = this.p,
       d = dist(p, e),
       def = B[e.type],
@@ -1325,7 +1410,7 @@ export class Game {
     if (d < k.near) {
       const face = e.dir,
         before = pos(e.x, e.z),
-        step = k.speed * B.step;
+        step = k.speed * B.step * this.thaw(e);
       e.phase = "kite";
       e.dir = pos(-face.x, -face.z);
       this.advance(e, step);
@@ -1337,7 +1422,7 @@ export class Game {
       e.phase = "chase";
       if (dist(e, e.trail.at(-1) ?? e.home) >= 0.75)
         e.trail.push(pos(e.x, e.z));
-      this.advance(e, k.speed * B.step);
+      this.advance(e, k.speed * B.step * this.thaw(e));
       return;
     }
     this.aim(e);
@@ -1483,6 +1568,16 @@ export class Game {
     this.staminaDelay = Math.max(0, this.staminaDelay - dt);
     this.companions();
     if (this.mode !== "playing") return;
+    // A binding fades, then the weapon needs a moment before the next.
+    this.rebind = Math.max(0, this.rebind - dt);
+    if (this.bound > 0) {
+      this.bound = Math.max(0, this.bound - dt);
+      if (this.bound === 0) {
+        this.rebind = elements.cool;
+        this.event("unbind", p);
+        this.element = null;
+      }
+    }
     if (this.state === "move" || this.state === "idle") {
       this.state = x || z ? "move" : "idle";
       if (this.queue) {

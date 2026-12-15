@@ -186,6 +186,28 @@ export const B = {
   daimyoLeash: 16,
 };
 /**
+ * Elements a fighter can bind to the weapon for a while: fire burns what it
+ * cuts, lightning leaps to the nearest other foe, frost slows a foe's whole
+ * clock (its steps and its windups), holy light mends the fighter on each hit.
+ */
+export const elements = {
+  cost: 25,
+  /** Seconds a binding lasts, then seconds before another can be made. */
+  time: 10,
+  cool: 8,
+  burn: { tick: 0.6, power: 6, ticks: 3 },
+  chain: { reach: 4.2, share: 0.5 },
+  chill: { time: 3, pace: 0.6 },
+  mend: { light: 4, heavy: 8 },
+};
+export type Element = "api" | "petir" | "es" | "cahaya";
+export const elementNames: Record<Element, string> = {
+  api: "Api",
+  petir: "Petir",
+  es: "Es",
+  cahaya: "Cahaya",
+};
+/**
  * The three fighters a player can choose. The ronin keeps the Chapter I
  * numbers. The monk's staff reaches further and his heavy blow spins all
  * the way round; the kunoichi's twin tanto are quick and her roll is long.

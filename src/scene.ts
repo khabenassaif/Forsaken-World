@@ -12,6 +12,26 @@ import {
   arrowGlyphs,
 } from "./fortress";
 import { Marks } from "./marks";
+import type { Aura } from "./aura";
+/** Open water: the pond, the brook, the moat north of the valley. */
+const wet = (x: number, z: number) =>
+  shore(x, z) < 0.95 || brook(x, z) < 0.85 || (z < -18 && moat(x, z));
+/** Whether a figure stands where water lies between it and the camera. */
+function byWater(x: number, z: number) {
+  for (let d = 0.4; d <= 2.8; d += 0.6) if (wet(x, z + d)) return true;
+  return false;
+}
+/** The height of the water a figure at (x, z) would be mirrored in. */
+const waterLevel = (x: number, z: number) =>
+  shore(x, z + 1.5) < 1.4 ? height(pond.x, pond.z) - 0.16 : height(x, z) - 0.12;
+/** The light a fighter carries, by aura: fire warm, lightning green-gold, frost blue. */
+const tints: Record<Aura, [number, number, number]> = {
+  api: [0.95, 0.45, 0.12],
+  petir: [0.62, 0.78, 0.16],
+  es: [0.3, 0.62, 0.9],
+  cahaya: [0.88, 0.8, 0.52],
+  roh: [0.15, 0.42, 1],
+};
 import {
   armed,
   pose,
@@ -135,6 +155,7 @@ import {
   lamps,
   fortGates,
   keep,
+  moat,
 } from "./world";
 const letters =
   " .:;,\x27`-=+*#%&@/\\|~^v!><(){}[]?oxwWHAOMiIrltu$YV_T0123456789";
@@ -163,6 +184,7 @@ uniform float clock;
 uniform vec2 player;
 uniform vec3 lights[8];
 uniform float lit;
+uniform vec3 carry;
 varying vec2 vUV;
 varying vec3 col;
 varying float opacity;
@@ -194,7 +216,7 @@ vec3 warm=vec3(0.);
 // The flame itself keeps its own colour: only what stands around it is lit.
 for(int i=0;i<8;i++){float l=length(p.xz-lights[i].xy),f=max(0.,1.-l/4.4)*smoothstep(.45,1.,l);warm+=vec3(1.,.62,.3)*f*f*lights[i].z;}
 float near=max(0.,1.-nearP/2.6);
-col=col*(1.+(warm*2.4+vec3(.2,.32,.48)*near*near)*lit)+warm*.06*lit;
+col=col*(1.+(warm*2.4+carry*near*near)*lit)+(warm*.06+carry*near*near*.05)*lit;
 col=mix(col,vec3(.028,.045,.069),smoothstep(6.,18.,d)*.81);
 if(wind>0.)col*=(.5+.5*smoothstep(.5,1.4,nearP))*(1.+gust*.4);
 opacity=(wind<0. && p.z>player.y && p.z<player.y+6. && abs(p.x-player.x)<1.65 && p.y>1.)?.18:1.;
@@ -261,6 +283,40 @@ class Batch {
     a[i++] = Math.max(1, letters.indexOf(ch));
     a[i++] = wind;
     a[i] = rot;
+  }
+  /**
+   * Mirror the glyphs drawn since `from` in still water at height `level`:
+   * each goes as far below the surface as it stood above it, darker and
+   * bluer, rippling, and only where water lies on the line of sight.
+   */
+  mirror(
+    from: number,
+    level: number,
+    wet: (x: number, z: number) => boolean,
+    time: number,
+  ) {
+    const a = this.data,
+      end = this.count;
+    for (let i = from; i < end && this.count < this.cap; i++) {
+      const o = i * 10,
+        x = a[o],
+        y = a[o + 1],
+        z = a[o + 2],
+        depth = y - level;
+      // The camera looks down at 45°, so a point `depth` below the surface
+      // shows where the surface lies `depth` nearer the camera.
+      if (depth <= 0 || !wet(x, z + depth)) continue;
+      // Ripples break the image: some glyphs drop out, the rest sway.
+      const wave = Math.sin(depth * 9 - time * 2.4 + x * 3);
+      if (wave > 0.82) continue;
+      const n = this.count++ * 10;
+      a.copyWithin(n, o, o + 10);
+      a[n] = x + wave * 0.035;
+      a[n + 1] = level - depth;
+      a[n + 4] *= 0.3;
+      a[n + 5] *= 0.36;
+      a[n + 6] *= 0.5;
+    }
   }
   end() {
     this.mesh.geometry.instanceCount = this.count;
@@ -872,6 +928,8 @@ export class Scene {
   /** Every fire that lights the ground, and the eight nearest the camera that the shader takes. */
   fires: T.Vector3[] = [];
   glows: T.Vector3[] = [];
+  /** Lightning leaping from a struck foe to the next: where from, to whom, when. */
+  arcs: { x: number; z: number; id: number; born: number }[] = [];
   dynamic: Batch;
   /** Glyph marks left by blows, and the render time they are measured from. */
   marks: Marks;
@@ -940,6 +998,8 @@ export class Scene {
             clock: { value: 0 },
             player: { value: new T.Vector2() },
             lights: { value: glows },
+            // The light the fighter carries: cool, or the colour of a bound element.
+            carry: { value: new T.Vector3(0.2, 0.32, 0.48) },
             // Only the valley takes the light; the figures keep their own glow.
             lit: { value: saturation < 1 ? 1 : 0 },
             sheet: { value: sheet },
@@ -951,7 +1011,8 @@ export class Scene {
     this.mat = material(B.grade.saturation, B.grade.gain);
     this.figureMat = material(1, 1);
     // Room for every figure plus a dodge's afterimages.
-    this.dynamic = new Batch(36000, this.figureMat);
+    // Room for the figures, their auras and their reflections in water.
+    this.dynamic = new Batch(52000, this.figureMat);
     this.marks = new Marks();
     this.scene.add(this.dynamic.mesh);
     this.resize();
@@ -1166,6 +1227,18 @@ export class Scene {
         Math.hypot(a.x - c.x, a.y - c.z) - Math.hypot(b.x - c.x, b.y - c.z),
     );
     this.glows.forEach((g, i) => (near[i] ? g.copy(near[i]) : g.set(0, 0, 0)));
+    {
+      const live = game?.element && game.bound > 0 ? game.element : null,
+        roll = action === "dodge",
+        k = roll ? 0.8 : live ? Math.min(1, game!.bound / 1.5) * 1.6 : 0,
+        to = tints[roll ? "roh" : (live ?? "es")],
+        cool = [0.2, 0.32, 0.48];
+      this.mat.uniforms.carry.value.set(
+        cool[0] + (to[0] - cool[0]) * k,
+        cool[1] + (to[1] - cool[1]) * k,
+        cool[2] + (to[2] - cool[2]) * k,
+      );
+    }
     let seen = new Set<string>();
     for (let i = -5; i <= 4; i++)
       for (let j = -11; j <= 4; j++) {
@@ -1227,7 +1300,17 @@ export class Scene {
             e.phase === "aim"
               ? clamp((1 - e.timer / B.arrow.aim) * 1.6, 0, 1)
               : 0,
+          // Fire still on it, or frost.
+          aura:
+            e.hp > 0 && e.burn > 0
+              ? "api"
+              : e.hp > 0 && e.chill > 0
+                ? "es"
+                : undefined,
+          auraK: e.burn > 0 ? 0.45 : 0.5,
+          low: this.low,
         };
+      const from = b.count;
       if (e.hp <= 0 && e.body) {
         const joints = e.body.joints(alpha);
         figure(
@@ -1238,6 +1321,7 @@ export class Scene {
           time,
           look,
         );
+        this.water(from, e.x, e.z, time);
         continue;
       }
       // The nodachi swings in the Guardian's sweep; an archer's rest is the
@@ -1293,12 +1377,14 @@ export class Scene {
         false,
         p,
       );
+      this.water(from, e.x, e.z, time);
     }
     this.now = time;
     this.marks.draw(this.dynamic, time);
     // The dais runes smoulder while the Guardian stands, and flare in its rage.
     const guardian = enemies.find((e) => e.id === 5 && e.hp > 0);
     if (guardian) this.runes(time, guardian.enraged);
+    this.bolts(enemies, time);
     // The seal hangs across the bridge until the Guardian falls; arrows fly.
     if (game?.sealed && Math.abs(c.z + 18) < 16) sealWall(b, time);
     for (const a of game?.arrows ?? [])
@@ -1306,7 +1392,8 @@ export class Scene {
     if (game) {
       const form = game.form,
         fade = game.fade;
-      for (let a of game.shades)
+      for (let a of game.shades) {
+        const from = b.count;
         this.animate(
           "s" + a.side,
           "echo",
@@ -1337,6 +1424,8 @@ export class Scene {
           false,
           nearest(enemies, a, 6),
         );
+        this.water(from, a.x, a.z, time);
+      }
       if (game.after >= 0) this.remnants(game, time);
     }
     // Fallen, the ronin is drawn from his ragdoll and nothing else.
@@ -1371,6 +1460,16 @@ export class Scene {
             2
           : 0,
       facing = game?.visualDir ?? dir,
+      // A bound element wraps the fighter and colours the light it carries;
+      // a roll sheds blue spirit instead, for as long as it lasts.
+      bound = game?.element && game.bound > 0 ? game.element : null,
+      rolling = action === "dodge",
+      cloak: Aura | undefined = rolling ? "roh" : (bound ?? undefined),
+      cloakK = rolling
+        ? Math.sin(Math.PI * clamp(clock / (kit ?? B).dodge.end, 0, 1))
+        : bound
+          ? Math.min(1, game!.bound / 1.5)
+          : 0,
       turned = spin
         ? pos(
             facing.x * Math.cos(spin) - facing.z * Math.sin(spin),
@@ -1382,6 +1481,7 @@ export class Scene {
       action === "heavy" ||
       action === "dodge" ||
       action === "hit";
+    const mirrorFrom = b.count;
     this.animate(
       "hero",
       "hero",
@@ -1413,12 +1513,19 @@ export class Scene {
             : undefined,
         relaxed: !!game && !game.inCombat && game.age < 0,
       },
-      { flash: action === "hit", kind },
+      {
+        flash: action === "hit",
+        kind,
+        aura: cloak,
+        auraK: cloakK,
+        low: this.low,
+      },
       dt,
       true,
       // The hero glances at the closest threat; with none he looks into turns.
       nearest(enemies, p, 8),
     );
+    this.water(mirrorFrom, p.x, p.z, time);
     b.end();
     this.present();
   }
@@ -1435,6 +1542,8 @@ export class Scene {
         v.dir.z,
         this.now,
       );
+    else if (msg === "chain")
+      this.arcs.push({ x: v.x, z: v.z, id: n, born: this.now });
     // The lunge rakes the ground along the line it will cross.
     else if (msg === "lunge" && v.dir)
       this.marks.add(
@@ -1454,6 +1563,36 @@ export class Scene {
         v.z - from.z,
         this.now,
       );
+  }
+  /** A figure standing by open water is mirrored in it (not on low quality). */
+  water(from: number, x: number, z: number, time: number) {
+    if (!this.low && byWater(x, z))
+      this.dynamic.mirror(from, waterLevel(x, z), wet, time);
+  }
+  /** Lightning leaping between foes: a jagged line redrawn as it flickers. */
+  bolts(enemies: any[], time: number) {
+    this.arcs = this.arcs.filter((a) => time - a.born < 0.3);
+    for (const a of this.arcs) {
+      const to = enemies.find((e) => e.id === a.id);
+      if (!to) continue;
+      const seed = Math.floor(time / 0.04),
+        n = 9;
+      for (let i = 0; i <= n; i++) {
+        const f = i / n,
+          jag = i === 0 || i === n ? 0 : 1,
+          h = Math.sin((seed * 31 + i * 7) * 12.9898) * 43758.5453,
+          r = h - Math.floor(h);
+        this.dynamic.add(
+          a.x + (to.x - a.x) * f + (r - 0.5) * 0.5 * jag,
+          1.25 + Math.sin(f * Math.PI) * 0.4 + (r - 0.5) * 0.35 * jag,
+          a.z + (to.z - a.z) * f + (0.5 - r) * 0.3 * jag,
+          0.2,
+          r > 0.66 ? "/" : r > 0.33 ? "\\" : "|",
+          i % 3 ? 0xdaff4a : 0xfbffc2,
+          2.4 * (1 - (time - a.born) / 0.3),
+        );
+      }
+    }
   }
   /** What a sleeping haunt lets show: embers over its grave, eyes in the bamboo. */
   sign(e: V & { phase: string; id: number }, time: number) {

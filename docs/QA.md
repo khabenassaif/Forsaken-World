@@ -815,3 +815,92 @@ dan pantulannya di air. Keduanya belum ada di game ini.
 
 Yang belum diperiksa: perangkat ponsel sungguhan, GPU fisik, dan permainan
 manusia di benteng. Seluruh angka keseimbangan benteng berasal dari bot.
+
+### Aura elemen, roh, dan pantulan air · 15 Desember 2026
+
+Versi 0.20.0. Permintaan: "pasang semua skill yang dibutuhkan agar game ini
+sama atau bahkan di atas kualitas video itu", merujuk rekaman
+`Recording 2026-12-15 151241.mp4`. Rekaman itu memperlihatkan ronin dari dekat
+dengan lima keadaan bergantian: roh biru, api, petir, es, dan cahaya suci. Ada
+juga pantulannya di kolam.
+
+Skill yang dipasang (`npx skills add … -g -y`) dan dibaca sebelum dipakai:
+
+| Skill | Install | Dipakai untuk |
+| --- | --- | --- |
+| `mengto/skills@create-game-vfx` | 2,7K | spesifikasi tiap efek (pemicu, makna, batas, bersih-bersih) |
+| `mengto/skills@game-dev-combat-animation` | 1,5K | aturan lengan dan senjata. Skrip `install.sh`-nya khusus proyek Thornvigil, jadi tidak dijalankan. |
+| `cesartevisual/threejs-skills@threejs-particles` | 1,3K | partikel dari slot tetap dan acak berbenih |
+| `iart-ai/webgl-animation-skills@shader-glsl` | 4,7K | uniform warna cahaya di shader glyph |
+| `cloudai-x/threejs-skills@threejs-performance` | 23,5K | ukur draw call dan glyph sebelum dan sesudah |
+| `gamedev-skills/awesome-gamedev-agent-skills@level-design` | 26,6K | rujukan desain area |
+| `mengto/skills@design-game-encounters` | 2,5K | rujukan desain encounter |
+
+Skill terpasang di ruang kerja sesi ini (`~/.claude/skills`), bukan di akun
+claude.ai pengguna.
+
+**Elemen.** Tombol 1–4 (sentuh: tombol _Elemen_) mengikat satu elemen ke
+senjata selama 10 detik. Biayanya 25 stamina, lalu perlu pulih 8 detik.
+
+- Api membakar 3 × 6 damage.
+- Petir melompat ke musuh lain dalam 4,2 unit dengan 50% kekuatan pukulan.
+- Es memperlambat seluruh jam musuh ke 60% selama 3 detik: langkah,
+  ancang-ancang, dan bidikannya.
+- Cahaya memulihkan 4 atau 8 HP per pukulan.
+
+Luka elemen tidak memicu hitstop, stagger, atau serangan balik roh. Luka itu
+memakai event sendiri (`burn`, `zap`), sehingga angka dan suaranya berbeda.
+
+**Aura.** Modul baru `src/aura.ts` menggambar aura dari glyph. Setiap
+partikel adalah fungsi waktu dan indeksnya, jadi tidak ada alokasi per frame
+dan tidak ada `Math.random`.
+
+- Api: lidah api tiga glyph di tepi topi, bahu, lengan, dan tangan, plus
+  percikan.
+- Petir: cabang zig-zag yang digambar ulang tiap 0,075 detik dan berkedip,
+  plus lingkar pucat di atas topi.
+- Es: kristal berputar pelan dan berkelip, es di tepi topi, salju turun.
+- Cahaya: tiang cahaya pendek naik di sekitar kepala dan bahu, kilau emas,
+  lingkar cahaya di atas topi.
+- Roh: saat berguling, glyph biru berputar naik dan mengalir dari kepala.
+
+Cahaya yang dibawa petarung kini lewat uniform `carry` dan berganti warna
+sesuai aura, sehingga rumput di sekitarnya ikut tersiram. Overlay menambah
+halo di kepala dan tubuh. Musuh yang terbakar atau membeku membawa aura kecil.
+Petir yang melompat digambar sebagai garis bergerigi di antara dua musuh.
+Ronin kini memakai tepi topi dan tali obi emas seperti di rekaman.
+
+**Pantulan.** `Batch.mirror()` menyalin glyph figur yang berdiri di dekat
+kolam, sungai, atau parit ke bawah permukaan air. Salinan itu dibuat lebih
+gelap dan kebiruan, dan beriak. Karena kamera menatap 45°, titik sedalam d
+tampil di permukaan yang d unit lebih dekat ke kamera. Pantulan hanya digambar
+di tempat permukaan itu memang air. Tidak dipakai di grafis rendah. Batch
+figur dinaikkan dari 36.000 ke 52.000 glyph.
+
+**Tes.** 103 tes lulus. Empat tes baru: biaya, durasi, dan pemulihan ikatan;
+api membakar tiga kali dan petir melompat ke roh kedua; es memperpanjang
+ancang-ancang roh sebesar 1/0,6 dan cahaya memulihkan 8 HP pada tebasan berat;
+api bisa menjatuhkan musuh dan XP tetap dihitung.
+
+**Browser.**
+
+- Viewer `shots/viewer/aura.ts` memotret kelima aura dari dekat di tepi
+  kolam. Lembar `shots/v20/banding.jpg` menjajarkannya dengan frame rekaman.
+- Tombol Elemen di ponsel tegak 390×844 dan 360×740, mendatar 844×390, dan
+  desktop: tingginya ≥ 44 px, berada di dalam layar, tidak menimpa HUD, dan
+  mengikat elemen saat diketuk atau saat tombol 3 ditekan.
+- Di ponsel tegak tombol itu ditaruh di samping Gema dengan teks pendek.
+  Versi pertama yang ditaruh di atas Gema menimpa baris petunjuk.
+- Audit UI ponsel (empat ukuran) tidak menemukan masalah baru.
+- Satu tumpang tindih lama tercatat: di 360×740, kotak baris petunjuk
+  menyentuh tombol Simpan. Ini sudah ada sebelum versi ini dan belum diubah.
+
+Biaya (SwiftShader, viewer dari dekat di tepi kolam, 10 frame): figur dengan
+pantulannya 3.054 glyph dan 1,0 ms CPU per frame. Dengan aura menjadi
+3.484–3.924 glyph dan 2,0–2,5 ms CPU. `game.js` 2.847.851 → 2.857.546 byte.
+Rekaman 20 detik `Aura elemen v0.20.0.mp4` menunjukkan roh saat berguling,
+lalu keempat elemen di tepi kolam dengan pantulannya.
+
+Yang belum diperiksa: perangkat dan GPU sungguhan, serta keseimbangan elemen
+melawan Daimyo oleh bot. Bot benteng tidak memakai elemen, jadi angka
+keseimbangan di atas tidak berubah.

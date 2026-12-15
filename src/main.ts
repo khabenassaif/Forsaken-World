@@ -5,7 +5,14 @@ import { physics } from "./physics";
 import { Scene } from "./scene";
 import { Effects, map } from "./fx";
 import { inscriptions } from "./world";
-import { B, heroes, HeroId } from "./balance";
+import {
+  B,
+  heroes,
+  HeroId,
+  elements,
+  elementNames,
+  type Element as Kind,
+} from "./balance";
 import { HomeScene } from "./home";
 import { load, persist } from "./storage";
 import { pos, dist, V, joystickInput } from "./world";
@@ -86,6 +93,9 @@ function sound(name: string) {
           dodge: 0.19,
           light: 0.155,
           impact: 0.19,
+          bind: 0.45,
+          zap: 0.12,
+          burn: 0.08,
           aim: 0.2,
           loose: 0.09,
           pierce: 0.14,
@@ -605,6 +615,17 @@ function event(msg: string, v: V, n?: number) {
   if (msg === "death")
     presentUntil = performance.now() + B.ragdoll.fallShown * 1000;
   if (msg == "wait") toast("Gema belum siap.");
+  if (msg == "unready")
+    toast(g.bound > 0 ? "Elemen masih terikat." : "Elemen belum pulih.");
+  if (msg == "bind")
+    toast(
+      [
+        "Api · tebasan membakar",
+        "Petir · tebasan melompat ke musuh berikutnya",
+        "Es · musuh melambat",
+        "Cahaya · tebasan memulihkan HP",
+      ][n ?? 0],
+    );
   if (msg == "rise") toast("Sesuatu bangkit dari makam.");
   if (msg == "practice") toast("Latihan tidak mengubah checkpoint.");
   if (msg == "rift") tutorial = 2;
@@ -738,6 +759,28 @@ function draw(dt: number) {
     "ready",
     g.cooldown === 0 && g.age < 0 && p.stamina >= B.echo.cost,
   );
+  // On an upright phone the button sits beside the echo, so its words are short.
+  const rune = g.element ?? chosen,
+    short = upright.matches;
+  el("rite").dataset.el = rune;
+  write("riteName", (short ? "" : "Elemen · ") + elementNames[rune]);
+  write(
+    "riteState",
+    g.bound > 0
+      ? (short ? "" : "Aktif · ") + Math.ceil(g.bound) + " dtk"
+      : g.rebind > 0
+        ? "Pulih " +
+          (short ? "" : "· ") +
+          Math.ceil(g.rebind) +
+          (short ? "" : " dtk")
+        : p.stamina < elements.cost
+          ? short
+            ? "Perlu " + elements.cost
+            : "Perlu " + elements.cost + " stamina"
+          : "Siap",
+  );
+  el("rite").classList.toggle("active", g.bound > 0);
+  el("rite").classList.toggle("waiting", g.bound === 0 && g.rebind > 0);
   fx.draw(rendered, sc, clock, dt);
   map(radar, g);
   // A new or loaded game starts its trails where its bars are, without a flash.
@@ -892,6 +935,16 @@ function frame(t: number) {
   draw(dt);
   if (g.mode != "playing" && performance.now() >= presentUntil) ending();
 }
+const upright = matchMedia(
+  "((pointer: coarse) or (max-width: 700px)) and (orientation: portrait)",
+);
+/** The element the touch button binds next; keys 1–4 pick one directly. */
+const order: Kind[] = ["api", "petir", "es", "cahaya"];
+let chosen: Kind = "api";
+function rite(kind: Kind = chosen) {
+  chosen = kind;
+  g.bind(kind);
+}
 const bindings: Record<string, Action> = {
   KeyQ: "echo",
   KeyJ: "light",
@@ -963,12 +1016,22 @@ onkeydown = (e) => {
   if (e.code.startsWith("Arrow") || e.code == "Space") e.preventDefault();
   keys.add(e.code);
   if (!e.repeat && bindings[e.code]) g.press(bindings[e.code]);
+  const digit = ["Digit1", "Digit2", "Digit3", "Digit4"].indexOf(e.code);
+  if (!e.repeat && digit >= 0) rite(order[digit]);
 };
 onkeyup = (e) => keys.delete(e.code);
 el("pause").onclick = pause;
 el("echo").onclick = () => {
   g.press("echo");
   el("echo").blur();
+};
+// Ready, a tap binds the chosen element; while it holds or recharges, a tap
+// picks the element that comes next.
+el("rite").onclick = () => {
+  if (g.bound > 0 || g.rebind > 0)
+    chosen = order[(order.indexOf(chosen) + 1) % order.length];
+  else rite();
+  el("rite").blur();
 };
 el("pack").onclick = inventory;
 el("reading").onclick = advance;

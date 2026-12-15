@@ -2334,3 +2334,113 @@ test("The fortress falls to any fighter who reads its tells; trading blows costs
     );
   }
 });
+import { elements } from "../src/balance";
+test("Binding an element costs stamina, holds for its time, then needs to recharge", () => {
+  const events: string[] = [],
+    g = new Game(move, (m) => events.push(m));
+  g.enemies = [];
+  g.bind("api");
+  assert.equal(g.element, "api");
+  assert.equal(g.p.stamina, 100 - elements.cost);
+  g.bind("es");
+  assert.equal(g.element, "api", "one binding at a time");
+  assert.ok(events.includes("unready"));
+  run(g, Math.round(elements.time * 60) + 1);
+  assert.equal(g.element, null);
+  assert.ok(events.includes("unbind"));
+  g.bind("es");
+  assert.equal(g.element, null, "still recharging");
+  run(g, Math.round(elements.cool * 60) + 1);
+  g.bind("es");
+  assert.equal(g.element, "es");
+  // Too tired, nothing is bound.
+  const t = new Game(move, (m) => events.push(m));
+  t.p.stamina = elements.cost - 1;
+  t.bind("cahaya");
+  assert.equal(t.element, null);
+});
+/** A spirit right in front of the fighter, and a second one close behind it. */
+function pair() {
+  const g = new Game(move),
+    // Spirits 1 and 4: the haunts (2 and 3) are hidden until they show.
+    [a, b] = g.enemies.filter((e) => e.id === 1 || e.id === 4);
+  g.enemies = [a, b];
+  Object.assign(g.p, { x: 0, z: 0 });
+  g.dir = pos(0, -1);
+  Object.assign(a, { x: 0, z: -1.6, hp: 90, max: 90 });
+  Object.assign(b, { x: 1.4, z: -3.4, hp: 90, max: 90 });
+  a.home = pos(a.x, a.z);
+  b.home = pos(b.x, b.z);
+  return { g, a, b };
+}
+test("Fire keeps wounding after the cut; lightning leaps to the next foe", () => {
+  const f = pair();
+  f.g.bind("api");
+  f.g.press("light");
+  run(f.g, 30);
+  const cut = 90 - B.light.power;
+  assert.ok(f.a.hp <= cut, `cut: ${f.a.hp}`);
+  const after = f.a.hp;
+  run(f.g, 120);
+  assert.equal(
+    after - f.a.hp,
+    elements.burn.power * elements.burn.ticks,
+    "three ticks of fire",
+  );
+  assert.equal(f.b.hp, 90, "fire stays on the one it cut");
+  const l = pair();
+  l.g.bind("petir");
+  l.g.press("light");
+  run(l.g, 30);
+  assert.equal(
+    l.b.hp,
+    90 - Math.round(B.light.power * elements.chain.share),
+    "the spark reached the second spirit",
+  );
+});
+test("Frost slows a foe's whole clock; holy light mends the fighter", () => {
+  const cold = pair(),
+    warm = pair();
+  cold.g.bind("es");
+  // Both swing once; then each spirit winds up its answer.
+  for (const s of [cold, warm]) {
+    s.g.press("light");
+    run(s.g, 12);
+  }
+  assert.ok(cold.a.chill > 0);
+  // Measure the spirit's first answer: how many steps its windup takes.
+  const windup = (s: typeof cold) => {
+    let i = 0,
+      n = 0;
+    while (s.a.phase !== "wind" && i++ < 240) s.g.step();
+    while (s.a.phase === "wind" && i++ < 480) {
+      s.g.step();
+      n++;
+    }
+    return n;
+  };
+  const coldWind = windup(cold),
+    warmWind = windup(warm);
+  assert.ok(
+    coldWind >= warmWind / elements.chill.pace - 2,
+    `a chilled windup lasts longer: ${coldWind} vs ${warmWind}`,
+  );
+  const h = pair();
+  h.g.p.hp = 50;
+  h.g.bind("cahaya");
+  h.g.press("heavy");
+  run(h.g, 40);
+  assert.equal(h.g.p.hp, 50 + elements.mend.heavy);
+});
+test("Fire can fell a foe and still counts the kill", () => {
+  const f = pair();
+  f.a.hp = 40;
+  f.g.bind("api");
+  f.g.press("light");
+  run(f.g, 30);
+  assert.ok(f.a.hp > 0 && f.a.hp <= 10, `left: ${f.a.hp}`);
+  run(f.g, 150);
+  assert.equal(f.a.hp, 0);
+  assert.ok(f.g.defeated.includes(f.a.id));
+  assert.equal(f.g.p.xp, B.spirit.xp);
+});
