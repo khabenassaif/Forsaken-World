@@ -1009,3 +1009,36 @@ karena pantulan di air juga menggambar ulang ronin. `game.js`
 
 Yang belum diperiksa: perangkat dan GPU sungguhan, serta ragdoll ronin dengan
 kaki yang lebih panjang.
+
+### Kain ronin serapat rujukan · 15 Desember 2026
+
+Versi 0.23.0. Permintaan: "improve lagiii" dengan /find-skills.
+
+Pencarian skill: `vibe-motion/skills@disney-animation-rule-skill` (2,1K
+install) dipasang dan dibaca. Aturannya (gerak sekunder mulai dan berhenti
+lebih lambat dari gerak utama) sudah dipenuhi ujung jubah yang tertinggal di
+belakang arah gerak, jadi kodenya tidak diubah. Hasil lain ("procedural
+character", "ascii 3d", "glyph render") tidak cocok atau sudah terpasang.
+
+**Perubahan.** Kain jubah ronin di rujukan kira-kira separuh putih. Di
+v0.22.0 kainnya masih lebih banyak hitam.
+
+- Badan dan lengan baju: setiap cincin membawa baris huruf rapat
+  (`NZNSBN`, 0,085, gain 1,05).
+- Rok: setiap cincin membawa garis `=-=-`, dengan huruf setiap empat cincin.
+- Kerapatan penuh hanya saat kamera mendekat (pembesaran di atas 1,3). Scene
+  mengirim `near` ke `figure()`. Saat bermain biasa hanya separuh baris,
+  jadi biayanya sama dengan v0.22.0.
+
+**Tes.** `tsc` bersih, Prettier bersih, 103 tes lulus.
+
+**Browser.** Viewer dari dekat dijajarkan dengan frame rujukan 13,4 detik.
+Percobaan pertama terlalu putih karena bloom, lalu gain huruf diturunkan.
+Jarak bermain tetap terbaca.
+
+Biaya (SwiftShader): dari dekat 4.263 glyph dinamis (v0.22: 3.354) dan
+1,6–2,8 ms. Pada pembesaran 1, 4.327 glyph, sama dengan v0.22. `game.js`
+2.859.668 → 2.859.777 byte.
+
+Yang belum diperiksa: perangkat sungguhan, bidikan Gema dari mode Latihan, dan
+klip film.

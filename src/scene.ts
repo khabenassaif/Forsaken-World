@@ -952,6 +952,8 @@ export class Scene {
    * toward 30°, so a figure stands tall as in the reference footage.
    */
   sinT = Math.SQRT1_2;
+  /** The camera is in close (a vigil shot): figures draw finer detail. */
+  near = false;
   cosT = Math.SQRT1_2;
   bg = document.createElement("canvas");
   last = pos(1000, 1000);
@@ -1231,6 +1233,7 @@ export class Scene {
       : Math.PI / 4 - (Math.PI / 12) * clamp((magnification - 1.3) / 1.2, 0, 1);
     this.sinT = Math.sin(tilt);
     this.cosT = Math.cos(tilt);
+    this.near = !this.soft && magnification > 1.3;
     this.camera.position.set(c.x, 45.25 * this.sinT, c.z + 45.25 * this.cosT);
     this.camera.lookAt(c.x, 0, c.z);
     for (const m of [this.mat, this.figureMat]) {
@@ -1834,6 +1837,7 @@ export class Scene {
       grip: rig.grip,
       walk: weight,
       drift: { x: mem.vx, z: mem.vz },
+      near: this.near,
       ...look,
     });
   }

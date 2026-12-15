@@ -64,6 +64,8 @@ export type Look = {
   aura?: Aura;
   auraK?: number;
   low?: boolean;
+  /** The camera is close in: draw the finest cloth. */
+  near?: boolean;
 };
 // Moonlight comes from high behind the left shoulder of the view.
 const moon = { x: -0.45, y: 0.62, z: -0.64 };
@@ -335,23 +337,28 @@ export function figure(
     rz: number,
     row: number,
     num = 26,
+    // Upper body: packed letters. Skirt: mostly dashes, as on the reference.
+    letters = false,
   ) {
     ring(C, u, w, rx, rz, dark, "@#@M", num, 0.122);
-    // Every other ring is a row of small letters or dashes, leaving a thin
-    // black line between rows, as the reference cloth does.
-    if (row % 2 === 0)
-      ring(
-        C,
-        u,
-        w,
-        rx + 0.016,
-        rz + 0.016,
-        ink,
-        row % 4 ? "=-=Z-=" : row % 8 ? "NZSBNK" : "ZBNSEZ",
-        num,
-        0.088,
-        1.45,
-      );
+    // Up close every ring carries a white row over the black, so the cloth
+    // reads about half white like the reference, with thin black lines
+    // between rows. At play distance every other ring does, for half the cost.
+    if (!look.near && row % 2) return;
+    const text = letters || row % 4 === 0;
+    ring(
+      C,
+      u,
+      w,
+      rx + 0.016,
+      rz + 0.016,
+      ink,
+      text ? (row % 2 ? "NZNSBN" : "ZNBNSZ") : "=-=-",
+      num,
+      text ? 0.085 : 0.075,
+      // Dimmer than before so packed rows stay letters, not a white glare.
+      text ? 1.05 : 1.15,
+    );
   }
   const waist = add(J[PELVIS], mul(up, 0.1 * s));
   if (robed) {
@@ -453,7 +460,16 @@ export function figure(
             : ink;
     if (robed && !cord) {
       // Narrow shoulders and the same white-on-black rows as the robe.
-      cloth(C, tu, tw, 0.14 + 0.045 * shoulder, 0.115 + 0.02 * f, i + 1, 22);
+      cloth(
+        C,
+        tu,
+        tw,
+        0.14 + 0.045 * shoulder,
+        0.115 + 0.02 * f,
+        i + 1,
+        22,
+        true,
+      );
       // The collar: two pale lapels cross at the belt and part toward the
       // neck, as on the reference robe.
       if (i > 4)
@@ -533,6 +549,7 @@ export function figure(
             r0 + (r1 - r0) * f * 0.85,
             row++,
             14,
+            true,
           );
         }
       }

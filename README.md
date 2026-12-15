@@ -122,8 +122,10 @@ Permainan Baru dimulai dengan memilih petarung. Pilihan disimpan di checkpoint.
 Gema mengikuti petarung yang dipilih (_Gema Biksu_, _Gema Kunoichi_).
 
 Sosok ronin mengikuti rekaman rujukan 15 Desember. Ia memakai jubah hitam
-panjang yang melebar ke ujung, dengan baris huruf dan garis putih yang rapat
-serta kerah yang bersilang di dada. Kasanya berupa piringan anyaman gelap
+panjang yang melebar ke ujung. Badan dan lengan bajunya penuh huruf putih,
+roknya bergaris putih, dan kerahnya bersilang di dada. Saat kamera mendekat,
+setiap baris kain bertuliskan huruf atau garis. Saat bermain biasa hanya
+separuh baris, supaya ringan. Kasanya berupa piringan anyaman gelap
 dengan pinggiran emas, mahkota gelap, dan lambang putih, dan duduk tepat di
 atas bahu. Tali emas melingkar di pinggang dengan simpul yang menggantung, dan
 kaki terlihat di bawah ujung jubah. Kaki digambar 1,4× lebih panjang dan badan
