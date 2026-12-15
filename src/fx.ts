@@ -214,8 +214,8 @@ export class Effects {
         }[aura],
         flicker =
           aura === "petir" ? 0.6 + 0.4 * Math.abs(Math.sin(time * 37)) : 1,
-        head = sc.project(g.p, 1.95),
-        body = sc.project(g.p, 1.1);
+        head = sc.project(g.p, g.p.id === "ronin" ? 2.2 : 1.95),
+        body = sc.project(g.p, 1.15);
       glow(head.x, head.y, 1.25 * u, `rgba(${rgb},${0.34 * k * flicker})`);
       glow(body.x, body.y, 1.9 * u, `rgba(${rgb},${0.16 * k * flicker})`);
     }
@@ -381,7 +381,7 @@ export class Effects {
             arc = e.pattern == "pulse" ? Math.PI : 1.52;
           c.save();
           c.translate(a.x, a.y);
-          c.scale(1, 0.707);
+          c.scale(1, sc.sinT);
           c.beginPath();
           c.moveTo(0, 0);
           c.arc(0, 0, u * s.radius, angle - arc, angle + arc);
@@ -461,7 +461,7 @@ export class Effects {
       if (k >= 0 && k <= 1) {
         c.save();
         c.translate(p.x, p.y);
-        c.scale(1, 0.707);
+        c.scale(1, sc.sinT);
         c.rotate(ang);
         c.globalAlpha = Math.min(1, (1 - k) * 4);
         if (!sc.low) {

@@ -121,6 +121,15 @@ Permainan Baru dimulai dengan memilih petarung. Pilihan disimpan di checkpoint.
 
 Gema mengikuti petarung yang dipilih (_Gema Biksu_, _Gema Kunoichi_).
 
+Sosok ronin mengikuti rekaman rujukan 15 Desember: jubah hitam panjang sampai
+pergelangan kaki yang dilapisi baris huruf putih, kasa lebar dengan pinggiran
+emas dan lambang putih di puncaknya, serta tali emas di pinggang dengan simpul
+yang menggantung. Gambarnya ditarik 1,13× ke atas dari tanah (`TALL` di
+`src/actors.ts`) agar tinggi dan ramping. Rangka, jangkauan serangan, dan
+ragdoll tidak berubah. Gema ronin memakai bentuk yang sama dalam warna merah.
+Syal dan mata tidak lagi digambar pada ronin karena sosok rujukan tidak
+memilikinya.
+
 ## Elemen
 
 Tombol `1`–`4` mengikat elemen ke senjata selama 10 detik. Biayanya 25 stamina,
@@ -230,8 +239,8 @@ kaki tidak meluncur. Arah hadap dan pose dihaluskan antarframe.
 
 Gerakan tidak kaku: tiap sendi mengikuti posenya lewat pegas yang sedikit
 melewati target, jadi tebasan punya gerak susulan dan berhenti dengan
-mengendap. Badan condong saat berbelok. Ujung hakama, lengan baju, dan syal
-tertinggal di belakang arah gerak. Saat diam, berat badan berpindah pelan dari
+mengendap. Badan condong saat berbelok. Ujung jubah atau hakama dan lengan
+baju tertinggal di belakang arah gerak. Saat diam, berat badan berpindah pelan dari
 satu kaki ke kaki lain. Figur mendapat cahaya tepi dari bulan, rumput
 bergelombang oleh tiupan angin yang menyapu lembah, dan kabut tipis bergeser
 di atas tanah.
@@ -277,9 +286,14 @@ gema) dipisahkan pada seperempat ukuran layar, dikaburkan dua kali, lalu
 ditambahkan kembali, dan sudut layar sedikit digelapkan. Seluruh proses itu
 hanya lima gambar kecil tambahan. Pengaturan grafis rendah melewatinya.
 
-Glyph digambar melingkari tiap tulang (`src/actors.ts`): hakama yang terbelah
-mengikuti kaki, kimono dengan obi, lengan baju yang menggantung, topi, syal,
-dan katana dua tangan. Ragdoll (`src/ragdoll.ts`) adalah simulasi Verlet
+Glyph digambar melingkari tiap tulang (`src/actors.ts`): jubah ronin atau
+hakama yang terbelah mengikuti kaki, kimono dengan obi, lengan baju yang
+menggantung, topi, dan senjata.
+
+Saat kamera mendekat lebih dari 1,3×, misalnya pada bidikan Gema Ronin,
+kemiringannya turun dari 45° ke 30° pada pembesaran 2,5×, jadi figur lebih
+terlihat dari samping. Saat bermain biasa kamera tetap 45°, begitu juga mode
+2D cadangan. Ragdoll (`src/ragdoll.ts`) adalah simulasi Verlet
 deterministik di atas sendi yang sama.
 
 ## Peta

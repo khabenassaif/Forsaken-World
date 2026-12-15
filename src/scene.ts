@@ -158,7 +158,7 @@ import {
   moat,
 } from "./world";
 const letters =
-  " .:;,\x27`-=+*#%&@/\\|~^v!><(){}[]?oxwWHAOMiIrltu$YV_T0123456789";
+  " .:;,\x27`-=+*#%&@/\\|~^v!><(){}[]?oxwWHAOMiIrltu$YV_T0123456789NZSBEK";
 function atlas() {
   const c = document.createElement("canvas");
   c.width = 512;
@@ -294,6 +294,8 @@ class Batch {
     level: number,
     wet: (x: number, z: number) => boolean,
     time: number,
+    /** How far nearer the camera a point's reflection shows, per unit of depth. */
+    reach = 1,
   ) {
     const a = this.data,
       end = this.count;
@@ -305,7 +307,7 @@ class Batch {
         depth = y - level;
       // The camera looks down at 45°, so a point `depth` below the surface
       // shows where the surface lies `depth` nearer the camera.
-      if (depth <= 0 || !wet(x, z + depth)) continue;
+      if (depth <= 0 || !wet(x, z + depth * reach)) continue;
       // Ripples break the image: some glyphs drop out, the rest sway.
       const wave = Math.sin(depth * 9 - time * 2.4 + x * 3);
       if (wave > 0.82) continue;
@@ -945,6 +947,12 @@ export class Scene {
   width = 0;
   depth = 0;
   baseDepth = 0;
+  /**
+   * The camera's elevation. Play is seen from 45°; a close-up lowers it
+   * toward 30°, so a figure stands tall as in the reference footage.
+   */
+  sinT = Math.SQRT1_2;
+  cosT = Math.SQRT1_2;
   bg = document.createElement("canvas");
   last = pos(1000, 1000);
   soft: CanvasRenderingContext2D | null = null;
@@ -1172,7 +1180,9 @@ export class Scene {
       y:
         innerHeight *
         (0.5 +
-          ((p.z - this.center.z - height(p.x, p.z) - h) * 0.7071) / this.depth),
+          ((p.z - this.center.z) * this.sinT -
+            (height(p.x, p.z) + h) * this.cosT) /
+            this.depth),
     };
   }
   render(
@@ -1215,7 +1225,13 @@ export class Scene {
     c.x += Math.sin(time * 43) * shake;
     c.z += Math.sin(time * 37 + 1.7) * shake;
     this.focus = { ...p };
-    this.camera.position.set(c.x, 32, c.z + 32);
+    // Closer in, the camera comes down: 45° at play distance, 30° up close.
+    const tilt = this.soft
+      ? Math.PI / 4
+      : Math.PI / 4 - (Math.PI / 12) * clamp((magnification - 1.3) / 1.2, 0, 1);
+    this.sinT = Math.sin(tilt);
+    this.cosT = Math.cos(tilt);
+    this.camera.position.set(c.x, 45.25 * this.sinT, c.z + 45.25 * this.cosT);
     this.camera.lookAt(c.x, 0, c.z);
     for (const m of [this.mat, this.figureMat]) {
       m.uniforms.clock.value = time;
@@ -1244,7 +1260,11 @@ export class Scene {
       for (let j = -11; j <= 4; j++) {
         let dx = Math.abs(i * 6 + 3 - c.x),
           dz = Math.abs(j * 6 + 3 - c.z);
-        if (dx > this.width / 2 + 5.9 || dz > this.depth * 0.708 + 10) continue;
+        if (
+          dx > this.width / 2 + 5.9 ||
+          dz > (this.depth * 0.5) / this.sinT + 10
+        )
+          continue;
         let low = this.low || Math.hypot(dx, dz) > 14,
           key = i + "," + j + low;
         seen.add(key);
@@ -1567,7 +1587,13 @@ export class Scene {
   /** A figure standing by open water is mirrored in it (not on low quality). */
   water(from: number, x: number, z: number, time: number) {
     if (!this.low && byWater(x, z))
-      this.dynamic.mirror(from, waterLevel(x, z), wet, time);
+      this.dynamic.mirror(
+        from,
+        waterLevel(x, z),
+        wet,
+        time,
+        this.cosT / this.sinT,
+      );
   }
   /** Lightning leaping between foes: a jagged line redrawn as it flickers. */
   bolts(enemies: any[], time: number) {

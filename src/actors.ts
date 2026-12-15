@@ -90,6 +90,8 @@ function circle(num: number) {
  * Draw a figure in glyphs around world-space joints. Every ring is laid
  * across its bone, so the same drawing serves an animated pose and a ragdoll.
  */
+/** How much taller the robed ronin is drawn than his skeleton. */
+export const TALL = 1.13;
 export function figure(
   b: GlyphBatch,
   J: P3[],
@@ -119,6 +121,8 @@ export function figure(
     kind = look.kind ?? "ronin",
     monk = (hero || echo) && kind === "biksu",
     shinobi = (hero || echo) && kind === "kunoichi",
+    // The ronin wears a long robe to the ankles under a wide kasa.
+    robed = (hero || echo) && kind === "ronin",
     s = scaleOf(role);
   // Each figure's ink, highlight, shadow and eye colour. The monk wears
   // saffron, the kunoichi indigo; echoes stay red whoever cast them.
@@ -129,7 +133,8 @@ export function figure(
       : shinobi
         ? [0x7e6cb8, 0xeee6ff, 0x30284f, 0xff7ab8]
         : hero
-          ? [0xbed8ea, 0xf6ffff, 0x4e6895, 0x78e4ff]
+          ? // The ronin of the reference: white glyph-cloth over black.
+            [0xeceef0, 0xffffff, 0x0d0e11, 0x9fd8ff]
           : boss
             ? [0xee6541, 0xffdb89, 0x98422d, 0xff5951]
             : lord
@@ -137,6 +142,12 @@ export function figure(
               : bow
                 ? [0x6f9c8e, 0xc9f2e0, 0x34524a, 0x9dffd0]
                 : [0x867ea5, 0xc4bbee, 0x56476c, 0xff5951];
+  // The ronin of the reference stands tall and narrow: his drawing is
+  // stretched upward from the ground (the skeleton and its hits are not).
+  if (robed) {
+    const floor = height(J[PELVIS].x, J[PELVIS].z);
+    J = J.map((p) => ({ x: p.x, y: floor + (p.y - floor) * TALL, z: p.z }));
+  }
   const collapse = clamp(dissolve, 0, 1),
     ash = echo ? 0xd75676 : 0x3a3446;
   const root = J[PELVIS],
@@ -214,6 +225,7 @@ export function figure(
     chars: string,
     num: number,
     size = 0.113,
+    gain = 1,
   ) {
     const table = circle(num),
       bandCos = Math.cos(C.y * 2),
@@ -241,7 +253,7 @@ export function figure(
         chars[j % chars.length],
         c,
         size,
-        light,
+        light * gain,
       );
     }
   }
@@ -293,52 +305,112 @@ export function figure(
       [0.08, 0.07],
       [0.07, 0.06],
       v3(0, 1, 0),
-      () => dark,
+      () => (robed ? ink : dark),
       "HV|",
       9,
     );
   }
-  // Hakama: wide trouser legs below the knee, a pleated skirt that follows
-  // both thighs above it and parts when the legs spread.
-  for (const [k, a] of [
-    [J[KNEE_L], J[ANKLE_L]],
-    [J[KNEE_R], J[ANKLE_R]],
-  ])
-    tube(
-      k,
-      add(a, v3(0, 0.03 * s, 0)),
-      7,
-      [0.12, 0.14],
-      [0.11, 0.13],
-      right,
-      (f) => (f > 0.9 ? edge : ink),
-      "=i===:",
-      14,
-    );
+  /**
+   * Robe cloth: a black ring, and on every other row a ring of white
+   * letters just outside it, so the cloth reads as rows of white glyphs on
+   * black, as in the reference.
+   */
+  function cloth(
+    C: P3,
+    u: P3,
+    w: P3,
+    rx: number,
+    rz: number,
+    row: number,
+    num = 26,
+  ) {
+    ring(C, u, w, rx, rz, dark, "@#@M", num, 0.122);
+    // A row of letters every third ring leaves a black line between rows.
+    if (row % 3 === 0)
+      ring(
+        C,
+        u,
+        w,
+        rx + 0.016,
+        rz + 0.016,
+        ink,
+        row % 6 ? "NZSBNK" : "ZBNSEZ",
+        num,
+        0.104,
+        1.5,
+      );
+  }
   const waist = add(J[PELVIS], mul(up, 0.1 * s));
-  for (let i = 0; i < 11; i++) {
-    const f = i / 10;
-    const L =
-        f < 0.2
-          ? mix(waist, J[HIP_L], f / 0.2)
-          : mix(J[HIP_L], J[KNEE_L], (f - 0.2) / 0.8),
-      R =
-        f < 0.2
-          ? mix(waist, J[HIP_R], f / 0.2)
-          : mix(J[HIP_R], J[KNEE_R], (f - 0.2) / 0.8);
-    const spread = len(sub(R, L)) / s,
-      d = norm(add(sub(J[KNEE_L], J[HIP_L]), sub(J[KNEE_R], J[HIP_R]))),
-      [u, w] = across(d, len(sub(R, L)) > 1e-3 ? sub(R, L) : right);
-    ring(
-      mix(L, R, 0.5),
-      u,
-      w,
-      spread / 2 + 0.13 + 0.03 * f,
-      0.15 + 0.04 * f,
-      i < 2 ? edge : ink,
-      "=i===:",
-      26,
-    );
+  if (robed) {
+    // The robe falls from the waist to the ankles. Each ring sits between the
+    // two legs at that height and widens to cover both, so a stride swings
+    // the hem instead of splitting it.
+    const leg = (H: P3, K: P3, A: P3, f: number) =>
+      f < 0.12
+        ? mix(waist, H, f / 0.12)
+        : f < 0.52
+          ? mix(H, K, (f - 0.12) / 0.4)
+          : mix(K, add(A, v3(0, 0.07 * s, 0)), (f - 0.52) / 0.48);
+    const rows = 24;
+    for (let i = 0; i < rows; i++) {
+      const f = i / (rows - 1),
+        L = leg(J[HIP_L], J[KNEE_L], J[ANKLE_L], f),
+        R = leg(J[HIP_R], J[KNEE_R], J[ANKLE_R], f),
+        gap = sub(R, L),
+        down = norm(sub(mix(J[ANKLE_L], J[ANKLE_R], 0.5), waist)),
+        [u, w] = across(down, len(gap) > 1e-3 ? gap : right);
+      cloth(
+        mix(L, R, 0.5),
+        u,
+        w,
+        len(gap) / s / 2 + 0.1 + 0.055 * f,
+        0.1 + 0.05 * f,
+        i,
+        22,
+      );
+    }
+  } else {
+    // Hakama: wide trouser legs below the knee, a pleated skirt that follows
+    // both thighs above it and parts when the legs spread.
+    for (const [k, a] of [
+      [J[KNEE_L], J[ANKLE_L]],
+      [J[KNEE_R], J[ANKLE_R]],
+    ])
+      tube(
+        k,
+        add(a, v3(0, 0.03 * s, 0)),
+        7,
+        [0.12, 0.14],
+        [0.11, 0.13],
+        right,
+        (f) => (f > 0.9 ? edge : ink),
+        "=i===:",
+        14,
+      );
+    for (let i = 0; i < 11; i++) {
+      const f = i / 10;
+      const L =
+          f < 0.2
+            ? mix(waist, J[HIP_L], f / 0.2)
+            : mix(J[HIP_L], J[KNEE_L], (f - 0.2) / 0.8),
+        R =
+          f < 0.2
+            ? mix(waist, J[HIP_R], f / 0.2)
+            : mix(J[HIP_R], J[KNEE_R], (f - 0.2) / 0.8);
+      const spread = len(sub(R, L)) / s,
+        d = norm(add(sub(J[KNEE_L], J[HIP_L]), sub(J[KNEE_R], J[HIP_R]))),
+        [u, w] = across(d, len(sub(R, L)) > 1e-3 ? sub(R, L) : right);
+      ring(
+        mix(L, R, 0.5),
+        u,
+        w,
+        spread / 2 + 0.13 + 0.03 * f,
+        0.15 + 0.04 * f,
+        i < 2 ? edge : ink,
+        "=i===:",
+        26,
+      );
+    }
   }
   // Kimono: an obi at the waist, the body widening into the shoulders. The
   // rings follow a curve through the chest, so a bent back reads as bent.
@@ -365,16 +437,20 @@ export function figure(
           : i > 1 && i < 4
             ? dark
             : ink;
-    ring(
-      C,
-      tu,
-      tw,
-      0.2 + 0.07 * shoulder,
-      0.16 + 0.02 * f,
-      color,
-      cord ? "~-~=" : i < 5 ? "=i===:" : "x%#=",
-      26,
-    );
+    if (robed && !cord)
+      // Narrow shoulders and the same white-on-black rows as the robe.
+      cloth(C, tu, tw, 0.14 + 0.045 * shoulder, 0.115 + 0.02 * f, i + 1, 22);
+    else
+      ring(
+        C,
+        tu,
+        tw,
+        robed ? 0.18 : 0.2 + 0.07 * shoulder,
+        robed ? 0.15 : 0.16 + 0.02 * f,
+        color,
+        cord ? "~-~=" : i < 5 ? "=i===:" : "x%#=",
+        26,
+      );
     if (cord)
       // The knot hangs at the front and sways with the step.
       for (let k = 1; k <= 6; k++)
@@ -391,7 +467,7 @@ export function figure(
           0.1,
           1.2,
         );
-    if (f > 0.5)
+    if (f > 0.5 && !robed)
       glyph(
         add(C, add(mul(tw, 0.2 * s), mul(tu, (f - 0.78) * 0.5 * s))),
         "/",
@@ -399,12 +475,52 @@ export function figure(
         0.145,
       );
   }
-  ring(neck, tu, tw, 0.17, 0.15, edge, "@", 26, 0.143);
+  ring(neck, tu, tw, 0.17, 0.15, robed ? dark : edge, "@", 26, 0.143);
   // Sleeves hang from the arm and belly out toward the cuff.
   for (const [sh, el, hd] of [
     [J[SHOULDER_L], J[ELBOW_L], J[HAND_L]],
     [J[SHOULDER_R], J[ELBOW_R], J[HAND_R]],
   ]) {
+    if (robed) {
+      // Long sleeves of the same cloth, widening and sagging toward the cuff.
+      const parts: [P3, P3, number, number, number][] = [
+        [sh, el, 6, 0.085, 0.1],
+        [el, hd, 9, 0.1, 0.14],
+      ];
+      let row = 0;
+      for (const [A, Bj, count, r0, r1] of parts) {
+        const d = norm(sub(Bj, A)),
+          [u, w] = across(d, up);
+        for (let i = 0; i < count; i++) {
+          const f = i / (count - 1),
+            sag = A === el ? 0.1 * f * f : 0;
+          cloth(
+            add(mix(A, Bj, f), v3(0, -sag * s, 0)),
+            u,
+            w,
+            r0 + (r1 - r0) * f,
+            r0 + (r1 - r0) * f * 0.85,
+            row++,
+            14,
+          );
+        }
+      }
+      for (let i = 0; i < 5; i++)
+        glyph(
+          add(
+            hd,
+            v3(
+              Math.cos(i * 1.3) * 0.04 * s,
+              -0.03 * s,
+              Math.sin(i * 1.3) * 0.04 * s,
+            ),
+          ),
+          "o",
+          ink,
+          0.08,
+        );
+      continue;
+    }
     tube(
       sh,
       el,
@@ -474,28 +590,31 @@ export function figure(
     ref = look.face ? cross(hd, look.face) : right,
     [hr, hf] = across(hd, len(ref) > 1e-3 ? ref : right);
   const base = add(neck, mul(hd, 0.03 * s));
-  for (let i = 0; i < 10; i++)
+  // Under the ronin's low kasa only the jaw shows.
+  for (let i = 0; i < (robed ? 4 : 10); i++)
     ring(
       add(base, mul(hd, i * 0.044 * s)),
       hr,
       hf,
       0.192 * Math.sqrt(1 - (i / 10) ** 2),
       0.19 * Math.sqrt(1 - (i / 10) ** 2),
-      i === 4 ? dark : hero ? 0x324660 : dark,
+      i === 4 ? dark : hero && !robed ? 0x324660 : dark,
       "#/M",
       15,
     );
-  for (const j of [-1, 1])
-    glyph(
-      add(
-        add(base, mul(hd, 0.19 * s)),
-        add(mul(hf, 0.19 * s), mul(hr, 0.075 * j * s)),
-      ),
-      "=",
-      accent,
-      0.155,
-      1.5,
-    );
+  // The ronin's eyes are hidden under the brim.
+  if (!robed)
+    for (const j of [-1, 1])
+      glyph(
+        add(
+          add(base, mul(hd, 0.19 * s)),
+          add(mul(hf, 0.19 * s), mul(hr, 0.075 * j * s)),
+        ),
+        "=",
+        accent,
+        0.155,
+        1.5,
+      );
   if ((hero || echo) && monk) {
     // A white cloth wraps the monk's head and shoulders; prayer beads hang
     // at his chest.
@@ -624,49 +743,47 @@ export function figure(
         0.112,
       );
   } else if (hero || echo) {
-    for (let j = 0; j <= 6; j++)
+    // The kasa: a wide shallow dome, wider than the shoulders, in rows of
+    // white glyph and black, a white crest on its crown and a thin gold rim.
+    // Worn tipped a little forward, toward the camera, so its crown shows.
+    const tip = norm(add(hd, v3(0, 0, 0.18))),
+      [ku, kw] = across(tip, hr),
+      rings = 13;
+    for (let j = 0; j < rings; j++) {
+      const f = j / (rings - 1),
+        // A shallow cone: the gold rim is the widest ring and stays in sight.
+        r = 0.43 * (1 - f) + 0.025,
+        rim = j === 0;
       ring(
-        add(base, mul(hd, (0.262 + 0.045 * j) * s)),
-        hr,
-        hf,
-        0.31 - 0.043 * j,
-        0.31 - 0.043 * j,
-        j === 0
-          ? hero && kind === "ronin"
-            ? 0xffd36a
-            : edge
-          : hero
-            ? 0x688fb9
-            : ink,
-        "/^=",
-        36 - j * 4,
-        0.114,
+        // The brim sits low, over the face, nearly on the shoulders.
+        add(base, mul(tip, (0.13 + 0.17 * f) * s)),
+        ku,
+        kw,
+        r,
+        r,
+        rim ? (hero ? 0xffd36a : edge) : j % 2 ? dark : ink,
+        // Fine stripes: thin white strokes between black rows.
+        rim ? "~-~=" : j % 2 ? "@#@" : "=-=~",
+        Math.max(8, Math.round(74 * r)),
+        rim ? 0.1 : j % 2 ? 0.1 : 0.085,
+        rim ? 1.6 : j % 2 ? 1 : 1.5,
       );
-    // The scarf streams behind and droops toward the ground.
-    const anchor = add(neck, mul(hd, 0.12 * s));
-    for (let i = 0; i < 25; i++) {
-      const f = i / 24;
-      for (let fold = -1; fold <= 1; fold++) {
-        const x = -0.11 - 0.37 * f - 0.15 * Math.sin(5 * f + t * 3) * f,
-          y = -0.25 * f + 0.085 * Math.sin(8 * f - t * 4) + fold * 0.045,
-          z = -0.18 - 0.83 * f;
-        glyph(
-          add(
-            anchor,
-            // The tail streams against the way the body moves.
-            add(
-              add(
-                mul(right, x * s),
-                v3(-dragX * f * f * 0.11 * s, y * s, -dragZ * f * f * 0.11 * s),
-              ),
-              mul(fwd, z * s),
-            ),
-          ),
-          fold === 1 ? "~" : "=",
-          hero ? (fold === 1 ? 0xff9a74 : 0xbe4d44) : edge,
-          0.105,
-        );
-      }
+    }
+    // The crest: a curled white mark on the crown.
+    const crown = add(base, mul(tip, 0.31 * s));
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.8,
+        r = 0.025 + 0.011 * i;
+      glyph(
+        add(
+          crown,
+          add(mul(ku, Math.cos(a) * r * s), mul(kw, Math.sin(a) * r * s)),
+        ),
+        i < 3 ? "@" : "S",
+        0xffffff,
+        0.14,
+        1.7,
+      );
     }
   } else {
     for (const sign of [-1, 1])

@@ -1,6 +1,7 @@
 import type { Scene } from "./scene";
 import type { Game } from "./game";
 import { B } from "./balance";
+import { TALL } from "./actors";
 import { clamp, rng, ease } from "./world";
 const tau = 2 * Math.PI,
   ramp = (v: number) => clamp(v, 0, 1);
@@ -79,8 +80,10 @@ export function ritual(
     }
     c.restore();
   }
-  const head = sc.project(g.p, 2.53),
-    crown = sc.project(g.p, 1.98),
+  // The robed ronin is drawn taller, so his halo rides higher.
+  const tall = g.p.id === "ronin" ? TALL : 1,
+    head = sc.project(g.p, 2.53 * tall),
+    crown = sc.project(g.p, 1.98 * tall),
     // A fallen ronin's flame goes out with him.
     living = g.mode === "dead" ? 0 : 1;
   if (living)

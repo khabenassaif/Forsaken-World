@@ -904,3 +904,58 @@ lalu keempat elemen di tepi kolam dengan pantulannya.
 Yang belum diperiksa: perangkat dan GPU sungguhan, serta keseimbangan elemen
 melawan Daimyo oleh bot. Bot benteng tidak memakai elemen, jadi angka
 keseimbangan di atas tidak berubah.
+
+### Sosok ronin seperti rujukan · 15 Desember 2026
+
+Versi 0.21.0. Permintaan: "sosok manusianya kamu samain kayak gini", dengan
+lembar banding rekaman rujukan dan aura v0.20. Sosok rujukan tinggi dan
+ramping, berjubah hitam panjang yang dipenuhi baris huruf putih, memakai kasa
+berpinggiran emas dengan lambang putih, dan bertali emas di pinggang.
+
+Pencarian skill (`npx skills find`):
+
+| Skill | Install | Keputusan |
+| --- | --- | --- |
+| `iart-ai/web-animation-skills@ascii-animation` | 6K | Dipasang dan dibaca. Kontras kecerahan glyph-nya sejalan dengan huruf terang di atas cincin gelap |
+| `img2threejs/img2threejs@img2threejs` | 4K | Dipasang, tidak dipakai: butuh kredit Tripo berbayar, dan kunci API tidak ada |
+| Skill desain karakter lain | ±600–780 | Tidak dipasang: install sedikit dan tidak untuk figur glyph |
+
+**Perubahan** (`src/actors.ts`, `src/scene.ts`, `src/fx.ts`, `src/ritual.ts`):
+
+- Jubah menggantikan hakama ronin: 24 cincin dari pinggang ke pergelangan kaki,
+  cincin hitam dengan cincin huruf putih (N Z S B E K) setiap tiga baris.
+  Badan dan lengan baju memakai kain yang sama.
+- Tali emas di pinggang dengan simpul menggantung.
+- Kasa berbentuk kerucut dangkal dengan pinggiran emas sebagai cincin terlebar,
+  garis gelap dan terang berselang, dan lambang putih di puncak. Kasa sedikit
+  dicondongkan ke kamera dan menutupi wajah. Mata tidak digambar.
+- Gambar ronin ditarik 1,13× ke atas dari tanah (`TALL`). Rangka, hit, dan
+  ragdoll tidak berubah. Halo gema di `ritual.ts` ikut dinaikkan.
+- Syal ronin dihapus karena sosok rujukan tidak memilikinya.
+- Huruf N, Z, S, B, E, K ditambahkan ke atlas glyph. Sebelumnya huruf di luar
+  atlas tampil sebagai titik.
+- Kamera ortografis menurunkan kemiringan dari 45° ke 30° saat pembesaran naik
+  dari 1,3 ke 2,5. Proyeksi, pemilahan chunk, jangkauan pantulan air, dan
+  tanda telegraf di `fx.ts` mengikuti kemiringan itu. Saat bermain biasa
+  (pembesaran 1) kamera tetap 45°.
+
+**Tes.** `tsc` bersih, Prettier bersih, 103 tes lulus.
+
+**Browser.**
+
+- Viewer `shots/viewer/aura.ts` dari dekat (pembesaran 3), tanpa aura dan
+  dengan api serta petir, dijajarkan dengan frame rujukan. Siluet, jubah, kasa,
+  dan tali terbaca seperti rujukan.
+- Jarak bermain (pembesaran 1 dan 1,6): jubah bergaris, kasa, dan tali emas
+  tetap terbaca dari kamera 45°.
+- Duel Daimyo 8 detik (`film19`): figur berjalan dan bertarung tanpa galat.
+- Mode Latihan di ponsel 398×649 sampai bidikan Gema Ronin: kamera mendekat
+  dan miring ke 30°, gema merah terurai menjadi glyph, tanpa galat.
+
+Biaya (SwiftShader, 10 frame): dari dekat tanpa aura 3.158 glyph dinamis dan
+1,9 ms CPU per frame (v0.20: 3.054 dan 1,0 ms). Dengan aura api 3.510 glyph
+dan 1,7 ms. Pada pembesaran 1, 3.737 glyph dan 2,5 ms. `game.js`
+2.857.546 → 2.859.123 byte.
+
+Yang belum diperiksa: perangkat dan GPU sungguhan. Biksu dan kunoichi tidak
+diubah.
