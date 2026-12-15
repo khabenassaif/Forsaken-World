@@ -39,7 +39,36 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | `Q`            | Panggil dua Gema Ronin                   |
 | `F`            | Istirahat di lentera, atau baca prasasti |
 | `M`            | Buka peta lembah                         |
+| `V`            | Mode Lihat                               |
 | `Esc`          | Jeda                                     |
+
+### Mode Lihat
+
+Tekan `V` atau tombol kaca pembesar di bawah tombol jeda. Dunia berhenti,
+tetapi angin, api, dan aura tetap bergerak. HUD menyingkir, lalu kamera
+bebas digerakkan:
+
+- Zoom 0,75× sampai 3,5× dengan roda tetikus, `+`/`-`, atau cubitan dua jari.
+  Makin dekat, kamera makin rendah (45° ke 30°) dan kain ronin digambar
+  paling rapat.
+- Geser sampai 10 meter dari ronin dengan seret atau `WASD`.
+- `R` mengembalikan posisi kamera. `V`, `Esc`, atau tombol yang sama untuk
+  keluar.
+
+Zoom dan geseran meluncur halus ke tujuannya, termasuk saat keluar. Bilah
+bawah menampilkan fps.
+
+### 60 fps
+
+- Simulasi tetap berjalan 60 Hz, dan gambar diinterpolasi di antara langkah.
+- Chunk dunia dibangun dengan jatah waktu 2,5 ms per frame. Chunk tepat di
+  luar layar disiapkan lebih dulu saat ada waktu luang. Chunk yang ganti
+  tingkat detail menunggu, dan detail lamanya tetap tampil sementara. Hanya
+  chunk tanpa pengganti sama sekali yang dibangun seketika.
+- Jika frame terus lebih lama dari 1/50 detik selama sekitar 3 detik,
+  resolusi gambar turun 10%, paling rendah sampai 60%. Hentakan sesaat tidak
+  dihitung. Resolusi tidak naik lagi dalam sesi yang sama, supaya tidak
+  naik-turun.
 
 Di layar sentuh, joystick ada di kiri bawah dan tombol aksi di kanan bawah.
 Petunjuk di layar menyebut tombol sentuh, bukan tombol keyboard. Di ponsel:

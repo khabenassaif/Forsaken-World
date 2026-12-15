@@ -1,5 +1,6 @@
 import { readPreferences, writePreferences } from "./preferences";
 import { focus as zoom } from "./ritual";
+import { view, zoomBy, panBy, reset, settle } from "./view";
 import { Game, Save, Action, Boon } from "./game";
 import { physics } from "./physics";
 import { Scene } from "./scene";
@@ -53,6 +54,34 @@ let page = "home",
   tutorial = 0,
   loading = false;
 let presentUntil = 0;
+// Mode Lihat: the world holds still and the camera is free to zoom and pan.
+let viewing = false,
+  fps = 60,
+  fpsAt = 0;
+const cam = view();
+// Holding 60 fps: when frames run long for a few seconds together, the world
+// is drawn at a lower resolution, down to 60%. A lone hitch does not count,
+// as quick frames pay it back. It never sharpens again in the session, so it
+// cannot see-saw.
+let slow = 0;
+function govern(real: number) {
+  if (real > 0.1) return; // a stall (a tab switch, a load), not a pace
+  slow = Math.max(0, slow + (real > 1 / 50 ? real : -real));
+  if (slow > 3 && sc.scale > 0.6) {
+    sc.sharpen(Math.round((sc.scale - 0.1) * 10) / 10);
+    slow = 0;
+  }
+}
+function look(on: boolean) {
+  if (on && g.mode !== "playing") return;
+  viewing = on;
+  if (!on) reset(cam);
+  clear();
+  el("play").classList.toggle("viewing", on);
+  el("viewbar").hidden = !on;
+  el("view").setAttribute("aria-pressed", String(on));
+  el("view").blur();
+}
 const keys = new Set<string>(),
   radar = cn("map").getContext("2d")!;
 const homeScene = new HomeScene(
@@ -714,7 +743,7 @@ let calm = 0;
 function draw(dt: number) {
   const rendered = g.renderState(dt > 0 ? acc / B.step : 1);
   let p = rendered.p;
-  const magnification = zoom(g, noZoom, sc.baseDepth);
+  const magnification = zoom(g, noZoom, sc.baseDepth) * cam.zoom;
   sc.render(
     p,
     rendered.enemies,
@@ -725,6 +754,7 @@ function draw(dt: number) {
     rendered,
     dt,
     magnification,
+    { x: cam.x, z: cam.z },
   );
   // The flat fallback scales a bitmap, so it stops short of a blurry close-up.
   el("lens").style.transform = sc.soft
@@ -912,15 +942,38 @@ function frame(t: number) {
   if (page != "game") return;
   let real = Math.max(0, Math.min(0.18, (t - last) / 1000));
   last = t;
+  fps += (1 / Math.max(real, 0.001) - fps) * 0.1;
+  govern(real);
+  const key = (a: string, b: string) => +(keys.has(a) || keys.has(b));
+  let x = stick.x + key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"),
+    z = stick.z + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
+  settle(cam, real);
+  if (viewing) {
+    // The world holds still; wind, fire and auras keep moving.
+    clock += real;
+    panBy(cam, (x * 8 * real) / cam.zoom, (z * 8 * real) / cam.zoom);
+    const inward = key("Equal", "NumpadAdd") - key("Minus", "NumpadSubtract");
+    if (inward) zoomBy(cam, Math.exp(inward * 1.6 * real));
+    if (t - fpsAt > 250) {
+      fpsAt = t;
+      write(
+        "viewfps",
+        Math.round(fps) +
+          " fps" +
+          (sc.scale < 1
+            ? " · resolusi " + Math.round(sc.scale * 100) + "%"
+            : ""),
+      );
+    }
+    draw(real);
+    return;
+  }
   // Slow motion stretches the world's time, not the frame's.
   const pace = g ? g.pace() : 1,
     dt = real * pace;
   if (g) g.slowmo = Math.max(0, g.slowmo - real);
   acc += dt;
   clock += dt;
-  const key = (a: string, b: string) => +(keys.has(a) || keys.has(b));
-  let x = stick.x + key("KeyD", "ArrowRight") - key("KeyA", "ArrowLeft"),
-    z = stick.z + key("KeyS", "ArrowDown") - key("KeyW", "ArrowUp");
   if ((x || z) && tutorial === 0) tutorial = 1;
   // Walk by default like a ronin at rest; Shift or a full push runs.
   g.walking = !(
@@ -992,6 +1045,19 @@ onkeydown = (e) => {
       back();
     return;
   }
+  if (viewing) {
+    if (!e.repeat && (e.code === "KeyV" || e.code === "Escape")) look(false);
+    else if (!e.repeat && e.code === "KeyR") reset(cam);
+    else {
+      if (e.code.startsWith("Arrow")) e.preventDefault();
+      keys.add(e.code);
+    }
+    return;
+  }
+  if (e.code === "KeyV" && !e.repeat) {
+    look(true);
+    return;
+  }
   if (e.code == "Escape") {
     pause();
     return;
@@ -1021,6 +1087,45 @@ onkeydown = (e) => {
 };
 onkeyup = (e) => keys.delete(e.code);
 el("pause").onclick = pause;
+el("view").onclick = () => look(!viewing);
+// In Mode Lihat the wheel or a pinch zooms, and a drag pans. The play
+// section takes the events: it lies over the canvases.
+el("play").addEventListener(
+  "wheel",
+  (e) => {
+    if (!viewing) return;
+    e.preventDefault();
+    zoomBy(cam, Math.exp(-e.deltaY * 0.0015));
+  },
+  { passive: false },
+);
+const fingers = new Map<number, { x: number; y: number }>();
+el("play").addEventListener("pointerdown", (e) => {
+  if (!viewing || (e.target as HTMLElement).closest("button")) return;
+  el("play").setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+el("play").addEventListener("pointermove", (e) => {
+  const was = fingers.get(e.pointerId);
+  if (!viewing || !was) return;
+  const now = { x: e.clientX, y: e.clientY };
+  if (fingers.size === 2) {
+    const [a, b] = [...fingers.values()],
+      [c, d] = [...fingers].map(([id, q]) => (id === e.pointerId ? now : q));
+    zoomBy(
+      cam,
+      Math.hypot(c.x - d.x, c.y - d.y) /
+        Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    );
+  } else if (fingers.size === 1) {
+    // Content follows the finger: world units per pixel at this zoom.
+    const unit = sc.depth / innerHeight;
+    panBy(cam, -(now.x - was.x) * unit, (-(now.y - was.y) * unit) / sc.sinT);
+  }
+  fingers.set(e.pointerId, now);
+});
+for (const end of ["pointerup", "pointercancel"] as const)
+  el("play").addEventListener(end, (e) => fingers.delete(e.pointerId));
 el("echo").onclick = () => {
   g.press("echo");
   el("echo").blur();

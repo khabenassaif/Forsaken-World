@@ -226,7 +226,8 @@ footer kbd:nth-child(2) {
   top: 4.3vh;
 }
 .tools button,
-#pause {
+#pause,
+#view {
   border: 1px solid #d5ce9c64;
   width: 42px;
   height: 42px;
@@ -246,7 +247,9 @@ svg {
   stroke-linejoin: round;
 }
 .tools button:hover,
-#pause:hover {
+#pause:hover,
+#view:hover,
+#view[aria-pressed="true"] {
   background: #476254a1;
   color: white;
 }
@@ -609,10 +612,14 @@ i:has(em) em {
   margin: 0 auto 10px;
   border: 1px solid #8c805b;
 }
-#pause {
+#pause,
+#view {
   position: absolute;
   right: calc(3.5% + clamp(104px, 10vw, 164px));
   top: 3.5%;
+}
+#view {
+  top: calc(3.5% + 54px);
 }
 #touch {
   display: none;
@@ -673,7 +680,8 @@ i:has(em) em {
   #radar {
     width: 78px;
   }
-  #pause {
+  #pause,
+  #view {
     right: calc(3% + 84px);
     width: 40px;
     height: 40px;
@@ -783,7 +791,8 @@ i:has(em) em {
     transform: scale(0.93);
   }
   /* A thumb needs a target it cannot miss mid-fight. */
-  #pause {
+  #pause,
+  #view {
     width: 46px;
     height: 46px;
   }
@@ -1480,7 +1489,8 @@ i:has(em) em {
   margin: var(--safe-t) 0 0 var(--safe-l);
 }
 #radar,
-#pause {
+#pause,
+#view {
   margin: var(--safe-t) var(--safe-r) 0 0;
 }
 #echo,
@@ -1552,5 +1562,65 @@ i:has(em) em {
   #panel:has(#chart) #options {
     grid-template-columns: 1fr;
     position: static;
+  }
+}
+/* Mode Lihat: the world holds still and only the camera moves, so the HUD
+   steps aside and a single bar says how to zoom, pan and leave. */
+#play.viewing
+  :is(
+    .where,
+    #keys,
+    #tips,
+    #radar,
+    #echo,
+    #rite,
+    #stats,
+    #touch,
+    #boss,
+    #pause
+  ) {
+  opacity: 0;
+  pointer-events: none;
+}
+#play.viewing {
+  cursor: grab;
+  touch-action: none;
+}
+#viewbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(4% + var(--safe-b, 0px));
+  transform: translateX(-50%);
+  max-width: 92vw;
+  padding: 8px 14px;
+  border: 1px solid #d5ce9c64;
+  border-radius: 4px;
+  background: #07171596;
+  color: #eadebb;
+  font-size: 13px;
+  text-align: center;
+  line-height: 1.5;
+}
+#viewbar b {
+  font-family: Cinzel, serif;
+  letter-spacing: 0.08em;
+}
+#viewbar span {
+  display: block;
+}
+#viewfps {
+  display: inline !important;
+  opacity: 0.7;
+}
+#viewbar .finger,
+#viewbar[hidden] {
+  display: none;
+}
+@media (pointer: coarse) {
+  #viewbar .mouse {
+    display: none;
+  }
+  #viewbar .finger {
+    display: block;
   }
 }

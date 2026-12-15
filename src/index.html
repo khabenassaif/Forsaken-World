@@ -55,7 +55,7 @@
       </div>
       <footer>
         <div><kbd>↑</kbd> <kbd>↓</kbd> Pilih <kbd>Enter</kbd> Konfirmasi</div>
-        <span>v0.23.0</span>
+        <span>v0.24.0</span>
       </footer>
       <div class="tools">
         <button id="sound" aria-label="Efek suara" title="Efek suara"></button
@@ -130,6 +130,26 @@
           <path d="M8 5v14m8-14v14" stroke-width="3" />
         </svg>
       </button>
+      <button
+        id="view"
+        aria-label="Mode lihat: zoom dan geser kamera"
+        aria-pressed="false"
+        title="Mode lihat (V)"
+      >
+        <svg viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6" />
+          <path d="M15 15l5 5M10.5 8v5M8 10.5h5" />
+        </svg>
+      </button>
+      <div id="viewbar" hidden>
+        <b>Mode Lihat</b> <span id="viewfps"></span>
+        <span class="mouse"
+          >Gulir zoom · Seret atau WASD geser · R reset · V keluar</span
+        >
+        <span class="finger"
+          >Cubit zoom · Seret geser · Ketuk kaca pembesar untuk keluar</span
+        >
+      </div>
       <div id="boss" hidden>
         <span id="boss-name">ASH GUARDIAN</span><i><em></em></i>
       </div>

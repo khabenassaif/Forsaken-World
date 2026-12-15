@@ -1042,3 +1042,55 @@ Biaya (SwiftShader): dari dekat 4.263 glyph dinamis (v0.22: 3.354) dan
 
 Yang belum diperiksa: perangkat sungguhan, bidikan Gema dari mode Latihan, dan
 klip film.
+
+### Mode Lihat dan 60 fps · 15 Desember 2026
+
+Versi 0.24.0. Permintaan: "bisa zoom dll, jadi view mode nya. terus smooth
+60 fps".
+
+**Mode Lihat** (`src/view.ts`, `src/main.ts`, `src/index.html`,
+`src/ui.css`):
+
+- Dibuka dengan `V` atau tombol kaca pembesar. Simulasi berhenti, tetapi jam
+  scene tetap jalan untuk angin, api, dan aura.
+- Zoom 0,75–3,5× lewat roda, `+`/`-`, atau cubitan. Geser sampai 10 m lewat
+  seret atau `WASD`. `R` reset, `V`/`Esc` keluar.
+- Zoom meluncur di ruang log, geseran meluncur eksponensial. Keluar juga
+  meluncur balik ke kamera main.
+- `Scene.render()` menerima `pan`. Gesture dipasang di `#play` karena section
+  itu berada di atas kanvas. Pada percobaan pertama dipasang di `#lens`, dan
+  roda tidak sampai.
+- Rotasi kamera tidak dibuat: proyeksi, culling chunk, dan cahaya bulan
+  menganggap kamera selalu menghadap utara.
+
+**60 fps** (`src/scene.ts`, `src/main.ts`):
+
+- Streaming chunk diberi jatah 2,5 ms per frame, disiapkan lebih dulu di
+  pinggir layar, dan detail lama tampil sementara saat tingkat detail
+  berganti. Sebelumnya beberapa chunk bisa dibangun sekaligus dalam satu
+  frame.
+- Resolusi dinamis: `Scene.sharpen()` menurunkan rasio piksel 10% per
+  langkah, paling rendah 60%, jika frame lebih lama dari 1/50 detik selama
+  sekitar 3 detik. Tidak naik lagi dalam sesi yang sama.
+
+**Tes.** `tsc` bersih, Prettier bersih, 105 tes lulus. Ada 2 tes baru di
+`tests/view.test.ts`: batas zoom dan geser, serta peluncuran ke tujuan dan
+kembali tanpa lompatan.
+
+**Browser** (`shots/view23.mjs`, 1280×800 dan ponsel 390×844 sentuh):
+
+- `V` atau ketuk tombol membuka mode, dan bilah muncul.
+- Roda dan seret di desktop memberi zoom 3,5× dengan geseran.
+- Keluar mengembalikan HUD. Tidak ada galat.
+
+Audit UI di empat ukuran tidak menemukan tumpang-tindih baru dengan tombol
+lihat.
+
+**Ukuran fps.** SwiftShader di workspace hanya memberi 3–6 fps karena GPU-nya
+perangkat lunak. Profil CPU (`shots/prof23.mjs`, build tanpa minify)
+menunjukkan 98% waktu ada di `(program)`, yaitu rasterisasi, bukan JS.
+Waktu JS per frame saat berjalan: p50 7 ms dan p95 11 ms di CPU container.
+60 fps sungguhan belum bisa diukur di sini. Angka fps di bilah Mode Lihat
+dibuat untuk dicek di perangkat. Penurun resolusi juga belum teruji di
+perangkat lambat, karena di SwiftShader setiap frame melebihi 0,1 detik dan
+dianggap hentakan.

@@ -954,6 +954,8 @@ export class Scene {
   sinT = Math.SQRT1_2;
   /** The camera is in close (a vigil shot): figures draw finer detail. */
   near = false;
+  /** Share of the full drawing resolution; lowered to hold 60 fps. */
+  scale = 1;
   cosT = Math.SQRT1_2;
   bg = document.createElement("canvas");
   last = pos(1000, 1000);
@@ -1134,7 +1136,9 @@ export class Scene {
       this.canvas.width = innerWidth;
       this.canvas.height = innerHeight;
     } else {
-      this.gl.setPixelRatio(Math.min(devicePixelRatio, this.low ? 1 : 1.6));
+      this.gl.setPixelRatio(
+        Math.min(devicePixelRatio, this.low ? 1 : 1.6) * this.scale,
+      );
       this.gl.setSize(innerWidth, innerHeight, false);
       if (this.low) {
         this.glow?.dispose();
@@ -1167,6 +1171,12 @@ export class Scene {
     });
     this.camera.updateProjectionMatrix();
   }
+  /** Draws at a share of the full resolution (glyphs stay where they are). */
+  sharpen(scale: number) {
+    if (this.soft || scale === this.scale) return;
+    this.scale = scale;
+    this.resize();
+  }
   quality(low: boolean) {
     this.low = low;
     for (let b of this.chunks.values()) {
@@ -1197,6 +1207,8 @@ export class Scene {
     game?: Game,
     dt = 0,
     magnification = 1,
+    /** Mode Lihat moves the camera away from the ronin by this much. */
+    pan: V = pos(0, 0),
   ) {
     if (!this.soft) {
       this.depth = this.baseDepth / magnification;
@@ -1211,8 +1223,8 @@ export class Scene {
     }
     const c = this.center;
     const velocity = game?.velocity ?? pos(0, 0);
-    const aheadX = p.x + velocity.x * B.cameraAhead;
-    const aheadZ = p.z - 1.04 + velocity.z * B.cameraAhead;
+    const aheadX = p.x + pan.x + velocity.x * B.cameraAhead;
+    const aheadZ = p.z + pan.z - 1.04 + velocity.z * B.cameraAhead;
     // The close-up drifts from the vigil to the ronin as the lens closes in.
     const lens = game && game.lens > 0 ? Math.min(1, game.lens * 1.25) : 0,
       look = lens ? game!.lensPoint : undefined;
@@ -1258,31 +1270,42 @@ export class Scene {
         cool[2] + (to[2] - cool[2]) * k,
       );
     }
-    let seen = new Set<string>();
+    // Chunks stream in under a time budget so walking never hitches. A chunk
+    // in view with nothing to stand in for it builds at once. A change of
+    // detail, or a chunk just beyond the view, waits for a frame with time to
+    // spare, and the other detail stands in meanwhile.
+    const start = performance.now(),
+      spare = () => performance.now() - start < 2.5;
+    let seen = new Set<string>(),
+      keep = new Set<string>();
     for (let i = -5; i <= 4; i++)
       for (let j = -11; j <= 4; j++) {
         let dx = Math.abs(i * 6 + 3 - c.x),
-          dz = Math.abs(j * 6 + 3 - c.z);
-        if (
-          dx > this.width / 2 + 5.9 ||
-          dz > (this.depth * 0.5) / this.sinT + 10
-        )
-          continue;
+          dz = Math.abs(j * 6 + 3 - c.z),
+          reach = (this.depth * 0.5) / this.sinT + 10;
+        if (dx > this.width / 2 + 11.9 || dz > reach + 6) continue;
+        const ahead = dx > this.width / 2 + 5.9 || dz > reach;
         let low = this.low || Math.hypot(dx, dz) > 14,
-          key = i + "," + j + low;
-        seen.add(key);
-        let b = this.chunks.get(key);
-        if (!b) {
+          key = i + "," + j + low,
+          other = i + "," + j + !low,
+          b = this.chunks.get(key);
+        if (!b && (spare() || (!ahead && !this.chunks.has(other)))) {
           b = chunk(i, j, this.mat, low);
           this.chunks.set(key, b);
           this.scene.add(b.mesh);
         }
+        if (ahead) {
+          if (b) keep.add(key);
+          continue;
+        }
+        if (!b) b = this.chunks.get((key = other))!;
+        seen.add(key);
         b.mesh.visible = true;
       }
     for (let [key, b] of this.chunks)
       if (!seen.has(key)) {
         b.mesh.visible = false;
-        if (this.chunks.size > 85) {
+        if (this.chunks.size > 85 && !keep.has(key)) {
           this.scene.remove(b.mesh);
           b.mesh.geometry.dispose();
           this.chunks.delete(key);
