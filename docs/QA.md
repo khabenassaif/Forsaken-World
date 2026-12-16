@@ -1094,3 +1094,66 @@ Waktu JS per frame saat berjalan: p50 7 ms dan p95 11 ms di CPU container.
 dibuat untuk dicek di perangkat. Penurun resolusi juga belum teruji di
 perangkat lambat, karena di SwiftShader setiap frame melebihi 0,1 detik dan
 dianggap hentakan.
+
+### Tahap 0 dan 1 PRD dua mode · 16 Desember 2026
+
+Branch `claude/dua-mode-tahap-0-1`, dari `claude/chapter-i-polish`. Rencana:
+`docs/superpowers/plans/2026-12-16-tahap-0-1.md`.
+
+Skill: 12 dari `cloudai-x/threejs-skills` dan 5 dari
+`majidmanzarpour/threejs-game-skills` dipasang di level pengguna workspace,
+bukan di repo. Semua SKILL.md dipindai untuk instruksi berisiko; temuannya
+hanya rujukan ke pemeriksa kunci API untuk aset eksternal, dan itu tidak
+dipakai. Lima skill dari paket kedua sama persis dengan salinan yang sudah
+ada. Yang dibaca untuk tahap ini: fundamentals, geometry, materials,
+lighting, dan performance (bagian kesalahan umum, bayangan, dan pengukuran).
+
+**Tahap 0**
+
+- `Forsaken-World.html` di akar repo kini build standalone v0.24.0.
+  Sebelumnya v0.5.3. Uji asap file:// tanpa galat.
+- Tumpang tindih di 1280×720: strip tombol di bawah berada di tengah dan
+  menimpa tombol Gema Ronin (36×32 px). Strip kini mulai di kanan kluster kiri
+  bawah. Di 390×844, label wilayah menyentuh panel status 4 px, lalu
+  diturunkan ke 12rem. Skrip ukur (`shots/layout25.mjs`) memeriksa setiap
+  pasangan elemen HUD yang terlihat. Di 1280×720, 1366×768, 1920×1080, dan
+  390×844 tidak ada yang saling menutupi. Audit UI ponsel lama tidak
+  menemukan temuan baru.
+- Menunggu izin: hapus video 19,8 MB, satukan `Milestones/` dan
+  `milestones/`, merge ke `main`.
+
+**Tahap 1**
+
+- `src/tokens.css` berisi palet PRD. `tests/tokens.test.ts` memeriksa:
+  - nilai palet;
+  - kontras di atas dasar ≥ 4,5:1 untuk teks, redup, aksi, dan emas;
+  - bahaya ≥ 3:1, karena hanya dipakai untuk bar dan ikon;
+  - teks di atas panel dan blok merah, dan teks di atas tombol aksi;
+  - durasi 0 ms saat "kurangi gerak".
+- Mockup Beranda, HUD, dan Jeda (`docs/mockups/`) ditangkap di 1280×720 dan
+  390×844. Tidak ada teks terpotong, tidak ada yang keluar layar, dan tidak ada
+  teks di bawah 12 px. Percobaan pertama punya dua masalah, dan keduanya
+  diperbaiki:
+  - Beranda desktop: menu kedua menabrak deret petarung. Menu dipindah ke
+    bilah atas.
+  - Ponsel: bagian Beranda saling timpa, dan bar bos HUD tertutup tombol.
+    HUD ponsel kini memakai joystick dan tombol bulat.
+- Prototipe 3D (`dist/prototype3d.html`) dengan SwiftShader di 1280×720 dan
+  390×844, tanpa galat:
+  - 49–53 draw call dan sekitar 49 ribu segitiga, di bawah anggaran 150 dan
+    200 ribu;
+  - satu lampu berbayangan 1024 px;
+  - `dist/` tanpa ZIP 3,53 MB.
+
+  Tiga percobaan sebelumnya:
+  - roh tertutup Ronin dari kamera belakang, jadi letaknya digeser ke kanan
+    depan;
+  - jubah seperti rok pendek, jadi dibuat jubah panjang dari dada;
+  - roh seperti manekin, jadi diberi kain kafan robek dan mata merah.
+
+**Tes.** `tsc` bersih, Prettier bersih, 112 tes lulus. Sebelumnya 105; yang
+baru adalah 3 tes token dan 4 tes 3D: `segment()` dan `supports3d()`.
+
+Yang belum diperiksa: fps di GPU sungguhan (SwiftShader hanya 4–10 fps),
+ponsel sungguhan, dan gerak prototipe sebagai video. Yang ditangkap hanya
+momen yang ditahan.

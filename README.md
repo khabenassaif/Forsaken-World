@@ -400,6 +400,21 @@ bertulis. Dari jarak 1,75 atau kurang, tekan `F` atau ketuk **Baca**:
   dua arti.
 - Kalau ada musuh di dekat batu, bacaan ditunda.
 
+## Dua mode tampilan (sedang dikerjakan)
+
+Rencananya ada di `docs/PRD.md`: Glyph (yang sekarang) dan 3D di atas satu
+simulasi yang sama. Tahap 1 hanya berisi contoh untuk disetujui, belum masuk
+ke permainan:
+
+- `src/tokens.css`: token desain (palet, huruf, jarak, sudut, waktu). Diuji di
+  `tests/tokens.test.ts`.
+- `docs/mockups/`: mockup Beranda, HUD, dan Jeda. Buka lewat server lokal dari
+  akar repo, misalnya `python3 -m http.server`, lalu
+  `/docs/mockups/beranda.html`.
+- `src/view3d/`: prototipe 3D. Satu petak lembah, Ronin, dan satu roh, dengan
+  badan dari kode di atas kerangka 16 sendi. `npm run build` menghasilkan
+  `dist/prototype3d.html`; tambahkan `?t=3.25` untuk menahan satu momen.
+
 ## Struktur
 
 | Berkas                                       | Isi                                                     |
