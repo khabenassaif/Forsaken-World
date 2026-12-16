@@ -55,6 +55,20 @@ writeFileSync(
   "dist/turntable3d.html",
   '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Uji model 3D · Forsaken World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#1b1a20}canvas{display:block}</style><body><script src="turntable3d.js"></script></body></html>',
 );
+// Tahap 1A showcase corner: Ronin, one yurei, torii, lantern, ground.
+await build({
+  entryPoints: ["src/view3d/showcase.ts"],
+  bundle: true,
+  outfile: "dist/showcase3d.js",
+  minify: true,
+  target: "es2022",
+  format: "iife",
+  legalComments: "eof",
+});
+writeFileSync(
+  "dist/showcase3d.html",
+  '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sudut pamer 3D · Forsaken World</title><style>@font-face{font-family:\'IBM Plex Mono\';src:url(ibm-plex-mono.woff2)}html,body{margin:0;height:100%;overflow:hidden;background:#0e0c0d}canvas{display:block}</style><body><script src="showcase3d.js"></script></body></html>',
+);
 cpSync("assets3d", "dist/assets3d", { recursive: true });
 for (let i of [1, 2, 3]) {
   let dir = "stage-" + i;

@@ -1,38 +1,24 @@
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { makeRonin, makeYurei, type Actor } from "./actors";
 import { ishidoro, torii, type Textures } from "./props";
 import { supports3d } from "./support";
+import { textures } from "./textures";
 
 /**
  * Test page for one 3D model before it goes into a scene (PRD revisi 2:
  * every model is seen turning first). ?m= names a GLB in assets3d/nature/
- * or a coded prop (torii, ishidoro); ?a= holds one angle in degrees.
+ * or a coded prop (torii, ishidoro), or a dressed figure (ronin, yurei)
+ * with ?p=Clip@seconds; ?a= holds one angle in degrees.
  */
 const q = new URLSearchParams(location.search),
   name = q.get("m") ?? "torii",
   held = q.get("a");
 
-const loader = new T.TextureLoader(),
-  cache = new Map<string, T.Texture>();
-const texture = (file: string, colour: boolean, repeat: [number, number]) => {
-  const key = file + repeat.join("x");
-  let t = cache.get(key);
-  if (!t) {
-    t = loader.load(`assets3d/tex/${file}.webp`);
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.repeat.set(...repeat);
-    t.anisotropy = 8;
-    if (colour) t.colorSpace = T.SRGBColorSpace;
-    cache.set(key, t);
-  }
-  return t;
-};
-export const tex: Textures = (n, repeat = [1, 1]) => ({
-  map: texture(`${n}_diff`, true, repeat),
-  normalMap: texture(`${n}_nor`, false, repeat),
-  roughnessMap: texture(`${n}_rough`, false, repeat),
-});
+const loader = new T.TextureLoader();
+export const tex: Textures = textures(loader);
 
 if (!supports3d(document.createElement("canvas")))
   document.body.textContent = "Mode 3D butuh WebGL 2.";
@@ -65,19 +51,39 @@ async function show() {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  let model: T.Object3D;
-  if (name === "torii") model = torii(tex);
+  scene.environment = new T.PMREMGenerator(renderer).fromScene(
+    new RoomEnvironment(),
+    0.04,
+  ).texture;
+  scene.environmentIntensity = 0.35;
+  let model: T.Object3D, actor: Actor | undefined;
+  const gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  if (name === "ronin" || name === "yurei") {
+    actor = await (name === "ronin"
+      ? makeRonin(gl, tex, loader)
+      : makeYurei(gl, tex));
+    const [clip, at] = (q.get("p") ?? "").split("@");
+    actor.pose([[clip || [...actor.clips.keys()][0], +(at ?? 0), 1]]);
+    actor.tick(+(at ?? 0));
+    model = actor.root;
+  } else if (name === "torii") model = torii(tex);
   else if (name === "ishidoro") model = ishidoro(tex).group;
   else {
-    const gltf = await new GLTFLoader()
-      .setMeshoptDecoder(MeshoptDecoder)
-      .loadAsync(`assets3d/nature/${name}.glb`);
+    const gltf = await gl.loadAsync(
+      `assets3d/${name.includes("/") ? name : "nature/" + name}.glb`,
+    );
     model = gltf.scene;
     model.traverse((o) => {
       o.castShadow = o.receiveShadow = true;
     });
   }
+  // FBX conversions arrive in centimetres: characters stand 1.75 m tall.
+  if (name.startsWith("chars/")) {
+    const h = new T.Box3().setFromObject(model).getSize(new T.Vector3()).y;
+    if (h > 3) model.scale.setScalar(1.75 / h);
+  }
   scene.add(model);
+  (window as unknown as { __scene: T.Scene }).__scene = scene;
   // Frame the model: floor under it, camera at a three-quarter view.
   const box = new T.Box3().setFromObject(model),
     size = box.getSize(new T.Vector3()),
@@ -95,7 +101,10 @@ async function show() {
     0.05,
     200,
   );
-  const dist = (radius / Math.tan((35 * Math.PI) / 360)) * 1.05;
+  // ?z= moves the camera closer (0.5 = half way), ?y= aims at a height.
+  const dist =
+    (radius / Math.tan((35 * Math.PI) / 360)) * 1.05 * +(q.get("z") ?? 1);
+  if (q.get("y")) centre.y = +q.get("y")!;
   let tris = 0;
   model.traverse((o) => {
     const g = (o as T.Mesh).geometry;

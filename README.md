@@ -402,18 +402,28 @@ bertulis. Dari jarak 1,75 atau kurang, tekan `F` atau ketuk **Baca**:
 
 ## Dua mode tampilan (sedang dikerjakan)
 
-Rencananya ada di `docs/PRD.md`: Glyph (yang sekarang) dan 3D di atas satu
-simulasi yang sama. Tahap 1 hanya berisi contoh untuk disetujui, belum masuk
-ke permainan:
+Rencananya ada di `docs/PRD.md` (revisi 2): Glyph (yang sekarang) dan 3D di
+atas satu simulasi yang sama. Yang ada baru contoh untuk disetujui, belum
+masuk ke permainan:
 
 - `src/tokens.css`: token desain (palet, huruf, jarak, sudut, waktu). Diuji di
   `tests/tokens.test.ts`.
-- `docs/mockups/`: mockup Beranda, HUD, dan Jeda. Buka lewat server lokal dari
-  akar repo, misalnya `python3 -m http.server`, lalu
-  `/docs/mockups/beranda.html`.
-- `src/view3d/`: prototipe 3D. Satu petak lembah, Ronin, dan satu roh, dengan
-  badan dari kode di atas kerangka 16 sendi. `npm run build` menghasilkan
-  `dist/prototype3d.html`; tambahkan `?t=3.25` untuk menahan satu momen.
+- `docs/mockups/`: mockup Beranda, HUD, dan Jeda dari Tahap 1. Mockup ini
+  ditolak dan menunggu Tahap 1B. Buka lewat server lokal dari akar repo,
+  misalnya `python3 -m http.server`, lalu `/docs/mockups/beranda.html`.
+- Tahap 1A, sudut pamer 3D: jalankan `npm run build`, lalu buka
+  `dist/showcase3d.html` lewat server lokal.
+  - Isinya Ronin dan satu yūrei, berupa manekin Quaternius CC0 yang diberi
+    pakaian lewat kode (`src/view3d/garb.ts`), ditambah torii, lentera batu,
+    dan jalan setapak di bawah bulan.
+  - Kendali: WASD untuk gerak, Shift untuk lari, J, Spasi, atau klik untuk
+    menebas.
+  - `?demo` memutar adegan berskrip.
+  - `?still&t=3.84&v=duel` menahan satu momen. Kamera yang tersedia: `main`,
+    `hero`, `duel`.
+  - `dist/turntable3d.html?m=ronin&p=Sword_Idle@0.5&a=90` memutar satu model.
+- Prototipe Tahap 1 (`dist/prototype3d.html`) berisi badan dari kode di atas
+  kerangka 16 sendi. Prototipe ini ditolak dan menunggu izin untuk dihapus.
 
 ## Struktur
 

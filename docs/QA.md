@@ -1157,3 +1157,46 @@ baru adalah 3 tes token dan 4 tes 3D: `segment()` dan `supports3d()`.
 Yang belum diperiksa: fps di GPU sungguhan (SwiftShader hanya 4–10 fps),
 ponsel sungguhan, dan gerak prototipe sebagai video. Yang ditangkap hanya
 momen yang ditahan.
+
+### Tahap 1A PRD revisi 2 · 16 Desember 2026
+
+Sudut pamer 3D (`dist/showcase3d.html`) berisi Ronin dan yūrei dari
+manekin Quaternius CC0 yang diberi pakaian lewat kode, plus torii,
+ishidoro, dan jalan setapak. Rincian ada di `artifacts/final-evidence.md`.
+
+**Yang diperiksa**
+
+- Build bersih, `tsc` bersih, Prettier bersih, 115 tes lulus. Sebelumnya
+  112; tiga yang baru ada di `tests/garb.test.ts`.
+- Render putar kedua tokoh dari empat sudut, di halaman uji.
+- Tujuh tangkapan 1280×720 dengan SwiftShader, tanpa galat:
+  - 110–113 draw call dan 290–296 ribu segitiga, di bawah batas 150 dan
+    300 ribu;
+  - metrik inspector lolos semua ambang: entropi 5,6–6,7, tepi 0,42–0,51,
+    kontras 64,6–115,5.
+- Main lewat input berskrip:
+  - tebasan kena dan roh terpental;
+  - tiga tebasan membuat roh larut, lalu ia kembali;
+  - penguncian arah ringan bekerja;
+  - tekan yang datang di akhir serangan disimpan untuk serangan berikutnya.
+- Rekaman gerak 13 detik, 30 fps, dengan jam halaman dimajukan per bingkai.
+
+**Cacat yang ditemukan dan diperbaiki**
+
+- Pakaian bergeser 0,9 m. Penyebabnya, meshopt menguantisasi posisi dan
+  memindahkan skalanya ke inverse bind matrix. Kini pakaian memakai bind
+  matrix tersendiri.
+- Katana mengecil jadi 1 cm, karena atribut int16 ternormalisasi terpotong
+  saat ditransformasi. Kini disalin ke float dulu.
+- Kotak putih muncul saat kena. Lampu roh berada 5 cm di depan jubahnya,
+  sehingga terjadi titik HDR ribuan kali lipat. Lampu dipindah ke depan
+  atas, dan ditambah pass penjaga HDR (NaN, Inf, batas 10) sebelum bloom.
+- Jejak tebasan ikut menutupi gerakan angkat pedang. Kini jejak dipudarkan
+  per sampel di luar jendela tebasan (s 0,34–0,6).
+- Rambut yūrei terbaca seperti tudung karena klip zombie membungkuk.
+  Ditambah lapisan peredam untuk kepala, leher, dan tulang punggung.
+- Kontras tangkapan kamera utama 58,4, di bawah 60. Eksposur dinaikkan
+  menjadi 1,45 dan bulan menjadi 2,7.
+
+**Yang belum diperiksa**: fps di GPU sungguhan dan ponsel. Kendali sentuh
+untuk sudut ini belum ada.

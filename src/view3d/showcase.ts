@@ -1,0 +1,1375 @@
+import * as T from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { makeRonin, makeYurei, type Actor } from "./actors";
+import { mulberry } from "./garb";
+import { ishidoro, torii } from "./props";
+import { supports3d } from "./support";
+import { textures } from "./textures";
+
+/**
+ * Tahap 1A showcase corner (PRD revisi 2): a moonlit shrine path where the
+ * Ronin meets one yurei under a torii, beside a lit stone lantern. Time is
+ * a pure input (window.__fw.set) so stills and motion are reproducible.
+ */
+const q = new URLSearchParams(location.search);
+const LOOP = 9;
+// Ronin swing: 3.4 s into the loop; the blade meets the spirit at HIT.
+const SWING = 3.4,
+  // Blade tip peaks at 56 m/s 0.42 s into Sword_Attack: contact just after.
+  HIT = SWING + 0.44,
+  // Hitstop: the figures hold for 70 ms at contact, the world keeps going.
+  STOP = 0.07;
+const warp = (t: number) =>
+  t < HIT ? t : t < HIT + STOP ? HIT + (t - HIT) * 0.12 : t - STOP * 0.88;
+
+/** Gentle ground: flat clearing, rising banks toward the woods. */
+function noise2(x: number, z: number) {
+  const s = (a: number, b: number) => {
+    const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const ix = Math.floor(x),
+    iz = Math.floor(z),
+    fx = x - ix,
+    fz = z - iz,
+    u = fx * fx * (3 - 2 * fx),
+    v = fz * fz * (3 - 2 * fz);
+  return (
+    (s(ix, iz) * (1 - u) + s(ix + 1, iz) * u) * (1 - v) +
+    (s(ix, iz + 1) * (1 - u) + s(ix + 1, iz + 1) * u) * v
+  );
+}
+function smooth(a: number, b: number, x: number) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+function height(x: number, z: number) {
+  const r = Math.hypot(x * 0.9, z + 2),
+    bank = smooth(6, 16, r),
+    roll = noise2(x * 0.18, z * 0.18) * 0.7 + noise2(x * 0.5, z * 0.5) * 0.18;
+  return bank * (roll * 1.6 + smooth(10, 22, r) * 2.4) + roll * 0.08 - 0.05;
+}
+
+/** Play HUD: design tokens from src/tokens.css (gold, spirit, muted, line). */
+const HUD_CSS = `
+@font-face{font-family:Plex;src:url(ibm-plex-mono.woff2)}
+@font-face{font-family:Cinzel;src:url(cinzel.woff2)}
+.hud{position:fixed;inset:0;pointer-events:none;font-family:Plex,ui-monospace,monospace;color:#f2ede6;text-shadow:0 1px 3px #000}
+.hud .where{position:absolute;left:max(20px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));padding-left:12px;border-left:2px solid #e0b567;display:flex;flex-direction:column;gap:2px}
+.hud .small{font-size:clamp(11px,1.1vw,13px);letter-spacing:.24em;text-transform:uppercase;color:#b9aea3}
+.hud .name{font-family:Cinzel,serif;font-size:clamp(19px,2.2vw,26px);color:#e0b567;letter-spacing:.06em}
+.hud .foe{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translate(-50%,-6px);display:flex;flex-direction:column;align-items:center;gap:7px;padding:8px 48px 10px;background:radial-gradient(closest-side,rgba(14,12,13,.72),rgba(14,12,13,0));opacity:0;transition:opacity .35s,transform .35s}
+.hud .foe.on{opacity:1;transform:translate(-50%,0)}
+.hud .label{font-family:Cinzel,serif;font-size:clamp(16px,1.6vw,19px);color:#9fd8ff;letter-spacing:.16em}
+.hud .pips{display:flex;gap:15px}
+.hud .pips i{width:11px;height:11px;transform:rotate(45deg);background:#9fd8ff;box-shadow:0 0 10px #9fd8ff;transition:background .25s,box-shadow .25s}
+.hud .pips i.spent{background:#261f20;box-shadow:inset 0 0 0 1px #4a3c3a}
+.hud .pips i.crack{animation:crack .45s ease-out}
+@keyframes crack{0%{transform:rotate(45deg) scale(1.9);background:#fff;box-shadow:0 0 18px #fff}100%{transform:rotate(45deg) scale(1)}}
+.hud .note{font-size:clamp(11px,1vw,12px);letter-spacing:.18em;text-transform:uppercase;color:#b9aea3}
+.hud .keys{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));font-size:13px;letter-spacing:.06em;opacity:.78}
+@media (prefers-reduced-motion: reduce){.hud .foe,.hud .pips i{transition:none}.hud .pips i.crack{animation:none}}
+`;
+
+/** Merges a prop's meshes per material: one draw call per material. */
+function bake(group: T.Group) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(),
+    byMat = new Map<T.Material, T.BufferGeometry[]>(),
+    drop: T.Mesh[] = [];
+  group.traverse((o) => {
+    const m = o as T.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    let g = m.geometry
+      .clone()
+      .applyMatrix4(new T.Matrix4().multiplyMatrices(inv, m.matrixWorld));
+    if (g.index) g = g.toNonIndexed();
+    for (const k of Object.keys(g.attributes))
+      if (!["position", "normal", "uv"].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv)
+      g.setAttribute(
+        "uv",
+        new T.BufferAttribute(
+          new Float32Array(g.attributes.position.count * 2),
+          2,
+        ),
+      );
+    const list = byMat.get(m.material) ?? [];
+    list.push(g);
+    byMat.set(m.material, list);
+    drop.push(m);
+  });
+  for (const m of drop) m.removeFromParent();
+  for (const [mat, list] of byMat) {
+    const merged = mergeGeometries(list);
+    for (const g of merged ? [merged] : list) {
+      const mesh = new T.Mesh(g, mat);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+  return group;
+}
+
+async function build() {
+  const renderer = new T.WebGLRenderer({
+    antialias: false,
+    powerPreference: "high-performance",
+  });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.45;
+  renderer.info.autoReset = false;
+  document.body.append(renderer.domElement);
+
+  const scene = new T.Scene();
+  const fogColour = new T.Color(0x151d31);
+  scene.fog = new T.FogExp2(fogColour, 0.042);
+  scene.environment = new T.PMREMGenerator(renderer).fromScene(
+    new RoomEnvironment(),
+    0.04,
+  ).texture;
+  scene.environmentIntensity = 0.16;
+
+  const texLoader = new T.TextureLoader(),
+    tex = textures(texLoader),
+    gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+  // ---- light: moon behind the torii, lantern on the path, spirit glow
+  const moonDir = new T.Vector3(-0.32, 0.52, -0.79).normalize();
+  scene.add(new T.HemisphereLight(0x46578a, 0x22180f, 0.75));
+  const moon = new T.DirectionalLight(0xa9bcff, 2.7);
+  moon.position.copy(moonDir).multiplyScalar(30);
+  moon.castShadow = true;
+  moon.shadow.mapSize.set(2048, 2048);
+  Object.assign(moon.shadow.camera, {
+    left: -13,
+    right: 13,
+    top: 13,
+    bottom: -13,
+    near: 5,
+    far: 70,
+  });
+  moon.shadow.bias = -0.0004;
+  moon.shadow.normalBias = 0.03;
+  scene.add(moon, moon.target);
+  const fill = new T.DirectionalLight(0xc9d4ff, 0.42);
+  fill.position.set(6, 4, 12);
+  scene.add(fill);
+
+  // ---- sky: gradient, moon disc and halo, stars, thin cloud bands
+  const sky = new T.Mesh(
+    new T.SphereGeometry(140, 48, 24),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: {
+        uMoon: { value: moonDir },
+        uTime: { value: 0 },
+        uFog: { value: fogColour },
+      },
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }`,
+      fragmentShader: `uniform vec3 uMoon; uniform vec3 uFog; uniform float uTime; varying vec3 vDir;
+float h(vec3 p){ p = fract(p*0.3183099+0.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float n3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
+ return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
+void main(){
+ vec3 d = normalize(vDir);
+ float up = clamp(d.y, 0.0, 1.0);
+ vec3 col = mix(uFog * 1.15, vec3(0.012, 0.018, 0.04), pow(up, 0.55));
+ float m = max(dot(d, uMoon), 0.0);
+ col += vec3(0.55, 0.65, 0.95) * (pow(m, 18.0) * 0.35 + pow(m, 260.0) * 1.6);
+ float disc = smoothstep(0.99935, 0.99955, m);
+ float crater = 0.82 + 0.18 * n3(d * 220.0);
+ col = mix(col, vec3(3.6, 3.7, 3.4) * crater, disc);
+ float st = step(0.9965, h(floor(d * 420.0))) * smoothstep(0.08, 0.4, up);
+ col += vec3(0.9, 0.95, 1.2) * st * (0.6 + 0.4 * sin(uTime * 2.0 + h(floor(d * 420.0)) * 40.0));
+ float cl = n3(vec3(d.x * 3.0 + uTime * 0.01, d.y * 9.0, d.z * 3.0)) * n3(d * 7.0 + 3.0);
+ col = mix(col, vec3(0.16, 0.19, 0.3) + vec3(0.25, 0.28, 0.4) * pow(m, 6.0), smoothstep(0.32, 0.6, cl) * smoothstep(0.02, 0.25, up) * 0.55);
+ gl_FragColor = vec4(col, 1.0);
+}`,
+    }),
+  );
+  scene.add(sky);
+
+  // ---- distant ridges: layered silhouettes, aerial perspective by hand
+  [
+    [34, 7, 0x0f1626, 1],
+    [52, 12, 0x172036, 2],
+    [78, 20, 0x222c47, 3],
+  ].forEach(([r, h, c, k]) => {
+    const n = 90,
+      pos: number[] = [],
+      idx: number[] = [];
+    for (let i = 0; i <= n; i++) {
+      const a = -Math.PI * 0.05 - (i / n) * Math.PI * 0.9 - Math.PI * 0.0,
+        x = Math.cos(a) * r,
+        z = Math.sin(a) * r,
+        top =
+          h * (0.45 + 0.55 * noise2(i * 0.11 * k, k * 7.3)) +
+          h * 0.25 * noise2(i * 0.37, k);
+      pos.push(x, -2, z, x, top, z);
+      if (i < n)
+        idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    scene.add(
+      new T.Mesh(
+        g,
+        new T.MeshBasicMaterial({ color: c, fog: false, side: T.DoubleSide }),
+      ),
+    );
+  });
+
+  // ---- ground
+  const ground = new T.PlaneGeometry(64, 64, 88, 88);
+  ground.rotateX(-Math.PI / 2);
+  const gp = ground.attributes.position,
+    gcol = new Float32Array(gp.count * 3),
+    moss = new T.Color(0x56603e),
+    earth = new T.Color(0xa08a72),
+    c = new T.Color();
+  for (let i = 0; i < gp.count; i++) {
+    const x = gp.getX(i),
+      z = gp.getZ(i);
+    gp.setY(i, height(x, z));
+    const m = smooth(0.45, 0.75, noise2(x * 0.35 + 9, z * 0.35)),
+      path =
+        1 -
+        smooth(0.6, 1.4, Math.abs(x - Math.sin(z * 0.35) * 0.25)) *
+          (z < 6 && z > -6 ? 1 : 0);
+    c.copy(earth).lerp(moss, m * 0.8 * (1 - path * 0.7));
+    c.multiplyScalar(0.85 + 0.3 * noise2(x * 1.7, z * 1.7));
+    c.toArray(gcol, i * 3);
+  }
+  ground.setAttribute("color", new T.BufferAttribute(gcol, 3));
+  ground.computeVertexNormals();
+  const groundMesh = new T.Mesh(
+    ground,
+    new T.MeshStandardMaterial({
+      ...tex("forest_ground_04", [18, 18]),
+      vertexColors: true,
+    }),
+  );
+  groundMesh.receiveShadow = true;
+  scene.add(groundMesh);
+
+  // ---- nature kit (Quaternius CC0)
+  const kit = new Map<string, T.Group>();
+  const names = [
+    "pine_1",
+    "pine_3",
+    "pine_5",
+    "twistedtree_1",
+    "twistedtree_3",
+    "deadtree_1",
+    "rock_medium_1",
+    "rock_medium_2",
+    "rock_medium_3",
+    "bush_common",
+    "fern_1",
+    "mushroom_common",
+    "pebble_round_1",
+    "pebble_round_3",
+    "grass_wispy_tall",
+    "grass_wispy_short",
+    "grass_common_tall",
+    "rockpath_round_wide",
+    "rockpath_round_small_1",
+    "rockpath_round_small_2",
+  ];
+  const actorsP = Promise.all([
+    makeRonin(gl, tex, texLoader),
+    makeYurei(gl, tex),
+  ]);
+  await Promise.all(
+    names.map(async (n) => {
+      const g = await gl.loadAsync(`assets3d/nature/${n}.glb`);
+      g.scene.updateMatrixWorld(true);
+      kit.set(n, g.scene);
+    }),
+  );
+  // Night grade on the stylized kit: deeper maple red, darker path stone.
+  const tint: Record<string, [number, number, number]> = {
+    Leaves_TwistedTree: [0.8, 0.56, 0.56],
+    PathRocks: [0.52, 0.5, 0.48],
+    Leaves_Pine: [0.62, 0.74, 0.78],
+    Grass: [0.72, 0.78, 0.66],
+  };
+  for (const model of kit.values())
+    model.traverse((o) => {
+      const m = (o as T.Mesh).material as T.MeshStandardMaterial | undefined;
+      if (m && tint[m.name]) m.color.setRGB(...tint[m.name]);
+    });
+  // Every model is drawn once, instanced at all its places.
+  const batches = new Map<string, number[][]>();
+  const place = (
+    n: string,
+    x: number,
+    z: number,
+    s: number,
+    yaw = 0,
+    sink = 0.02,
+  ) => {
+    const list = batches.get(n) ?? [];
+    list.push([x, z, s, yaw, sink]);
+    batches.set(n, list);
+  };
+  const casts = (n: string) => /tree|rock_medium|bush/.test(n);
+  const flush = () => {
+    const m = new T.Matrix4(),
+      qy = new T.Quaternion(),
+      up = new T.Vector3(0, 1, 0);
+    for (const [n, list] of batches)
+      kit.get(n)!.traverse((o) => {
+        const mesh = o as T.Mesh;
+        if (!mesh.isMesh) return;
+        const inst = new T.InstancedMesh(
+          mesh.geometry,
+          mesh.material,
+          list.length,
+        );
+        list.forEach(([x, z, s, yaw, sink], k) => {
+          qy.setFromAxisAngle(up, yaw);
+          m.compose(
+            new T.Vector3(x, height(x, z) - sink, z),
+            qy,
+            new T.Vector3(s, s, s),
+          ).multiply(mesh.matrixWorld);
+          inst.setMatrixAt(k, m);
+        });
+        inst.castShadow = casts(n);
+        inst.receiveShadow = true;
+        inst.computeBoundingSphere();
+        scene.add(inst);
+      });
+  };
+  const rand = mulberry(11);
+  // Trees: momiji framing the gate, pines in the haze behind.
+  place("twistedtree_1", -4.7, -3.9, 0.36, 0.6);
+  place("twistedtree_3", 5.1, -6.6, 0.34, -1.0);
+  place("deadtree_1", -6.6, 2.6, 0.42, 2.0);
+  for (const [n, x, z, s] of [
+    ["pine_1", -4.8, -11, 1.35],
+    ["pine_3", 2.6, -13, 1.45],
+    ["pine_5", 8, -10, 1.25],
+    ["pine_1", -9, -6.5, 1.3],
+    ["pine_3", -1.2, -17, 1.55],
+    ["pine_5", 10, -2.5, 1.3],
+    ["pine_3", -11, 1.5, 1.4],
+    ["pine_1", 6.5, -16, 1.5],
+    ["pine_5", -7.5, -15, 1.4],
+    ["pine_1", -8.5, 7.5, 1.3],
+    ["pine_3", 9.5, 5, 1.35],
+    ["pine_5", -12, -3, 1.4],
+  ] as [string, number, number, number][])
+    place(n, x, z, s, rand() * 6);
+  for (const [n, x, z, s] of [
+    ["bush_common", 3.3, -0.3, 0.5],
+    ["bush_common", -2.9, -1.7, 0.44],
+    ["bush_common", 2.5, -4.4, 0.4],
+    ["bush_common", -3.8, 3.4, 0.5],
+    ["rock_medium_1", -2.7, 1.1, 0.32],
+    ["rock_medium_2", 3.5, 2.5, 0.3],
+    ["rock_medium_3", -2.1, -5.8, 0.42],
+    ["rock_medium_1", 2.6, -7.2, 0.5],
+    ["fern_1", -3.5, -3.0, 0.4],
+    ["fern_1", 4.0, -5.3, 0.38],
+    ["fern_1", -5.7, 2.2, 0.45],
+    ["fern_1", 2.8, 1.3, 0.35],
+    ["mushroom_common", -5.8, 1.7, 0.34],
+    ["mushroom_common", -6.0, 2.1, 0.24],
+  ] as [string, number, number, number][])
+    place(n, x, z, s, rand() * 6, 0.05);
+  // Stepping stones to the gate.
+  for (let z = 6, k = 0; z > -5; z -= 0.95 + rand() * 0.2, k++) {
+    const x = Math.sin(z * 0.35) * 0.25 + (rand() - 0.5) * 0.15;
+    place(
+      k % 5 === 2
+        ? "rockpath_round_wide"
+        : k % 2
+          ? "rockpath_round_small_1"
+          : "rockpath_round_small_2",
+      x,
+      z,
+      k % 5 === 2 ? 0.42 : 0.62,
+      rand() * 6,
+      0.035,
+    );
+  }
+
+  // Instanced ground cover: grass, pebbles.
+  const scatter = (
+    n: string,
+    count: number,
+    s0: number,
+    s1: number,
+    ok: (x: number, z: number) => boolean,
+  ) => {
+    let mesh: T.Mesh | undefined;
+    kit.get(n)!.traverse((o) => {
+      if (!mesh && (o as T.Mesh).isMesh) mesh = o as T.Mesh;
+    });
+    const inst = new T.InstancedMesh(mesh!.geometry, mesh!.material, count),
+      m = new T.Matrix4(),
+      base = mesh!.matrixWorld,
+      qy = new T.Quaternion();
+    let k = 0;
+    while (k < count) {
+      const x = (rand() - 0.5) * 26,
+        z = (rand() - 0.5) * 26 - 2;
+      if (!ok(x, z)) continue;
+      const s = s0 + (s1 - s0) * rand();
+      qy.setFromAxisAngle(new T.Vector3(0, 1, 0), rand() * 6.3);
+      m.compose(
+        new T.Vector3(x, height(x, z) - 0.03, z),
+        qy,
+        new T.Vector3(s, s, s),
+      ).multiply(base);
+      inst.setMatrixAt(k++, m);
+    }
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    scene.add(inst);
+  };
+  const offPath = (x: number, z: number) =>
+    Math.abs(x - Math.sin(z * 0.35) * 0.25) > 1.1 &&
+    Math.hypot(x, z + 2) < 13 &&
+    !(Math.abs(x) < 3.2 && z < -4.4 && z > -6.4);
+  flush();
+  scatter("grass_wispy_tall", 70, 0.22, 0.36, offPath);
+  scatter("grass_wispy_short", 90, 0.24, 0.38, offPath);
+  scatter("grass_common_tall", 80, 0.18, 0.28, offPath);
+  scatter(
+    "pebble_round_1",
+    40,
+    0.25,
+    0.45,
+    (x, z) => Math.abs(x) < 2.2 && Math.hypot(x, z + 1) < 7,
+  );
+  scatter(
+    "pebble_round_3",
+    40,
+    0.25,
+    0.45,
+    (x, z) => Math.abs(x) < 2.6 && Math.hypot(x, z + 1) < 8,
+  );
+
+  // ---- shrine pieces
+  const gate = bake(torii(tex));
+  gate.position.set(0, height(0, -5.6) - 0.02, -5.6);
+  gate.traverse((m) => {
+    if ((m as T.Mesh).isMesh) m.castShadow = m.receiveShadow = true;
+  });
+  scene.add(gate);
+  const lamp = ishidoro(tex);
+  bake(lamp.group);
+  lamp.group.position.set(1.75, height(1.75, -0.6) - 0.02, -0.6);
+  lamp.group.rotation.y = -0.5;
+  lamp.group.traverse((m) => {
+    if ((m as T.Mesh).isMesh) m.castShadow = m.receiveShadow = true;
+  });
+  lamp.light.intensity = 14;
+  lamp.light.distance = 11;
+
+  scene.add(lamp.group);
+
+  // ---- maple leaves: a carpet on the ground and a few falling
+  const leafShape = new T.Shape();
+  for (let i = 0; i <= 25; i++) {
+    const a = (i / 25) * Math.PI * 2 - Math.PI / 2,
+      lobe = Math.pow(0.5 + 0.5 * Math.cos(5 * (a + Math.PI / 2)), 1.8),
+      r = 0.32 + 0.68 * lobe;
+    const p = [Math.cos(a) * r, Math.sin(a) * r * 0.95 + 0.1] as const;
+    if (i) leafShape.lineTo(...p);
+    else leafShape.moveTo(...p);
+  }
+  const leafGeo = new T.ShapeGeometry(leafShape, 1);
+  leafGeo.rotateX(-Math.PI / 2);
+  leafGeo.scale(0.055, 0.055, 0.055);
+  const leafMat = new T.MeshStandardMaterial({
+    roughness: 0.7,
+    side: T.DoubleSide,
+  });
+  const leafColours = [0xb3261e, 0xd4471f, 0x8e1b1b, 0xe07a2a, 0x6e2a1a].map(
+    (h) => new T.Color(h),
+  );
+  const carpet = new T.InstancedMesh(leafGeo, leafMat, 440),
+    lm = new T.Matrix4(),
+    lq = new T.Quaternion(),
+    le = new T.Euler();
+  for (let k = 0; k < 440; k++) {
+    // Thick under the momiji, thin along the path.
+    const tree = k % 3 === 0 ? [5.1, -6.6] : [-4.7, -3.9],
+      spread = k % 5 === 0 ? 7 : 3.2,
+      a = rand() * 6.3,
+      r = Math.sqrt(rand()) * spread,
+      x = k % 7 === 0 ? (rand() - 0.5) * 3 : tree[0] + Math.cos(a) * r,
+      z = k % 7 === 0 ? (rand() - 0.5) * 11 - 0.5 : tree[1] + Math.sin(a) * r;
+    le.set((rand() - 0.5) * 0.4, rand() * 6.3, (rand() - 0.5) * 0.4);
+    lq.setFromEuler(le);
+    const s = 0.7 + rand() * 0.7;
+    lm.compose(
+      new T.Vector3(x, height(x, z) + 0.012, z),
+      lq,
+      new T.Vector3(s, s, s),
+    );
+    carpet.setMatrixAt(k, lm);
+    carpet.setColorAt(k, leafColours[Math.floor(rand() * leafColours.length)]);
+  }
+  carpet.receiveShadow = true;
+  scene.add(carpet);
+  const FALL = 40,
+    falling = new T.InstancedMesh(leafGeo, leafMat, FALL),
+    fallSeed = Array.from({ length: FALL }, () => [
+      rand(),
+      rand(),
+      rand(),
+      rand(),
+      rand(),
+    ]);
+  for (let k = 0; k < FALL; k++) falling.setColorAt(k, leafColours[k % 4]);
+  falling.castShadow = false;
+  scene.add(falling);
+
+  // ---- mist: three drifting sheets and soft banks between the trees
+  const mistMat = (alpha: number, scale: number) =>
+    new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uTime: { value: 0 },
+        uColour: { value: new T.Color(0x7586b0) },
+        uAlpha: { value: alpha },
+        uScale: { value: scale },
+      },
+      vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform float uTime; uniform vec3 uColour; uniform float uAlpha; uniform float uScale; varying vec2 vUv; varying vec3 vW;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<4;i++){ s+=a*n(p); p*=2.03; a*=0.5; } return s; }
+void main(){
+ vec2 p = vW.xz * uScale;
+ float m = fbm(p + vec2(uTime * 0.05, uTime * 0.018)) * fbm(p * 0.6 - vec2(uTime * 0.03, 0.0) + 4.0);
+ float edge = smoothstep(0.5, 0.2, length(vUv - 0.5));
+  float a = smoothstep(0.2, 0.55, m) * edge * uAlpha;
+ gl_FragColor = vec4(uColour, a);
+}`,
+    });
+  const mists: T.ShaderMaterial[] = [];
+  for (const [y, a, s] of [
+    [0.12, 0.3, 0.22],
+    [0.42, 0.2, 0.17],
+    [0.9, 0.12, 0.12],
+  ]) {
+    const m = mistMat(a, s);
+    mists.push(m);
+    const sheet = new T.Mesh(new T.PlaneGeometry(34, 34), m);
+    sheet.rotation.x = -Math.PI / 2;
+    sheet.position.set(0, y, -3);
+    sheet.renderOrder = 2;
+    scene.add(sheet);
+  }
+
+  // ---- motes: fireflies, spirit sparks, lantern embers
+  const MOTES = 120,
+    moteGeo = new T.BufferGeometry(),
+    motePos = new Float32Array(MOTES * 3),
+    moteCol = new Float32Array(MOTES * 3),
+    moteSeed = Array.from({ length: MOTES }, () => [
+      rand(),
+      rand(),
+      rand(),
+      rand(),
+    ]);
+  moteGeo.setAttribute("position", new T.BufferAttribute(motePos, 3));
+  moteGeo.setAttribute("color", new T.BufferAttribute(moteCol, 3));
+  const moteMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    vertexColors: true,
+    uniforms: { uScale: { value: innerHeight * 0.5 } },
+    vertexShader: `varying vec3 vC; uniform float uScale; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(0.05 * uScale / -mv.z, 1.5, 14.0); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vC * a * a, 1.0); }`,
+  });
+  scene.add(new T.Points(moteGeo, moteMat));
+
+  // ---- slash trail along the blade
+  const TRAIL = 18,
+    trailPos = new Float32Array(TRAIL * 2 * 3),
+    trailUv = new Float32Array(TRAIL * 2 * 2),
+    trailFade = new Float32Array(TRAIL * 2),
+    trailGeo = new T.BufferGeometry(),
+    trailIdx: number[] = [];
+  for (let k = 0; k < TRAIL; k++) {
+    trailUv.set([k / (TRAIL - 1), 0, k / (TRAIL - 1), 1], k * 4);
+    if (k + 1 < TRAIL)
+      trailIdx.push(
+        k * 2,
+        k * 2 + 1,
+        k * 2 + 2,
+        k * 2 + 1,
+        k * 2 + 3,
+        k * 2 + 2,
+      );
+  }
+  trailGeo.setAttribute("position", new T.BufferAttribute(trailPos, 3));
+  trailGeo.setAttribute("uv", new T.BufferAttribute(trailUv, 2));
+  trailGeo.setAttribute("aFade", new T.BufferAttribute(trailFade, 1));
+  trailGeo.setIndex(trailIdx);
+  const trailMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    blending: T.AdditiveBlending,
+    uniforms: { uGain: { value: 0 } },
+    vertexShader: `attribute float aFade; varying vec2 vUv; varying float vFade; void main(){ vUv = uv; vFade = aFade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform float uGain; varying vec2 vUv; varying float vFade;
+void main(){
+ float age = 1.0 - vUv.x;           // 0 at the blade, 1 at the tail
+ float edge = pow(max(0.0001, vUv.y), 2.6);  // hot at the cutting edge
+ float body = smoothstep(1.0, 0.0, age) * (0.06 + 0.94 * edge * edge) * vFade;
+ vec3 c = mix(vec3(0.25, 0.55, 1.0), vec3(1.6, 1.9, 2.4), edge * (1.0 - age));
+ gl_FragColor = vec4(c * body * uGain, 1.0);
+}`,
+  });
+  const trail = new T.Mesh(trailGeo, trailMat);
+  trail.frustumCulled = false;
+  scene.add(trail);
+
+  // ---- figures
+  const [ronin, yurei] = await actorsP;
+  ronin.root.position.set(-0.18, height(-0.18, 1.9), 1.9);
+  ronin.root.rotation.y = Math.PI;
+  scene.add(ronin.root);
+  scene.add(yurei.root);
+  for (const a of [ronin, yurei])
+    a.root.traverse((o) => {
+      if ((o as T.Mesh).isMesh) (o as T.Mesh).receiveShadow = true;
+    });
+
+  // ---- post: HDR bloom on emissive cores, grade, vignette
+  const target = new T.WebGLRenderTarget(innerWidth, innerHeight, {
+    type: T.HalfFloatType,
+    samples: 4,
+  });
+  const composer = new EffectComposer(renderer, target);
+  const camera = new T.PerspectiveCamera(
+    40,
+    innerWidth / innerHeight,
+    0.05,
+    400,
+  );
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(
+    new T.Vector2(innerWidth / 2, innerHeight / 2),
+    0.55,
+    0.32,
+    0.9,
+  );
+  // Guard the HDR buffer: no NaN, Inf or runaway highlight reaches bloom.
+  composer.addPass(
+    new ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+void main(){
+ vec4 c = texture2D(tDiffuse, vUv);
+ if (any(isnan(c.rgb)) || any(isinf(c.rgb))) c.rgb = vec3(0.0);
+  gl_FragColor = vec4(min(c.rgb, vec3(10.0)), c.a);
+}`,
+    }),
+  );
+  composer.addPass(bloom);
+  bloom.enabled = q.get("bloom") !== "0";
+  const grade = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
+void main(){
+ vec4 c = texture2D(tDiffuse, vUv);
+ float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+ c.rgb = mix(c.rgb * vec3(0.9, 0.97, 1.12), c.rgb * vec3(1.08, 1.0, 0.9), smoothstep(0.04, 0.7, l));
+ vec2 d = vUv - 0.5; d.x *= 1.3;
+ c.rgb *= mix(0.5, 1.0, smoothstep(0.82, 0.22, length(d)));
+ float g = fract(sin(dot(floor(vUv * vec2(1280.0, 720.0)) + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
+ c.rgb += (g - 0.5) * 0.01;
+ gl_FragColor = c;
+}`,
+  });
+  composer.addPass(grade);
+  composer.addPass(new OutputPass());
+
+  // ---- cameras
+  const views: Record<string, [number[], number[], number]> = {
+    main: [[4.3, 5.4, 8.8], [0.1, 1.45, -1.7], 40],
+    hero: [[1.4, 1.6, 4.6], [-0.15, 1.3, -2.0], 42],
+    duel: [[-4.6, 1.45, 0.4], [0.35, 1.2, -0.1], 40],
+  };
+  let view = q.get("v") ?? "main";
+  const setView = (name: string, t: number) => {
+    view = name in views ? name : "main";
+    const [p, l, fov] = views[view],
+      push = view === "main" ? 1 - 0.05 * smooth(0, LOOP, t) : 1;
+    camera.position.set(
+      l[0] + (p[0] - l[0]) * push,
+      l[1] + (p[1] - l[1]) * push,
+      l[2] + (p[2] - l[2]) * push,
+    );
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    // A short, small shake on contact.
+    const k = t - HIT,
+      shake = k > 0 ? (view === "main" ? 0.02 : 0.035) * Math.exp(-k * 12) : 0;
+    camera.position.x += shake * Math.sin(k * 95);
+    camera.position.y += shake * Math.cos(k * 77);
+    camera.lookAt(l[0], l[1], l[2]);
+  };
+
+  // ---- the timeline: every moving thing is a function of t
+  const tip = new T.Vector3(),
+    guard = new T.Vector3(),
+    tmpM = new T.Matrix4(),
+    tmpQ = new T.Quaternion(),
+    tmpE = new T.Euler(),
+    v3 = new T.Vector3();
+  const roninAt = (t: number) => {
+    const s = t - SWING,
+      dur = ronin.clips.get("Sword_Attack")!.duration;
+    if (s < -0.18 || s > dur + 0.25)
+      return [["Sword_Idle", t % 1.667, 1]] as [string, number, number][];
+    const into = smooth(-0.18, 0.02, s),
+      out = 1 - smooth(dur - 0.1, dur + 0.25, s);
+    const w = Math.min(into, out);
+    return [
+      ["Sword_Attack", s, w],
+      ["Sword_Idle", t % 1.667, 1 - w],
+    ] as [string, number, number][];
+  };
+  const roninZ = (t: number) =>
+    1.9 - 0.55 * smooth(SWING + 0.22, SWING + 0.46, t);
+  const spiritZ = (t: number) =>
+    // Drifts in from the gate, is thrown back by the cut.
+    -3.0 + 0.8 * Math.min(t, 3.75) - 0.9 * smooth(HIT, HIT + 0.45, t);
+  const yureiAt = (t: number) => {
+    const k = t - HIT;
+    if (t < 3.5)
+      return [["Zombie_Walk_Fwd_Loop", t % 1.333, 1]] as [
+        string,
+        number,
+        number,
+      ][];
+    if (k < 0)
+      return [
+        ["Zombie_Walk_Fwd_Loop", t % 1.333, 1 - smooth(3.5, 3.8, t)],
+        ["Zombie_Idle_Loop", (t - 3.5) % 1.333, smooth(3.5, 3.8, t)],
+      ] as [string, number, number][];
+    if (k < 0.83)
+      return [["Hit_Knockback", k, 1]] as [string, number, number][];
+    const s = k - 0.83;
+    return [
+      ["Hit_Knockback", 0.82, 1 - smooth(0, 0.25, s)],
+      ["Zombie_Scratch", Math.min(s, 1.79), smooth(0, 0.25, s)],
+    ] as [string, number, number][];
+  };
+  // Leaves, motes, embers, mist and lamp flicker: a function of the clock.
+  const ambient = (t: number, burstAt: number) => {
+    // Falling leaves: each drifts from the canopy on its own period.
+    for (let k = 0; k < FALL; k++) {
+      const [a, b, cc, d, e] = fallSeed[k],
+        period = 6 + a * 5,
+        f = ((t + b * period) % period) / period,
+        tree = k % 3 === 0 ? [5.1, -6.6] : [-4.7, -3.9],
+        x = tree[0] + (cc - 0.5) * 5 + Math.sin(f * 9 + d * 6) * 0.5 + f * 1.5,
+        zz = tree[1] + (d - 0.5) * 5 + Math.cos(f * 7 + e * 6) * 0.4,
+        y = height(x, zz) + 5.2 * (1 - f) + 0.02;
+      tmpE.set(
+        t * (1 + e * 2) + a * 6,
+        t * 0.7 + b * 6,
+        t * (0.8 + d) + cc * 6,
+      );
+      tmpQ.setFromEuler(tmpE);
+      tmpM.compose(
+        v3.set(x, y, zz),
+        tmpQ,
+        new T.Vector3(1, 1, 1).multiplyScalar(f > 0.98 ? 0 : 1),
+      );
+      falling.setMatrixAt(k, tmpM);
+    }
+    falling.instanceMatrix.needsUpdate = true;
+
+    // Motes: fireflies drift, spirit sparks circle her, burst on the hit.
+    const sp = yurei.root.position,
+      lp = lamp.group.position;
+    for (let k = 0; k < MOTES; k++) {
+      const [a, b, cc, d] = moteSeed[k],
+        i3 = k * 3;
+      let x: number, y: number, zz: number, r: number, g: number, bl: number;
+      if (k < 45) {
+        // fireflies over the grass
+        x = (a - 0.5) * 14 + Math.sin(t * 0.4 + d * 9) * 0.6;
+        zz = (b - 0.5) * 12 - 2 + Math.cos(t * 0.33 + a * 9) * 0.6;
+        y = height(x, zz) + 0.3 + cc * 1.4 + Math.sin(t * 0.9 + b * 7) * 0.15;
+        const on = Math.max(0, Math.sin(t * (1.3 + d) + a * 20)) ** 3;
+        [r, g, bl] = [1.6 * on, 2.2 * on, 0.7 * on];
+      } else if (k < 95) {
+        // spirit motes, flung outward at the hit
+        const ang = a * 6.3 + t * (0.6 + b * 0.5),
+          burst =
+            t > burstAt
+              ? (1 - Math.exp(-(t - burstAt) * 3)) * (0.8 + cc * 1.6)
+              : 0,
+          rad = 0.35 + b * 0.5 + burst;
+        x = sp.x + Math.cos(ang) * rad;
+        zz = sp.z + Math.sin(ang) * rad;
+        y = sp.y + 0.3 + cc * 1.5 + ((t * 0.35 + d) % 1) * 0.6;
+        const fade = 0.6 + 0.4 * Math.sin(t * 3 + a * 30);
+        [r, g, bl] = [0.6 * fade, 1.3 * fade, 2.2 * fade];
+      } else {
+        // embers rising out of the lantern's windows
+        const life = (t * (0.35 + a * 0.3) + b) % 1;
+        x = lp.x + (cc - 0.5) * 0.3 + Math.sin(life * 6 + d * 6) * 0.08;
+        zz = lp.z + (d - 0.5) * 0.3;
+        y = lp.y + 1.35 + life * 1.6;
+        const glow = (1 - life) * 2.4;
+        [r, g, bl] = [glow, glow * 0.45, glow * 0.12];
+      }
+      motePos.set([x, y, zz], i3);
+      moteCol.set([r, g, bl], i3);
+    }
+    moteGeo.attributes.position.needsUpdate = true;
+    moteGeo.attributes.color.needsUpdate = true;
+
+    for (const m of mists) m.uniforms.uTime.value = t;
+    (sky.material as T.ShaderMaterial).uniforms.uTime.value = t;
+    grade.uniforms.uTime.value = t;
+    lamp.light.intensity =
+      14 * (0.92 + 0.05 * Math.sin(t * 7.1) + 0.03 * Math.sin(t * 17.3));
+  };
+  const drawTrail = (
+    tips: T.Vector3[],
+    guards: T.Vector3[],
+    fades: number[],
+    gain: number,
+  ) => {
+    for (let k = 0; k < TRAIL; k++) {
+      // ribbon over the outer half of the blade
+      v3.copy(guards[k]).lerp(tips[k], 0.5);
+      trailPos.set([v3.x, v3.y, v3.z, tips[k].x, tips[k].y, tips[k].z], k * 6);
+      trailFade[k * 2] = trailFade[k * 2 + 1] = fades[k];
+    }
+    trailGeo.attributes.position.needsUpdate = true;
+    trailGeo.attributes.aFade.needsUpdate = true;
+    trailMat.uniforms.uGain.value = gain;
+  };
+  // The strike only: not the wind-up, not the recovery.
+  const strike = (c: number) =>
+    smooth(0.34, 0.39, c) * (1 - smooth(0.5, 0.6, c));
+
+  // ---- scripted exchange (?still captures, ?demo plays it)
+  const set = (t: number) => {
+    t = ((t % LOOP) + LOOP) % LOOP;
+    const ta = warp(t),
+      tips: T.Vector3[] = [],
+      guards: T.Vector3[] = [],
+      fades: number[] = [];
+    for (let k = TRAIL - 1; k >= 0; k--) {
+      const tk = ta - k * 0.008;
+      ronin.root.position.set(-0.18, height(-0.18, roninZ(tk)), roninZ(tk));
+      ronin.pose(roninAt(tk));
+      ronin.blade!(tip, guard);
+      tips.push(tip.clone());
+      guards.push(guard.clone());
+      fades.push(strike(tk - SWING));
+    }
+    const cut = ta - SWING;
+    drawTrail(
+      tips,
+      guards,
+      fades,
+      0.75 * smooth(0.34, 0.37, cut) * (1 - smooth(0.6, 0.72, cut)),
+    );
+    const z = spiritZ(ta),
+      flash = ta > HIT ? Math.exp(-(ta - HIT) * 6) : 0;
+    yurei.root.position.set(
+      0.15,
+      height(0.15, z) + 0.1 + 0.035 * Math.sin(ta * 1.7),
+      z,
+    );
+    yurei.root.rotation.y = 0.06 * Math.sin(ta * 0.7);
+    yurei.pose(yureiAt(ta));
+    yurei.tick(ta, flash);
+    yurei.light!.intensity = 3.2 + 4 * flash + 0.5 * Math.sin(t * 5.3);
+    ambient(t, HIT);
+    ronin.root.position.set(-0.18, height(-0.18, roninZ(ta)), roninZ(ta));
+    ronin.root.rotation.y = Math.PI;
+    ronin.pose(roninAt(ta));
+    setView(view, t);
+  };
+
+  // ---- live play: the same corner under real input, fixed 60 Hz steps
+  type Input = Record<
+    "up" | "down" | "left" | "right" | "run" | "cut",
+    boolean
+  >;
+  const held: Input = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    run: false,
+    cut: false,
+  };
+  const keymap: Record<string, keyof Input> = {
+    KeyW: "up",
+    ArrowUp: "up",
+    KeyS: "down",
+    ArrowDown: "down",
+    KeyA: "left",
+    ArrowLeft: "left",
+    KeyD: "right",
+    ArrowRight: "right",
+    ShiftLeft: "run",
+    ShiftRight: "run",
+    KeyJ: "cut",
+    Space: "cut",
+  };
+  let queued = false;
+  addEventListener("keydown", (e) => {
+    const k = keymap[e.code];
+    if (k) {
+      held[k] = true;
+      if (k === "cut") queued = true;
+      e.preventDefault();
+    }
+  });
+  addEventListener("keyup", (e) => {
+    const k = keymap[e.code];
+    if (k) held[k] = false;
+  });
+  renderer.domElement.addEventListener("pointerdown", () => (queued = true));
+  const attackLen = ronin.clips.get("Sword_Attack")!.duration;
+  type Parts = [string, number, number][];
+  const P = {
+    x: -0.18,
+    z: 1.9,
+    face: Math.PI,
+    speed: 0,
+    idleT: 0,
+    walkT: 0,
+    jogT: 0,
+    cutT: -1,
+    struck: false,
+  };
+  const F = {
+    x: 0.15,
+    z: -3.2,
+    face: 0,
+    mode: "walk",
+    modeT: 0,
+    clipT: 0,
+    hits: 0,
+    flashAt: -9,
+    from: [] as Parts,
+    fadeT: 1,
+    spawn: 0,
+  };
+  const ring = Array.from({ length: TRAIL }, () => ({
+    tip: new T.Vector3(),
+    guard: new T.Vector3(),
+    fade: 0,
+  }));
+  const camAim = new T.Vector3(0.1, 1.2, -0.4);
+  let hudSync = () => {};
+  let clock = 0,
+    stopUntil = -1,
+    hitAt = -9,
+    live = false,
+    lastFoe: Parts = [];
+  const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+  // The clearing, the lantern and the gate's pillars are solid.
+  const solids: [number, number, number][] = [
+    [1.75, -0.6, 0.55],
+    [-2.25, -5.6, 0.45],
+    [2.25, -5.6, 0.45],
+  ];
+  const keepOut = (o: { x: number; z: number }, r: number) => {
+    const d = Math.hypot(o.x, o.z + 1.5);
+    if (d > 8.5) {
+      o.x *= 8.5 / d;
+      o.z = -1.5 + (o.z + 1.5) * (8.5 / d);
+    }
+    for (const [x, z, rr] of solids) {
+      const dx = o.x - x,
+        dz = o.z - z,
+        dd = Math.hypot(dx, dz),
+        min = rr + r;
+      if (dd < min && dd > 1e-4) {
+        o.x = x + (dx / dd) * min;
+        o.z = z + (dz / dd) * min;
+      }
+    }
+  };
+  const foeMode = (m: string) => {
+    F.from = lastFoe;
+    F.fadeT = 0;
+    F.mode = m;
+    F.modeT = 0;
+  };
+  const step = (dt: number) => {
+    clock += dt;
+    const slow = clock < stopUntil ? 0.12 : 1,
+      da = dt * slow;
+    // Player: move relative to the camera, cut on press.
+    const fwd = camera.getWorldDirection(new T.Vector3()).setY(0).normalize(),
+      right = new T.Vector3(-fwd.z, 0, fwd.x),
+      dir = right
+        .multiplyScalar(+held.right - +held.left)
+        .addScaledVector(fwd, +held.up - +held.down);
+    if (queued && P.cutT < 0) {
+      P.cutT = 0;
+      P.struck = false;
+      queued = false;
+    }
+    // A press in the last 0.4 s of a cut is kept for the next one.
+    if (P.cutT >= 0 && P.cutT < attackLen - 0.4) queued = false;
+    // Soft lock: a cut turns toward a spirit within reach.
+    const reach = Math.hypot(F.x - P.x, F.z - P.z);
+    if (P.cutT >= 0 && P.cutT < 0.3 && F.mode !== "gone" && reach < 3)
+      P.face +=
+        wrap(Math.atan2(F.x - P.x, F.z - P.z) - P.face) * Math.min(1, da * 14);
+    if (P.cutT >= 0) {
+      P.cutT += da;
+      if (P.cutT > 0.22 && P.cutT < 0.46) {
+        P.x += Math.sin(P.face) * 2.3 * da;
+        P.z += Math.cos(P.face) * 2.3 * da;
+      }
+      if (!P.struck && P.cutT >= 0.44) {
+        P.struck = true;
+        const dx = F.x - P.x,
+          dz = F.z - P.z,
+          d = Math.hypot(dx, dz),
+          ahead = (Math.sin(P.face) * dx + Math.cos(P.face) * dz) / (d || 1);
+        if (F.mode !== "gone" && d < 2.0 && ahead > 0.45) {
+          F.hits++;
+          F.flashAt = hitAt = clock;
+          stopUntil = clock + 0.07;
+          foeMode("hit");
+        }
+      }
+      if (P.cutT > attackLen + 0.1) P.cutT = -1;
+      P.speed *= 0.8;
+    } else if (dir.lengthSq() > 0.01) {
+      dir.normalize();
+      const v = held.run ? 3.6 : 1.7;
+      P.x += dir.x * v * da;
+      P.z += dir.z * v * da;
+      P.face += wrap(Math.atan2(dir.x, dir.z) - P.face) * Math.min(1, da * 12);
+      P.speed += (v - P.speed) * Math.min(1, da * 10);
+    } else P.speed += -P.speed * Math.min(1, da * 10);
+    keepOut(P, 0.35);
+    P.idleT += da;
+    P.walkT += (da * Math.max(P.speed, 0.4)) / 1.7;
+    P.jogT += (da * Math.max(P.speed, 0.4)) / 3.6;
+
+    // Yurei: drift in, claw when close, reel when cut, fade after three.
+    F.modeT += da;
+    F.fadeT += da;
+    F.clipT += da;
+    const toP = Math.hypot(P.x - F.x, P.z - F.z);
+    if (F.mode !== "hit" && F.mode !== "gone")
+      F.face +=
+        wrap(Math.atan2(P.x - F.x, P.z - F.z) - F.face) * Math.min(1, da * 3);
+    if (F.mode === "walk") {
+      if (toP > 1.3) {
+        F.x += Math.sin(F.face) * 0.8 * da;
+        F.z += Math.cos(F.face) * 0.8 * da;
+      } else foeMode("scratch");
+    } else if (F.mode === "scratch" && F.modeT > 1.8) foeMode("idle");
+    else if (F.mode === "idle" && F.modeT > 0.9)
+      foeMode(toP > 1.3 ? "walk" : "scratch");
+    else if (F.mode === "hit") {
+      const push = 2.2 * Math.exp(-F.modeT * 5);
+      F.x -= Math.sin(F.face) * push * da;
+      F.z -= Math.cos(F.face) * push * da;
+      if (F.modeT > 0.83) foeMode(F.hits >= 3 ? "gone" : "idle");
+    } else if (F.mode === "gone" && F.modeT > 3.2) {
+      Object.assign(F, { x: 0.15, z: -4.4, face: 0, hits: 0, spawn: clock });
+      foeMode("walk");
+    }
+    if (F.mode !== "gone") keepOut(F, 0.35);
+
+    // Pose both and remember the blade for the trail.
+    const wWalk = smooth(0.1, 1.2, P.speed),
+      wJog = smooth(2.0, 3.4, P.speed),
+      move: Parts = [
+        ["Sword_Idle", P.idleT % 1.667, 1 - wWalk],
+        ["Walk_Loop", P.walkT % 1.333, wWalk * (1 - wJog)],
+        ["Jog_Fwd_Loop", P.jogT % 0.933, wWalk * wJog],
+      ];
+    let parts = move;
+    if (P.cutT >= 0) {
+      const w = Math.min(
+        smooth(0, 0.12, P.cutT),
+        1 - smooth(attackLen - 0.15, attackLen + 0.1, P.cutT),
+      );
+      parts = [
+        ["Sword_Attack", P.cutT, w],
+        ...move.map(
+          ([n, t, m]) => [n, t, m * (1 - w)] as [string, number, number],
+        ),
+      ];
+    }
+    ronin.root.position.set(P.x, height(P.x, P.z), P.z);
+    ronin.root.rotation.y = P.face;
+    ronin.pose(parts);
+    ronin.blade!(tip, guard);
+    const r0 = ring.shift()!;
+    r0.tip.copy(tip);
+    r0.guard.copy(guard);
+    r0.fade = P.cutT >= 0 ? strike(P.cutT) : 0;
+    ring.push(r0);
+
+    const now: Parts =
+      F.mode === "walk"
+        ? [["Zombie_Walk_Fwd_Loop", F.clipT % 1.333, 1]]
+        : F.mode === "scratch"
+          ? [["Zombie_Scratch", Math.min(F.modeT, 1.79), 1]]
+          : F.mode === "hit"
+            ? [["Hit_Knockback", Math.min(F.modeT, 0.82), 1]]
+            : F.mode === "gone"
+              ? [["Hit_Knockback", 0.82, 1]]
+              : [["Zombie_Idle_Loop", F.clipT % 1.333, 1]];
+    const f = smooth(0, 0.2, F.fadeT),
+      foeParts: Parts = [
+        ...now.map(([n, t, w]) => [n, t, w * f] as [string, number, number]),
+        ...F.from.map(
+          ([n, t, w]) => [n, t, w * (1 - f)] as [string, number, number],
+        ),
+      ];
+    lastFoe = now;
+    yurei.root.position.set(
+      F.x,
+      height(F.x, F.z) + 0.1 + 0.035 * Math.sin(clock * 1.7),
+      F.z,
+    );
+    yurei.root.rotation.y = F.face;
+    yurei.pose(foeParts);
+  };
+  const liveFrame = () => {
+    const flash = clock > F.flashAt ? Math.exp(-(clock - F.flashAt) * 6) : 0,
+      gone =
+        F.mode === "gone"
+          ? smooth(0, 1.2, F.modeT)
+          : 1 - smooth(0, 1, clock - F.spawn);
+    yurei.tick(clock, flash, F.spawn ? gone : F.mode === "gone" ? gone : 0);
+    yurei.light!.intensity =
+      (3.2 + 4 * flash + 0.5 * Math.sin(clock * 5.3)) *
+      (1 - (F.mode === "gone" ? gone : 0));
+    drawTrail(
+      ring.map((r) => r.tip),
+      ring.map((r) => r.guard),
+      ring.map((r) => r.fade),
+      0.75 * (P.cutT >= 0 ? 1 : 0),
+    );
+    ambient(clock, hitAt);
+    // Follow camera: the main framing, eased toward a point ahead of the Ronin.
+    const aim = new T.Vector3(P.x + 0.1, 1.2, P.z - 2.2);
+    camAim.lerp(aim, 0.08);
+    const [p0, l0] = views.main;
+    camera.position.set(
+      camAim.x + (p0[0] - l0[0]) * 0.9,
+      camAim.y + (p0[1] - l0[1]) * 0.9,
+      camAim.z + (p0[2] - l0[2]) * 0.9,
+    );
+    camera.fov = views.main[2];
+    camera.updateProjectionMatrix();
+    const k = clock - hitAt,
+      shake = k > 0 ? 0.03 * Math.exp(-k * 12) : 0;
+    camera.position.x += shake * Math.sin(k * 95);
+    camera.position.y += shake * Math.cos(k * 77);
+    camera.lookAt(camAim);
+    hudSync();
+  };
+
+  const render = () => {
+    renderer.info.reset();
+    const t0 = performance.now();
+    composer.render();
+    return performance.now() - t0;
+  };
+  let frameMs = 0;
+  const api = {
+    ready: false,
+    set: (t: number, v?: string) => {
+      if (v) view = v;
+      live = false;
+      set(t);
+      frameMs = render();
+      return frameMs;
+    },
+    /** Steps live play by n frames of 1/60 s with these keys held. */
+    play: (n: number, keys: Partial<Input> = {}, cut = false) => {
+      live = true;
+      Object.assign(
+        held,
+        {
+          up: false,
+          down: false,
+          left: false,
+          right: false,
+          run: false,
+          cut: false,
+        },
+        keys,
+      );
+      if (cut) queued = true;
+      for (let i = 0; i < n; i++) step(1 / 60);
+      liveFrame();
+      frameMs = render();
+      return {
+        player: [+P.x.toFixed(2), +P.z.toFixed(2)],
+        foe: [F.mode, F.hits, +F.x.toFixed(2), +F.z.toFixed(2)],
+      };
+    },
+    stats: () => ({
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      programs: renderer.info.programs?.length ?? 0,
+      frameMs,
+    }),
+  };
+  (window as unknown as { __fw: typeof api }).__fw = api;
+  // Blade tip speed through the attack clip, to time the trail and hit.
+  (window as unknown as { __swing: () => string }).__swing = () => {
+    const out: string[] = [],
+      prev = new T.Vector3();
+    for (let s = 0; s < 1.55; s += 0.03) {
+      ronin.pose([["Sword_Attack", s, 1]]);
+      ronin.blade!(tip, guard);
+      out.push(
+        `${s.toFixed(2)} ${(tip.distanceTo(prev) / 0.03).toFixed(1)} y${tip.y.toFixed(2)} z${tip.z.toFixed(2)}`,
+      );
+      prev.copy(tip);
+    }
+    return out.join("\n");
+  };
+  // Triangle budget by object, for the evidence report.
+  (window as unknown as { __tris: () => string[] }).__tris = () => {
+    const rows: [string, number, boolean][] = [];
+    scene.traverse((o) => {
+      const m = o as T.Mesh;
+      if (!m.isMesh || !m.visible) return;
+      const g = m.geometry,
+        n = (g.index ? g.index.count : g.attributes.position.count) / 3,
+        k = (m as T.InstancedMesh).isInstancedMesh
+          ? (m as T.InstancedMesh).count
+          : 1;
+      rows.push([
+        `${m.name || (m.material as T.Material).name || m.type}`,
+        n * k,
+        m.castShadow,
+      ]);
+    });
+    return rows
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 18)
+      .map(([n, t, c]) => `${n} ${Math.round(t)}${c ? " shadow" : ""}`);
+  };
+  addEventListener("resize", () => {
+    renderer.setSize(innerWidth, innerHeight);
+    composer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  });
+  // Play HUD (and for play captures with ?hint): where you are, the
+  // yurei's remaining cuts, the controls. Only real state is shown.
+  if (!q.has("demo") && (!q.has("still") || q.has("hint"))) {
+    const css = document.createElement("style");
+    css.textContent = HUD_CSS;
+    document.head.append(css);
+    const hud = document.createElement("div");
+    hud.className = "hud";
+    hud.innerHTML =
+      '<div class="where"><span class="small">Lembah Ronin</span><span class="name">Gerbang Roh</span></div>' +
+      '<div class="foe" role="status" aria-live="polite"><span class="label">Yūrei</span><span class="pips"><i></i><i></i><i></i></span><span class="note"></span></div>' +
+      '<div class="keys">WASD gerak · Shift lari · J / Spasi / klik tebas</div>';
+    document.body.append(hud);
+    const plate = hud.querySelector(".foe")!,
+      pips = [...hud.querySelectorAll<HTMLElement>(".pips i")],
+      note = hud.querySelector(".note")!;
+    for (const pip of pips)
+      pip.addEventListener("animationend", () => pip.classList.remove("crack"));
+    let shown = 3,
+      said = "";
+    hudSync = () => {
+      const near = Math.hypot(F.x - P.x, F.z - P.z) < 7,
+        gone = F.mode === "gone",
+        left = 3 - F.hits;
+      plate.classList.toggle("on", gone ? F.modeT < 2.4 : near);
+      if (left !== shown) {
+        if (left < shown) pips[left]?.classList.add("crack");
+        pips.forEach((pip, i) => pip.classList.toggle("spent", i >= left));
+        shown = left;
+      }
+      const text = gone
+        ? "terusir"
+        : left < 3
+          ? `${left} tebasan lagi`
+          : "mendekat";
+      if (text !== said) note.textContent = said = text;
+    };
+  }
+  // Play by default; ?demo loops the scripted exchange; ?still waits
+  // for a capture script to drive the clock.
+  if (q.has("demo")) {
+    const start = performance.now();
+    renderer.setAnimationLoop(() => {
+      set((performance.now() - start) / 1000);
+      render();
+    });
+  } else if (!q.has("still")) {
+    live = true;
+    let last = performance.now(),
+      acc = 0;
+    renderer.setAnimationLoop((now: number) => {
+      acc = Math.min(acc + (now - last) / 1000, 0.1);
+      last = now;
+      while (acc >= 1 / 60) {
+        step(1 / 60);
+        acc -= 1 / 60;
+      }
+      liveFrame();
+      render();
+    });
+  }
+  // Let textures arrive before the first frame counts as ready.
+  await new Promise((r) => setTimeout(r, 400));
+  if (live) liveFrame();
+  else set(+(q.get("t") ?? 2));
+  render();
+  api.ready = true;
+}
+
+export type { Actor };
+
+if (!supports3d(document.createElement("canvas")))
+  document.body.textContent = "Mode 3D butuh WebGL 2.";
+else build();

@@ -31,31 +31,41 @@
 ## Done
 
 - Skills: threejs-game-director (this file), threejs-aaa-graphics-builder
-  (visual-scorecard.md read, three anchors viewed), find-skills (installed
-  threejs-gltf-loading, 21.7K installs).
-- Asset reachability: OpenGameArt and Poly Haven download from the
-  workspace; itch.io answers 429, so the Quaternius character packs must be
-  downloaded by the user.
-- `assets3d/nature/` 20 GLB (2.19 MB), `assets3d/tex/` 15 WebP (3.07 MB).
-- Test page `dist/turntable3d.html?m=<model>&a=<degrees>`; renders of the
-  torii, the lantern and all 20 nature models.
+  (visual-scorecard.md, three anchors), threejs-qa-release (canvas metric
+  formula reused), find-skills (threejs-gltf-loading).
+- Characters without any user download: the UAL mannequins themselves
+  (CC0, human proportions, own clips), dressed in code. `src/view3d/garb.ts`
+  builds lofted, skinned garments from tables measured on each mannequin:
+  kimono body with shoulder yoke, wide sleeves with the hanging pocket,
+  pleated hakama skirt and legs, obi and gold cords, the "y" collar with
+  the white under-collar, head wrap, kasa (lathe), saya, yurei hair strands
+  and the brow paper. Garments merge per material (13-15 draw calls a
+  figure). Body parts hidden under cloth are trimmed.
+- `src/view3d/actors.ts`: Ronin (UAL 1, indigo denim kimono, herringbone
+  hakama, crimson satin obi, katana from OpenGameArt "katana 2", CC0) and
+  the yurei (UAL 2 female mannequin, white linen burial robe closed right
+  over left, spectral rim, burning dissolve below the knee, additive aura
+  shell, calm layer that straightens the zombie clips' hunch).
+- `src/view3d/showcase.ts` → `dist/showcase3d.html`: moonlit shrine path
+  (terrain, stepping stones, torii, lit ishidoro, momiji, pines, ridges,
+  sky with moon and stars, three mist sheets, maple carpet and falling
+  leaves, fireflies, lantern embers), HDR guard pass, bloom, grade, three
+  cameras (main, hero, duel). Two drivers: a scripted exchange for
+  reproducible captures (`?still`, `?demo`) and live play (WASD, Shift,
+  J/Space/click; soft lock-on, input buffer, 70 ms hitstop, shake; the
+  yurei drifts in, claws, reels, dissolves after three cuts and returns).
+- Budgets met in every capture: 110-113 draw calls, 290-296k triangles.
+- Evidence: turntables of both figures, 7 stills at 1280x720, a 13 s
+  frame-stepped motion recording, canvas metrics, self-score.
 
-## Pending (blocked on the user)
+## Open
 
-- Universal Base Characters [Standard] and Modular Character Outfits Fantasy
-  [Standard] from itch.io, into a folder outside git, then folder access.
-- Optional: Meshy (plugin installed) for a more Japanese ronin; needs login
-  and spends the account's credits, so only with permission.
+- No GPU device here: frame times are SwiftShader, not evidence of 60 fps.
+- UI (1B) is out of scope; the only UI is the controls hint.
+- Obsolete Tahap 1 primitive prototype files still in the branch (deleting
+  them waits for approval). Meshy and itch.io packs not used.
 
-## Next actions once the characters arrive
+## Next actions
 
-1. Inspect the base-character rig against the two animation libraries; map
-   Motion states to clips (idle, walk, light, heavy, hit, death; spirit:
-   zombie idle, scratch).
-2. Ronin: base body + outfit retextured with the glyph-letter cloth, kasa,
-   katana; spirit: base body with a spectral material and torn cloth.
-3. Turntable both, then build the showcase corner (moon key, rim, lantern
-   light, layered fog, embers, bloom on lit things only, vignette, grading),
-   two camera framings (about 30° and over the shoulder).
-4. Score with the scorecard against the anchors, fix anything below 2,
-   capture full 1280×720 stills and a short motion recording, then submit.
+1. Wait for approval of 1A.
+2. If approved: 1B UI pass, then wiring Mode 3D into the game proper.
