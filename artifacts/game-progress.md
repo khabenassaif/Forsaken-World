@@ -1,6 +1,49 @@
 # Game progress — Forsaken World, PRD v3
 
-## Tahap 1A+ (PRD v3, current)
+## Tahap 1B (PRD v3 revised, current)
+
+Intent: Mode ASCII (A-1 to A-6) in the same Gerbang Roh scene, with a
+temporary mode switch, then stop at the gate: 3D and ASCII side by side from
+the same camera, plus a slash recording. Same rules as 1A+: no paid-credit
+services and no key probe, no primitive figures or trees, no change to game
+rules, balance or save format, no React, check/test/build must pass, ask
+before deleting files or merging to main.
+
+Done:
+
+- `docs/PRD.md` rewritten from the revised PRD v3 (Mode ASCII, Sand3D, ten
+  stages), committed on `claude/tahap-1b-ascii`.
+- `src/view3d/ascii.ts`: glyph atlas from IBM Plex Mono (94 printable
+  characters), density ramp sorted by ink coverage (10 brightness steps x 8
+  variants, `buildRamp` tested in `tests/ascii.test.ts`), the lettering pass
+  (world-space triplanar cells of 15 cm, halved under 4.5 m and doubled per
+  octave past 9 m; light read from a letter-sized mip level at the cell
+  centre), `ViewPass` (Mode 3D: plain draw; Mode ASCII: layer 0 lettered,
+  layer 1 drawn smooth on top, depth-tested), grass stroke and leaf-letter
+  materials, figure mark for the Ronin's outline.
+- Showcase wiring: OVERLAY layer for the spirit, lantern flame, trail,
+  motes, falling leaves, grass, far ridges and the new claw mark; lights on
+  all layers; darker fog in ASCII; T key, a "3D | ASCII" button (bottom
+  right, 44 px), `?mode=ascii`, `__fw.mode()`.
+- Claw warning on the ground (A-6), both modes: a 100 degree sector that
+  fills while the spirit winds up and fades after the hit at 0.75 s.
+- Evidence hooks: `__fw.redraw`, `dolly`, `yaw`, `mask`, `glyphs` (A-1
+  probe), `glyphSeed` (control).
+
+Open:
+
+- No GPU device here: SwiftShader timings are relative only.
+- A-7 to A-10 (letter particles, lettered far planes, cell size by quality,
+  kana accents) are later stages.
+- `dist/` without 3D assets and the ZIP is 5.125 MB, over the 5 MB decimal
+  line until the obsolete `prototype3d.js` goes (in the deletion plan).
+
+Next actions:
+
+1. Wait for approval of 1B, and of the deletion and merge plan from Tahap 0.
+2. If approved: Tahap 1C (UI mockups v2 with renders from 1A+ and 1B).
+
+## Tahap 1A+ (PRD v3)
 
 Intent: fix the seven problems in the PRD v3 table "Hasil Tahap 1A", one by
 one, score with visual-scorecard.md and the v3 automatic-failure table, then

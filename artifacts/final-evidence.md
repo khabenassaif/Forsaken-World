@@ -1,4 +1,191 @@
-# Bukti akhir — Tahap 1A+, sudut pamer 3D (PRD v3)
+# Bukti akhir — Tahap 1B, Mode ASCII (PRD v3)
+
+Tahap 1B menambahkan Mode ASCII ke sudut pamer Gerbang Roh. Adegan, model,
+cahaya, dan simulasinya sama dengan Mode 3D; yang berganti hanya material dan
+pass akhir, jadi berganti mode tidak memuat ulang dunia. A-1 sampai A-6
+dikerjakan, ditambah tombol pengganti mode sementara. Gerbangnya: tangkapan
+3D dan ASCII berdampingan dari kamera yang sama, dan rekaman tebasan. Semua
+bukti diambil dengan SwiftShader (tanpa GPU), jadi angka waktu di sini hanya
+perbandingan, bukan fps.
+
+## Cara membuka
+
+- `npm run build`, sajikan `dist/` lewat server lokal, lalu buka
+  `showcase3d.html`.
+- Ganti mode dengan tombol T, tombol "3D | ASCII" di kanan bawah, atau
+  `?mode=ascii` di alamat. Dari konsol: `__fw.mode("ascii")`.
+- `?still&t=3.86&v=main&mode=ascii` menahan satu momen di Mode ASCII. Kamera
+  yang tersedia tetap `main`, `wide`, `hero`, dan `duel`.
+
+## Cara kerjanya
+
+- **Satu adegan, dua lapis.** Lapis 0 dijadikan huruf oleh satu pass layar
+  penuh (`src/view3d/ascii.ts`). Pass ini membangun ulang posisi dunia tiap
+  piksel dari kedalaman, mencari sel huruf di bidang yang paling dihadap
+  permukaannya (triplanar), dan memilih huruf dari terang sel itu. Lapis 1
+  digambar halus di atasnya dengan uji kedalaman terhadap adegan berhuruf:
+  roh, api lentera, jejak tebasan, debu cahaya, daun gugur, rumput, punggung
+  bukit jauh, dan tanda cakar.
+- **Atlas.** 94 huruf cetak IBM Plex Mono (berkas yang sudah ada di proyek),
+  sel 40×64 px. Urutan kerapatan diambil dari tinta tiap huruf: 10 tingkat
+  terang × 8 varian per tingkat (`buildRamp`, diuji di
+  `tests/ascii.test.ts`). `AsciiEffect` tidak dipakai.
+- **Ukuran sel tetap di dunia.** 15 cm pada jarak 4,5–9 m, separuhnya lebih
+  dekat, dan dua kali lipat tiap oktaf lebih jauh, dengan peralihan halus.
+  Huruf dekat tampak lebih besar. Mip huruf diambil dari laju bidang dunia,
+  jadi tidak ada garis buram di batas oktaf.
+- **Terang per huruf.** Satu nilai per sel: warna adegan di pusat sel,
+  dirata-rata dari level mip seukuran huruf. Jadi satu huruf tidak pecah
+  dua, dan hurufnya tetap saat kamera bergerak.
+- **Tokoh.** Piksel Ronin ditandai lewat alfa citra adegan. Pass huruf
+  memberinya garis tepi terang dan menaikkan hurufnya ke abu sedang, tanpa
+  membuang bayangannya. Latar tidak diberi garis tepi.
+- **Rumput dan daun.** Rumput berganti jadi goresan biru yang putus-putus
+  sepanjang bilahnya dan bergoyang angin. Kartu daun maple dan semak
+  berganti jadi huruf merah di sel dunia bidang kartu; kartu yang asli tetap
+  memberi bayangan daun.
+- **Latar.** Kabut ASCII 0,25 kali warna kabut 3D. Huruf jauh meredup mulai
+  12 m sampai 38 m. Punggung bukit jauh tetap siluet polos, karena saat
+  dijadikan huruf ia tampak seperti dinding teks.
+
+## A-1 sampai A-6
+
+| ID | Kebutuhan | Hasil | Bukti |
+| --- | --- | --- | --- |
+| A-1 | Huruf dari atlas sesuai terang cahaya, triplanar di ruang dunia, sel tetap | Lolos, dengan sisa kedip kecil | Baris huruf mengikuti tanah, batu, torii, dan lentera di semua tangkapan. Uji identitas huruf: tiap sel dunia dicatat hurufnya per bingkai. Saat kamera berputar di tempat 0,15° per bingkai, 4,0% sel berganti huruf per bingkai, dan 2,7% berganti di antara dua huruf yang terlihat (sisanya tanda samar yang muncul atau hilang di sel kosong). Saat kamera bergeser 2 cm per bingkai: 2,4% dan 1,6%. Kontrol: semua huruf dikocok ulang pada kamera yang sama mengganti 62% sel, jadi ukurannya memang melihat pergantian. |
+| A-2 | Warna huruf dari warna dasar yang diredam; latar nyaris hitam | Lolos | Piksel berwarna jelas (saturasi > 0,35) tinggal 9,4–12,1% layar di ASCII, dari 50–59% di 3D. Warnanya merah (daun dan tanda cakar), biru (rumput dan roh), dan hangat (lentera). |
+| A-3 | Benda emisif tidak jadi huruf, diberi bloom | Lolos | Roh, api lentera, jejak tebasan, debu cahaya, dan tanda cakar digambar halus di atas huruf. Di badan roh, beda rata-rata antara 3D dan ASCII 6–17,5 dari 255, dan terang rata-ratanya 0,57–0,65 (skala 0–1 di tangkapan); ASCII sedikit lebih redup karena cahaya bloom dari lantai yang gelap berkurang. Lihat `roh-dekat.png`. |
+| A-4 | Rumput dan daun berupa kartu goresan huruf yang bergoyang | Lolos | Goresan rumput mengikuti panjang bilah (putus-putus di sepanjang bilah, bergoyang lebih kuat di ujung). Daun maple dan semak jadi huruf merah di bidang kartunya dan ikut bergoyang. |
+| A-5 | Tepi siluet tokoh dipertegas | Lolos | Di salinan hitam-putih, tepi Ronin 2,7–4,7 kali lebih terang dari sekelilingnya (3D: 1,0–1,2). Berkasnya di `hitam-putih/`. |
+| A-6 | Tanda tanah, HP, angka, dan UI tetap jelas | Lolos | Tanda cakar baru di tanah: sektor 100° di depan roh, terisi selama ayunan dan memudar setelah kena pada 0,75 s, sama di kedua mode. Piksel merah tanda itu tumpang tindih (IoU) 94% antara 3D dan ASCII saat bermain (bingkai 56 rekaman) dan 82% pada momen berskrip; selisihnya karena isian aditif jatuh di lantai yang lebih gelap. HUD adalah DOM yang sama di kedua mode. |
+
+## Tangkapan berdampingan
+
+Berkasnya ada di `out-fw/tahap1b/berdampingan/`: kiri Mode 3D, kanan Mode
+ASCII, dari kamera dan keadaan yang sama. Keadaan digambar sekali, lalu
+tiap mode menggambar keadaan itu.
+
+| Berkas | Kamera dan keadaan | Draw call 3D / ASCII | Segitiga 3D / ASCII |
+| --- | --- | --- | --- |
+| main-2 | main, berskrip, diam | 119 / 116 | 293.428 / 284.466 |
+| main-3.86 | main, berskrip, tebasan mengenai roh | 119 / 116 | 293.428 / 284.466 |
+| duel-3.84 | duel, berskrip, saat kontak | 116 / 113 | 290.341 / 281.379 |
+| wide-2 | lebar, berskrip | 120 / 117 | 295.188 / 286.226 |
+| main-6.4 | main, berskrip, cakar roh dengan tanda di tanah | 120 / 117 | 293.468 / 284.506 |
+| live-cakar | bermain lewat input, roh 0,45 s dalam ayunan cakar | 119 / 116 | 290.385 / 281.423 |
+| ponsel-tegak | 390×844 sentuh, bermain, HUD | 112 / 108 | 282.335 / 270.673 |
+| ponsel-datar | 844×390 sentuh, bermain, HUD | 120 / 117 | 294.352 / 285.390 |
+
+Segitiga dihitung untuk seluruh bingkai, termasuk pass bayangan. Tanpa
+galat konsol di semua tangkapan.
+
+## Rekaman
+
+- `Rekaman tebasan 3D dan ASCII.mp4` (12 s, 1920×540): main lewat input
+  pada 60 Hz, 179 bingkai ditangkap 15 fps dan diputar 30 fps, 3D dan ASCII
+  berdampingan dari bingkai yang sama. Fasenya: diam, maju, siaga, cakar diayun dengan tanda
+  di tanah, kena cakar, tiga tebasan, roboh dan larut. Ada juga versi ASCII
+  saja, 1280×720.
+- `Kamera bergeser 3D dan ASCII.mp4`: kamera bergeser 1,2 m ke samping
+  dalam 2 detik pada satu momen yang ditahan, lalu kembali (untuk A-1).
+  Versi ASCII saja juga ada.
+
+## Mengganti mode
+
+- Enam kali ganti mode dengan gambar ulang: 2–9 ms waktu kirim per ganti.
+  Permintaan jaringan tetap 57, geometri 83, tekstur 89, program 66, jadi
+  dunia tidak dimuat ulang.
+- Tombol T, klik tombol, dan `?mode=ascii` diuji. Tombolnya 178×46 px,
+  huruf 14 px, dengan `aria-pressed` dan label "Tampilan 3D; tekan untuk
+  ganti". Tidak menimpa HUD lain di 1280×720, 1366×768, 1920×1080,
+  390×844, dan 844×390.
+- Satu bingkai yang benar-benar selesai di SwiftShader (gambar lalu baca 1
+  piksel): 3D 4,1–4,9 s, ASCII 5,4–5,6 s. Di perender CPU, Mode ASCII
+  menambah sekitar 15–30%. Biaya di GPU belum diukur.
+
+## Ukuran piksel Mode ASCII
+
+| Berkas | Entropi | Tepi | Kontras | Warna dominan | Petak polos terbesar | Sel nyaris hitam |
+| --- | --- | --- | --- | --- | --- | --- |
+| main-2 | 3,52 | 0,57 | 100,8 | 0,57 | 8,5% | 44% |
+| main-3.86 | 3,76 | 0,59 | 109,4 | 0,54 | 7,1% | 40% |
+| duel-3.84 | 3,31 | 0,50 | 108,1 | 0,60 | 23,8% | 45% |
+| wide-2 | 2,61 | 0,43 | 89,6 | 0,72 | 12,2% | 61% |
+| main-6.4 | 3,64 | 0,57 | 109,3 | 0,57 | 8,5% | 43% |
+| live-cakar | 3,95 | 0,62 | 122,3 | 0,52 | 5,7% | 34% |
+| ponsel-tegak | 3,43 | 0,55 | 122,2 | 0,59 | 4,8% | 38% |
+| ponsel-datar | 3,71 | 0,54 | 99,6 | 0,50 | 1,6% | 29% |
+
+Entropi rendah dan warna dominan tinggi memang tujuan A-2 (dasar monokrom,
+latar nyaris hitam), bukan adegan yang kosong. Buktinya: kepadatan tepi
+0,43–0,62 dan kontras 90–122, dan salinan yang terangnya dinaikkan
+(`terang-dinaikkan/`) masih penuh huruf di tanah, pohon, torii, dan batu.
+
+## Tabel gagal otomatis PRD v3 (Mode ASCII)
+
+| Kegagalan | Hasil | Bukti |
+| --- | --- | --- |
+| Tokoh atau musuh dari silinder, bola, kotak, atau kerucut | Lolos | Model yang sama dengan Mode 3D. |
+| Pohon kerucut, batu polihedron polos, lentera kotak | Lolos | Model yang sama; huruf mengikuti permukaannya. |
+| Gelap atau kabut menutupi bentuk kosong | Lolos | Salinan yang terangnya dinaikkan masih penuh huruf di setiap bentuk. Petak polos terbesar 1,6–23,8% (batas 25%). |
+| Benda bercahaya pecah putih penuh | Lolos | Piksel ≥ 250 tetap 0% saat kontak di kedua mode. |
+| Tokoh kaku atau meluncur | Lolos | Animasinya sama. Rekaman tebasan memperlihatkan diam, maju, serang, kena, dan roboh di Mode ASCII. |
+| Tokoh utama < 1/5 tinggi layar di kamera main | Lolos | Kameranya sama: 37–39%. |
+| Teks debug atau HUD kotak statistik | Lolos | HUD sama. Tombol mode sementara adalah sakelar dua bagian, bukan kotak debug. |
+| Elemen tumpang tindih atau teks terpotong | Lolos | Diperiksa di lima ukuran (lihat Mengganti mode). |
+
+## Rapor visual (Mode ASCII)
+
+Dinilai pada tangkapan ASCII di atas, dibandingkan dengan anchor
+kalibrasi. Pembanding "Mode 3D" adalah nilai 1A+.
+
+| Kategori (padanan) | Mode 3D (1A+) | Mode ASCII | Bukti |
+| --- | --- | --- | --- |
+| Arah seni | 2,5 | 2,5 | Huruf menempel di dunia, kerapatan mengikuti terang, warna hanya untuk makna. Langit dan punggung bukit masih polos. |
+| Pahlawan (Ronin) | 2,5 | 2,5 | Garis tepi dan huruf abu sedang: tepi 2,7–4,7 kali sekelilingnya di hitam-putih. Tinggi tetap 37–39% layar. |
+| Musuh (yūrei) | 2 | 2,5 | Roh halus dan bercahaya di atas huruf. Cakar kini punya telegraf di tanah, sama di kedua mode. Baru satu jenis musuh. |
+| Interaksi (tebas untuk mengusir) | 2 | 2 | Tanda sisa tebasan di HUD, kilat, larut. Tidak berubah. |
+| Dunia | 2,5 | 2 | Tiga lapis masih ada: goresan rumput di depan, tanah berhuruf di tengah, siluet di belakang. Tapi pinus dan bukit jauh nyaris hilang dalam gelap. Bidang huruf berkabut untuk latar jauh (A-8) baru di Tahap 4. |
+| Material | 2,5 | 2 | Bahasa material ASCII yang konsisten: huruf, goresan, kartu huruf, emisif halus. Masih satu set huruf untuk semua permukaan. |
+| Cahaya | 2,5 | 2,5 | Kolam lentera padat dan terang, bayangan bulan jadi celah, bloom hanya pada benda bercahaya, kontras 90–122. |
+| VFX dan gerak | 2,5 | 2,5 | Jejak tebasan halus, telegraf cakar (isi, kena, pudar), larut, rumput bergoyang. Partikel huruf (A-7) belum ada. |
+| UI/HUD | 2 | 2 | HUD sama, ditambah tombol mode 44 px tanpa tumpang tindih di lima ukuran. |
+| Bukti performa | 2 | 2 | Hitungan renderer di tiap tangkapan, biaya ganti mode, dan waktu SwiftShader per mode. Belum ada GPU. |
+
+Rata-rata Mode ASCII 22,5/10 = 2,25. Semua kategori ≥ 2, tetapi rata-ratanya
+0,05 di bawah ambang 2,3 PRD. Kekurangannya ada di Dunia dan Material.
+Langkah yang menutupnya sudah ada di PRD: latar jauh berupa bidang kolom
+huruf berkabut (A-8) dan partikel huruf (A-7) di Tahap 4. Saya tidak
+menaikkan nilai supaya lolos.
+
+## Anggaran
+
+| Butir | Hasil | Batas PRD v3 |
+| --- | --- | --- |
+| Draw call | 3D 112–120, ASCII 108–117 | ≤ 150 |
+| Segitiga per bingkai, termasuk pass bayangan | 3D 282–295 ribu, ASCII 271–286 ribu | ≤ 300 ribu |
+| Tekstur baru | atlas huruf 640×384 dan tabel tingkat 10×8 | ≤ 1024 |
+| Program shader | 54–61 di 3D, 66 setelah ASCII pernah dipakai | — |
+| `dist/` tanpa `assets3d/` dan ZIP | 5,125 MB (4,89 MiB); Mode ASCII menambah sekitar 15 KB | ≤ 5 MB |
+
+`dist/` masih 0,125 MB di atas batas desimal. Penyebabnya `prototype3d.js`
+usang (0,53 MB) yang menunggu izin hapus sejak Tahap 0.
+
+## Kelemahan yang masih ada
+
+- Sisa kedip A-1: 2–4% sel berganti huruf per bingkai saat kamera bergerak,
+  kebanyakan tanda samar di sel gelap dan huruf yang bertetangga di urutan
+  kerapatan. Penyebabnya terang adegan yang dibaca dari layar ikut bergeser
+  sedikit. Jalan keluarnya penumpukan per sel antarbingkai (reproyeksi),
+  belum dibuat.
+- Huruf di tokoh yang bergerak ikut "mengalir", karena selnya menempel di
+  dunia, bukan di tubuh. Ini sifat cara ini.
+- Rapor Mode ASCII 2,25, di bawah 2,3 (lihat Rapor).
+- Biaya Mode ASCII di GPU sungguhan dan di ponsel belum diukur.
+- Belum ada A-7 sampai A-10 (partikel huruf, latar huruf berkabut, ukuran
+  sel per kualitas, aksen kana).
+
+## Arsip: Tahap 1A+, sudut pamer 3D (PRD v3)
 
 Tahap 1A+ memperbaiki tujuh masalah di tabel "Hasil Tahap 1A" pada
 `docs/PRD.md`. Tidak ada kegagalan otomatis PRD v3 yang tersisa. Rapor
@@ -6,7 +193,7 @@ visual naik dari 1,9 (1A, dinilai ulang dengan aturan v3) menjadi 2,35,
 tanpa kategori di bawah 2. Semua bukti diambil dengan SwiftShader (tanpa
 GPU), jadi angka fps di sini bukan bukti.
 
-## Cara membuka
+### Cara membuka
 
 - `npm run build`, lalu sajikan `dist/` lewat server lokal (misalnya
   `python3 -m http.server -d dist`) dan buka `showcase3d.html`.
@@ -20,7 +207,7 @@ GPU), jadi angka fps di sini bukan bukti.
 - Model diputar sendiri-sendiri di `turntable3d.html?m=ronin&p=Idle_Loop@1&a=30`.
   Tambahkan `&still` agar halaman hanya menggambar saat diminta.
 
-## Tujuh perbaikan
+### Tujuh perbaikan
 
 | No | Masalah 1A | Perbaikan | Bukti lulus |
 | --- | --- | --- | --- |
@@ -32,7 +219,7 @@ GPU), jadi angka fps di sini bukan bukti.
 | 6 | Label dan teks bawah terlalu kecil | Semua teks HUD ≥ 14 px di desktop: nama tempat 24–30 px, label 20 px, petunjuk 15 px. Petunjuk tombol disembunyikan di layar sentuh, pelat roh pindah ke kanan di ponsel, dan tidak ada teks debug. | Cek tata letak di 1280×720, 1366×768, 1920×1080, dan 390×844: tanpa tumpang tindih, tanpa teks terpotong. Huruf terkecil 14 px di desktop dan 12 px di ponsel. |
 | 7 | Tangan seperti sarung; kuda-kuda putar terlalu lebar | Jari kulit setengah terbuka, dengan tekko gelap di punggung tangan. Pose tenang memakai Idle_Loop dengan pedang tersarung (gagang dan tsuba di pinggang kiri). Saat roh mendekat, pose berganti ke Sword_Idle dan pedang terhunus. | Render putar baru dari empat sudut dan dua close-up tangan. |
 
-## Gerak yang ikut diperbaiki
+### Gerak yang ikut diperbaiki
 
 - Ronin berganti dari tenang ke siaga dengan halus. Ia menghunus pedang saat
   roh berjarak di bawah 5,5 m atau saat menyerang, lalu menyarungkannya lagi
@@ -48,7 +235,7 @@ GPU), jadi angka fps di sini bukan bukti.
   dalam crossfade, entri terakhir menimpa bobotnya, dan tokoh jatuh ke pose
   bind (berdiri kaku). Tes regresinya ada di `tests/actors.test.ts`.
 
-## Tangkapan
+### Tangkapan
 
 Berkasnya ada di `out-fw/tahap1aplus/bukti/`. Metrik dihitung dengan rumus
 `computePixelMetrics` dari threejs-qa-release. "Polos" dan "hitam" adalah
@@ -72,7 +259,7 @@ Semua tangkapan memakai 78–82 geometri, 73–85 tekstur, dan 38–54 program,
 tanpa galat di konsol. Segitiga dihitung untuk seluruh bingkai, termasuk
 pass bayangan.
 
-## Rekaman gerak
+### Rekaman gerak
 
 Berkasnya `Rekaman gerak Tahap 1A plus.mp4`: 30 fps, 1280×720, dengan
 keterangan fase di pojok. Jam halaman dimajukan per bingkai, bukan
@@ -89,7 +276,7 @@ dibekukan.
 2. Klip Ronin di meja putar, 9,7 s: diam, jalan, lari, serang, kena, dan
    roboh (Death01).
 
-## Render putar Ronin
+### Render putar Ronin
 
 `Render putar Ronin 1A plus.jpg` menunjukkan pose tenang (Idle_Loop) dari
 empat sudut, ditambah dua close-up tangan. Isinya:
@@ -98,7 +285,7 @@ empat sudut, ditambah dua close-up tangan. Isinya:
 - jari kulit dengan tekko;
 - gagang merah dan tsuba keluar dari saya di pinggang kiri.
 
-## Tabel gagal otomatis PRD v3
+### Tabel gagal otomatis PRD v3
 
 | Kegagalan | Hasil | Bukti |
 | --- | --- | --- |
@@ -111,7 +298,7 @@ empat sudut, ditambah dua close-up tangan. Isinya:
 | Teks debug atau HUD kotak statistik | Lolos | HUD berisi kartus tempat, pelat yūrei dengan tanda sisa tebasan, petunjuk tombol, dan tanda Mode Lihat. Label debug di halaman putar hanya muncul dengan `?debug`. |
 | Elemen tumpang tindih atau teks terpotong | Lolos | Tidak ada di 1280×720, 1366×768, 1920×1080, maupun 390×844. Pelat roh yang menimpa nama tempat di ponsel sudah diperbaiki. |
 
-## Rapor visual
+### Rapor visual
 
 "Sebelum" adalah tangkapan 1A yang dinilai ulang dengan aturan v3 dan tujuh
 temuan PRD. Penilaian diri 1A dulu (2,3) terlalu murah hati.
@@ -132,7 +319,7 @@ temuan PRD. Penilaian diri 1A dulu (2,3) terlalu murah hati.
 Rata-rata sebelum 19/10 = 1,9. Rata-rata sesudah 23,5/10 = 2,35. Semua
 kategori ≥ 2.
 
-## Anggaran
+### Anggaran
 
 | Butir | Hasil | Batas PRD v3 |
 | --- | --- | --- |
@@ -145,7 +332,7 @@ kategori ≥ 2.
 | `dist/` tanpa `assets3d/` dan ZIP | 5,11 MB (4,87 MiB), termasuk `prototype3d.js` usang 0,53 MB yang menunggu izin hapus | ≤ 5 MB |
 | Kualitas rendah | bloom mati, bayangan mati, rumput 35% | bloom, bayangan, dan rumput padat mati |
 
-## Kelemahan yang masih ada
+### Kelemahan yang masih ada
 
 - Belum diuji di GPU sungguhan, jadi 60 fps belum terbukti.
 - Dihitung dalam MB desimal, `dist/` tanpa aset 3D 0,11 MB di atas batas.

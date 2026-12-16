@@ -402,9 +402,9 @@ bertulis. Dari jarak 1,75 atau kurang, tekan `F` atau ketuk **Baca**:
 
 ## Dua mode tampilan (sedang dikerjakan)
 
-Rencananya ada di `docs/PRD.md` (revisi 2): Glyph (yang sekarang) dan 3D di
-atas satu simulasi yang sama. Yang ada baru contoh untuk disetujui, belum
-masuk ke permainan:
+Rencananya ada di `docs/PRD.md` (PRD v3): Mode 3D dan Mode ASCII di atas satu
+adegan 3D dan satu simulasi yang sama, dengan Glyph (yang sekarang) sebagai
+cadangan. Yang ada baru contoh untuk disetujui, belum masuk ke permainan:
 
 - `src/tokens.css`: token desain (palet, huruf, jarak, sudut, waktu). Diuji di
   `tests/tokens.test.ts`.
@@ -420,7 +420,12 @@ masuk ke permainan:
     menebas.
   - `?demo` memutar adegan berskrip.
   - `?still&t=3.84&v=duel` menahan satu momen. Kamera yang tersedia: `main`,
-    `hero`, `duel`.
+    `wide`, `hero`, `duel`.
+  - Tahap 1B, Mode ASCII: tekan T atau tombol "3D | ASCII" di kanan bawah,
+    atau buka dengan `?mode=ascii`. Adegannya sama; hanya material dan pass
+    akhir yang berganti (`src/view3d/ascii.ts`). Huruf menempel di
+    permukaan dunia, sedangkan roh, lentera, tebasan, dan tanda cakar di
+    tanah tetap halus.
   - `dist/turntable3d.html?m=ronin&p=Sword_Idle@0.5&a=90` memutar satu model.
 - Prototipe Tahap 1 (`dist/prototype3d.html`) berisi badan dari kode di atas
   kerangka 16 sendi. Prototipe ini ditolak dan menunggu izin untuk dihapus.

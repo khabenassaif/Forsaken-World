@@ -1252,3 +1252,51 @@ Tujuh perbaikan dari tabel "Hasil Tahap 1A" di PRD v3 untuk sudut pamer 3D
 - `python3 -I release.py` tidak dijalankan pada tahap ini.
 - `dist/` tanpa aset 3D 5,11 MB, 0,11 MB di atas batas desimal. Selisih
   ini hilang jika `prototype3d.js` yang usang dihapus (menunggu izin).
+
+### Tahap 1B PRD v3 · 17 Desember 2026
+
+Mode ASCII (A-1 sampai A-6) di sudut pamer Gerbang Roh, dengan tombol
+pengganti mode sementara. Rincian dan rapor ada di
+`artifacts/final-evidence.md`.
+
+**Yang diperiksa**
+
+- `npm run check` bersih, Prettier bersih, `npm test` 118 tes lulus
+  (sebelumnya 116; dua tes baru untuk urutan kerapatan huruf di
+  `tests/ascii.test.ts`). `npm run build` bersih.
+- Delapan pasang tangkapan 3D dan ASCII dari kamera dan keadaan yang sama
+  (1280×720, 390×844, 844×390), tanpa galat konsol: 108–120 draw call dan
+  271–295 ribu segitiga.
+- Ganti mode lewat T, tombol, dan `?mode=ascii`. Enam kali ganti: tidak ada
+  permintaan jaringan baru, jumlah geometri, tekstur, dan program tetap.
+- Tombol mode tidak menimpa HUD lain di 1280×720, 1366×768, 1920×1080,
+  390×844, dan 844×390.
+- A-1 diukur dengan identitas huruf per sel dunia, dengan kontrol huruf
+  dikocok ulang. A-2, A-3, A-5, dan A-6 diukur dari tangkapan (warna,
+  topeng tokoh, salinan hitam-putih, topeng tanda cakar).
+- Main lewat input berskrip pada 60 Hz, tiap bingkai digambar di kedua
+  mode: maju, cakar dengan tanda di tanah, kena, tiga tebasan, larut.
+
+**Cacat yang ditemukan dan diperbaiki**
+
+- Punggung bukit jauh yang dijadikan huruf tampak seperti dinding teks.
+  Kini ia tetap siluet polos di lapis atas.
+- Garis tepi di semua benda membuat adegan seperti gambar garis. Kini garis
+  tepi hanya untuk tokoh (ditandai lewat alfa citra adegan).
+- Kabut ASCII tidak menggelap: `FogExp2` menyalin warnanya sendiri, jadi
+  mengubah objek warna asal tidak berpengaruh. Kini warna kabut adegan ikut
+  diubah.
+- Huruf berkedip saat kamera bergerak: sekitar 7% sel berganti huruf per
+  bingkai sebelum perbaikan ini. Terang huruf kini dibaca dari level mip seukuran huruf,
+  urutan kerapatan dipangkas ke 10 tingkat, dan rumput serta daun memakai
+  alpha-to-coverage. Sisa: 2,4–4,0%.
+- Ukuran kedip pertama (blok gambar yang dicocokkan) ternyata buta: huruf
+  yang dikocok ulang pun hampir tidak terdeteksi. Diganti uji identitas
+  huruf per sel dengan kontrol.
+- Mip huruf diambil dari kisi sel yang melompat di batas oktaf, sehingga
+  muncul garis buram. Kini diambil dari laju bidang dunia.
+
+**Yang belum diperiksa**
+
+- Biaya Mode ASCII di GPU sungguhan dan di ponsel sungguhan.
+- `python3 -I release.py` tidak dijalankan pada tahap ini.

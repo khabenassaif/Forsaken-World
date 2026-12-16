@@ -2,13 +2,21 @@ import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeRonin, makeYurei, type Actor } from "./actors";
+import {
+  OVERLAY,
+  ViewPass,
+  markFigure,
+  glyphAtlas,
+  grassStrokes,
+  leafLetters,
+  lettersMaterial,
+} from "./ascii";
 import { mulberry } from "./garb";
 import { ishidoro, torii } from "./props";
 import { supports3d } from "./support";
@@ -148,6 +156,10 @@ const HUD_CSS = `
 .hud .keys{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));font-size:15px;letter-spacing:.06em;opacity:.85}
 .hud .view{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));padding-right:12px;border-right:2px solid #e0b567;font-size:14px;letter-spacing:.24em;text-transform:uppercase;color:#e0b567;opacity:0;transition:opacity .3s}
 .hud .view.on{opacity:1}
+.hud .mode{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));pointer-events:auto;display:flex;padding:0;border:1px solid #4a3c3a;background:rgba(14,12,13,.72);color:inherit;font:inherit;font-size:14px;letter-spacing:.16em;cursor:pointer}
+.hud .mode span{min-width:64px;min-height:44px;display:grid;place-items:center;padding:0 12px;color:#b9aea3;transition:background .2s,color .2s}
+.hud .mode span.on{color:#14100f;background:#e0b567;text-shadow:none}
+.hud .mode:focus-visible{outline:2px solid #e0b567;outline-offset:3px}
 @media (max-width:600px){.hud .small,.hud .note{font-size:12px}.hud .label{font-size:17px}.hud .name{font-size:22px}.hud .foe{left:auto;right:max(12px,env(safe-area-inset-right));align-items:flex-end;padding:8px 12px 10px;transform:translateY(-6px)}.hud .foe.on{transform:none}}
 @media (pointer:coarse),(max-width:600px){.hud .keys,.hud .view{display:none}}
 @media (prefers-reduced-motion: reduce){.hud .foe,.hud .pips i{transition:none}.hud .pips i.crack{animation:none}}
@@ -202,6 +214,8 @@ async function build() {
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !LOW;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
+  // The view pass asks for the shadow map once a frame (two draws in ASCII).
+  renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.45;
   renderer.info.autoReset = false;
@@ -289,6 +303,7 @@ void main(){
   scene.add(sky);
 
   // ---- distant ridges: layered silhouettes, aerial perspective by hand
+  const ridges: T.Mesh[] = [];
   [
     [34, 7, 0x0f1626, 1],
     [52, 12, 0x172036, 2],
@@ -311,12 +326,12 @@ void main(){
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
-    scene.add(
-      new T.Mesh(
-        g,
-        new T.MeshBasicMaterial({ color: c, fog: false, side: T.DoubleSide }),
-      ),
+    const ridge = new T.Mesh(
+      g,
+      new T.MeshBasicMaterial({ color: c, fog: false, side: T.DoubleSide }),
     );
+    ridges.push(ridge);
+    scene.add(ridge);
   });
 
   // ---- moonlit haze between the far tree rows: depth, never a black hole
@@ -467,6 +482,7 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
     "rockpath_round_small_1",
     "rockpath_round_small_2",
   ];
+  const atlasP = glyphAtlas();
   const actorsP = Promise.all([
     makeRonin(gl, tex, texLoader),
     makeYurei(gl, tex),
@@ -508,6 +524,7 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
       if ((mesh.material as T.Material | undefined)?.name === maple.name)
         mesh.material = maple;
     });
+  const leafCards: T.InstancedMesh[] = [];
   // Every model is drawn once, instanced at all its places.
   const batches = new Map<string, number[][]>();
   const place = (
@@ -556,6 +573,7 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
         inst.receiveShadow = true;
         inst.computeBoundingSphere();
         scene.add(inst);
+        if (inst.material === maple) leafCards.push(inst);
       });
   };
   const rand = mulberry(11);
@@ -661,6 +679,7 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
     inst.castShadow = false;
     inst.receiveShadow = true;
     scene.add(inst);
+    return inst;
   };
   const offPath = (x: number, z: number) =>
     Math.abs(x - Math.sin(z * 0.35) * 0.25) > 1.1 &&
@@ -668,9 +687,11 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
     !(Math.abs(x) < 3.2 && z < -4.4 && z > -6.4);
   flush();
   const dense = LOW ? 0.35 : 1;
-  scatter("grass_wispy_tall", Math.round(60 * dense), 0.22, 0.36, offPath);
-  scatter("grass_wispy_short", Math.round(70 * dense), 0.24, 0.38, offPath);
-  scatter("grass_common_tall", Math.round(70 * dense), 0.18, 0.28, offPath);
+  const grass = [
+    scatter("grass_wispy_tall", Math.round(60 * dense), 0.22, 0.36, offPath),
+    scatter("grass_wispy_short", Math.round(70 * dense), 0.24, 0.38, offPath),
+    scatter("grass_common_tall", Math.round(70 * dense), 0.18, 0.28, offPath),
+  ];
   scatter(
     "pebble_round_1",
     40,
@@ -830,7 +851,8 @@ void main(){
     vertexShader: `varying vec3 vC; uniform float uScale; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(0.05 * uScale / -mv.z, 1.5, 14.0); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vC * a * a, 1.0); }`,
   });
-  scene.add(new T.Points(moteGeo, moteMat));
+  const motes = new T.Points(moteGeo, moteMat);
+  scene.add(motes);
 
   // ---- slash trail along the blade
   const TRAIL = 18,
@@ -875,6 +897,49 @@ void main(){
   trail.frustumCulled = false;
   scene.add(trail);
 
+  // ---- claw warning on the ground (A-6): a sector in front of the spirit
+  // that fills while she winds up; the same in both modes, never lettered.
+  const WARN_R = 1.7,
+    WARN_HALF = 0.87;
+  const warnMat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
+    uniforms: { uFill: { value: 0 }, uAlpha: { value: 0 } },
+    vertexShader: `varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+    fragmentShader: `uniform float uFill; uniform float uAlpha; varying vec2 vP;
+void main(){
+ float r = length(vP) / ${WARN_R.toFixed(2)}, a = abs(atan(vP.x, vP.y));
+ float rim = min(1.0, smoothstep(0.9, 0.95, r) + smoothstep(${(WARN_HALF - 0.07).toFixed(3)}, ${(WARN_HALF - 0.02).toFixed(3)}, a) * step(0.12, r));
+ float fill = step(r, uFill) * (0.2 + 0.3 * smoothstep(uFill - 0.08, uFill, r));
+ gl_FragColor = vec4(vec3(1.5, 0.16, 0.1) * (rim * 0.9 + fill) * uAlpha, 1.0);
+}`,
+  });
+  const warnGeo = new T.CircleGeometry(
+    WARN_R,
+    40,
+    -Math.PI / 2 - WARN_HALF,
+    WARN_HALF * 2,
+  );
+  warnGeo.rotateX(-Math.PI / 2);
+  const warn = new T.Mesh(warnGeo, warnMat);
+  warn.frustumCulled = false;
+  warn.visible = false;
+  scene.add(warn);
+  /** Shows the warning for a scratch s seconds in (hit lands at 0.75 s). */
+  const warnAt = (x: number, z: number, face: number, s: number) => {
+    warn.visible = s >= 0 && s < 1.05;
+    if (!warn.visible) return;
+    warn.position.set(x, height(x, z) + 0.035, z);
+    warn.rotation.y = face;
+    warnMat.uniforms.uFill.value = Math.min(1, s / 0.75);
+    warnMat.uniforms.uAlpha.value =
+      s < 0.75 ? smooth(0, 0.15, s) : 1.6 * (1 - smooth(0.75, 1.05, s));
+  };
+
   // ---- figures
   const [ronin, yurei] = await actorsP;
   // Knocked flat, the spirit gets up with LayToIdle (1.3x); same lying pose
@@ -895,6 +960,11 @@ void main(){
     type: T.HalfFloatType,
     samples: 4,
   });
+  // Mode ASCII rebuilds world positions from this depth, and reads each
+  // letter's light from a mip level the size of the letter.
+  target.depthTexture = new T.DepthTexture(innerWidth, innerHeight);
+  target.texture.generateMipmaps = true;
+  target.texture.minFilter = T.LinearMipmapLinearFilter;
   const composer = new EffectComposer(renderer, target);
   const camera = new T.PerspectiveCamera(
     40,
@@ -902,7 +972,8 @@ void main(){
     0.05,
     400,
   );
-  composer.addPass(new RenderPass(scene, camera));
+  const viewPass = new ViewPass(scene, camera, lettersMaterial(await atlasP));
+  composer.addPass(viewPass);
   const bloom = new UnrealBloomPass(
     new T.Vector2(innerWidth / 2, innerHeight / 2),
     0.32,
@@ -941,6 +1012,72 @@ void main(){
   });
   composer.addPass(grade);
   composer.addPass(new OutputPass());
+
+  // ---- Mode ASCII (Tahap 1B): the same scene, lettered. What must stay
+  // smooth sits on the OVERLAY layer: the spirit, glow, strokes, marks.
+  scene.traverse((o) => {
+    if ((o as T.Light).isLight) o.layers.enableAll();
+  });
+  yurei.root.traverse((o) => {
+    if ((o as T.Mesh).isMesh) o.layers.set(OVERLAY);
+  });
+  markFigure(ronin.root);
+  // Ridges stay flat silhouettes: lettered, they read as walls of text.
+  for (const o of [trail, motes, falling, warn, ...grass, ...ridges])
+    o.layers.set(OVERLAY);
+  lamp.group.traverse((o) => {
+    const m = (o as T.Mesh).material as T.MeshStandardMaterial | undefined;
+    if ((o as T.Mesh).isMesh && (m?.emissiveIntensity ?? 0) > 1)
+      o.layers.set(OVERLAY);
+  });
+  // Wind clock for the ASCII grass and leaf strokes (set in ambient).
+  const uWind = { value: 0 };
+  const atlas = await atlasP,
+    strokes = grassStrokes(uWind),
+    grassMats = grass.map((g) => g.material),
+    // Leaf cards: letters on the overlay; the layer-0 card turns invisible
+    // but still casts its leaf-shaped shadow.
+    leafShadow = new T.MeshBasicMaterial({
+      map: maple.map,
+      alphaTest: 0.4,
+      side: T.DoubleSide,
+      colorWrite: false,
+      depthWrite: false,
+    }),
+    leafTwins = leafCards.map((card) => {
+      const twin = new T.InstancedMesh(
+        card.geometry,
+        leafLetters(maple.map!, atlas, uWind),
+        card.count,
+      );
+      twin.instanceMatrix = card.instanceMatrix;
+      twin.instanceColor = card.instanceColor;
+      twin.boundingSphere = card.boundingSphere;
+      twin.layers.set(OVERLAY);
+      twin.visible = false;
+      scene.add(twin);
+      return twin;
+    }),
+    fogBase = fogColour.clone();
+  let ascii = false,
+    syncMode = () => {};
+  const setMode = (on: boolean) => {
+    ascii = viewPass.ascii = on;
+    grass.forEach((g, i) => (g.material = on ? strokes : grassMats[i]));
+    leafCards.forEach((card, i) => {
+      card.material = on ? leafShadow : maple;
+      leafTwins[i].visible = on;
+    });
+    // Near-black background in ASCII: darker haze, so the far woods thin out.
+    fogColour.copy(fogBase).multiplyScalar(on ? 0.25 : 1);
+    (scene.fog as T.FogExp2).color.copy(fogColour);
+    document.documentElement.dataset.view = on ? "ascii" : "3d";
+    syncMode();
+  };
+  setMode(q.get("mode") === "ascii");
+  addEventListener("keydown", (e) => {
+    if (e.code === "KeyT" && !e.repeat) setMode(!ascii);
+  });
 
   // ---- cameras
   // Main is a chase camera close behind the Ronin (at least a fifth of the
@@ -1031,6 +1168,7 @@ void main(){
   };
   // Leaves, motes, embers, mist and lamp flicker: a function of the clock.
   const ambient = (t: number, burstAt: number) => {
+    uWind.value = t;
     // Falling leaves: each drifts from the canopy on its own period.
     for (let k = 0; k < FALL; k++) {
       const [a, b, cc, d, e] = fallSeed[k],
@@ -1157,6 +1295,7 @@ void main(){
     );
     yurei.root.rotation.y = 0.06 * Math.sin(ta * 0.7);
     yurei.pose(yureiAt(ta));
+    warnAt(0.15, z, yurei.root.rotation.y, ta - HIT - 0.83 - UP);
     yurei.tick(ta, flash);
     yurei.light!.intensity = 2.4 + 2 * flash + 0.5 * Math.sin(t * 5.3);
     ambient(t, HIT);
@@ -1511,6 +1650,7 @@ void main(){
     );
     yurei.root.rotation.y = F.face;
     yurei.pose(foeParts);
+    warnAt(F.x, F.z, F.face, F.mode === "scratch" ? F.modeT : -1);
   };
   const liveFrame = () => {
     const flash = clock > F.flashAt ? Math.exp(-(clock - F.flashAt) * 6) : 0,
@@ -1625,6 +1765,82 @@ void main(){
         stance: +P.combat.toFixed(2),
       };
     },
+    /**
+     * Turns the camera about the world up axis on the spot and draws (A-1:
+     * a pure turn moves the picture by a known homography, nothing else).
+     */
+    yaw: (deg: number) => {
+      camera.rotateOnWorldAxis(new T.Vector3(0, 1, 0), (deg * Math.PI) / 180);
+      camera.updateMatrixWorld();
+      frameMs = render();
+      return { m: camera.matrixWorld.elements.slice(), fov: camera.fov };
+    },
+    /**
+     * A-1 probe (Mode ASCII): every visible letter cell with the glyph most
+     * of its pixels show, as [cell key, glyph, pixels sampled, of them showing it].
+     */
+    glyphs: () => {
+      viewPass.probe = true;
+      frameMs = render();
+      viewPass.probe = false;
+      const px = viewPass.readProbe(renderer),
+        votes = new Map<string, Map<number, number>>();
+      for (let i = 0; i < px.length; i += 8) {
+        if (px[i + 3] < 0) continue;
+        const key = `${px[i]},${px[i + 1]},${px[i + 2]}`;
+        const v = votes.get(key) ?? new Map<number, number>();
+        v.set(px[i + 3], (v.get(px[i + 3]) ?? 0) + 1);
+        votes.set(key, v);
+      }
+      return [...votes].map(([key, v]) => {
+        const [glyph, most] = [...v].sort((a, b) => b[1] - a[1])[0];
+        return [key, glyph, [...v.values()].reduce((a, b) => a + b, 0), most];
+      });
+    },
+    /** Re-deals every cell's glyph (same light, same layout): A-1 control. */
+    glyphSeed: (n: number) => {
+      viewPass.letters.uniforms.uSeed.value = n;
+    },
+    /** Draws the current state again, e.g. after a mode switch. */
+    redraw: () => (frameMs = render()),
+    /**
+     * Slides the camera sideways by dx metres, still facing the same point
+     * (A-1 evidence: letters must hold to surfaces while the camera moves).
+     */
+    dolly: (dx: number) => {
+      const fwd = camera.getWorldDirection(new T.Vector3()),
+        aim = camera.position.clone().addScaledVector(fwd, 8);
+      camera.position.addScaledVector(
+        new T.Vector3().crossVectors(fwd, camera.up).normalize(),
+        dx,
+      );
+      camera.lookAt(aim);
+      return (frameMs = render());
+    },
+    /** One figure (or the claw mark) alone, white on black: A-3/5/6. */
+    mask: (who: "ronin" | "yurei" | "warn") => {
+      const root =
+          who === "ronin" ? ronin.root : who === "yurei" ? yurei.root : warn,
+        fog = scene.fog,
+        bg = scene.background;
+      root.traverse((o) => o.layers.enable(2));
+      scene.fog = null;
+      scene.background = new T.Color(0);
+      scene.overrideMaterial = new T.MeshBasicMaterial({ color: 0xffffff });
+      camera.layers.set(2);
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+      scene.overrideMaterial = null;
+      scene.fog = fog;
+      scene.background = bg;
+      camera.layers.enableAll();
+      root.traverse((o) => o.layers.disable(2));
+    },
+    /** Mode Tampilan: "ascii" or "3d" (the same scene, no reload). */
+    mode: (m?: "ascii" | "3d") => {
+      if (m) setMode(m === "ascii");
+      return ascii ? "ascii" : "3d";
+    },
     stats: () => ({
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
@@ -1688,13 +1904,27 @@ void main(){
     hud.innerHTML =
       '<div class="where"><span class="small">Lembah Ronin</span><span class="name">Gerbang Roh</span></div>' +
       '<div class="foe" role="status" aria-live="polite"><span class="label">Yūrei</span><span class="pips"><i></i><i></i><i></i></span><span class="note"></span></div>' +
-      '<div class="keys"></div><div class="view">Mode Lihat</div>';
+      '<div class="keys"></div><div class="view">Mode Lihat</div>' +
+      '<button class="mode" type="button" title="Ganti tampilan (T)"><span>3D</span><span>ASCII</span></button>';
     document.body.append(hud);
     const plate = hud.querySelector(".foe")!,
       pips = [...hud.querySelectorAll<HTMLElement>(".pips i")],
       note = hud.querySelector(".note")!,
       keys = hud.querySelector(".keys")!,
-      tag = hud.querySelector(".view")!;
+      tag = hud.querySelector(".view")!,
+      modeBtn = hud.querySelector<HTMLButtonElement>(".mode")!;
+    // Temporary until the settings screen (Tahap 1B): 3D and ASCII side by side.
+    modeBtn.addEventListener("click", () => setMode(!ascii));
+    syncMode = () => {
+      modeBtn.setAttribute("aria-pressed", String(ascii));
+      modeBtn.setAttribute(
+        "aria-label",
+        `Tampilan ${ascii ? "ASCII" : "3D"}; tekan untuk ganti`,
+      );
+      modeBtn.children[0].classList.toggle("on", !ascii);
+      modeBtn.children[1].classList.toggle("on", ascii);
+    };
+    syncMode();
     for (const pip of pips)
       pip.addEventListener("animationend", () => pip.classList.remove("crack"));
     let shown = 3,
@@ -1721,7 +1951,7 @@ void main(){
         tag.classList.toggle("on", wide);
         keys.textContent = wide
           ? "Roda zoom · seret geser · V kembali"
-          : "WASD gerak · Shift lari · J / Spasi / klik tebas · V lihat";
+          : "WASD gerak · Shift lari · J / Spasi / klik tebas · V lihat · T tampilan";
       }
     };
   }
