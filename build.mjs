@@ -26,6 +26,20 @@ await build({
   format: "iife",
   legalComments: "eof",
 });
+// Tahap 1 prototype of the 3D view (docs/PRD.md): its own page and bundle.
+await build({
+  entryPoints: ["src/view3d/prototype.ts"],
+  bundle: true,
+  outfile: "dist/prototype3d.js",
+  minify: true,
+  target: "es2022",
+  format: "iife",
+  legalComments: "eof",
+});
+writeFileSync(
+  "dist/prototype3d.html",
+  '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prototipe 3D · Forsaken World</title><style>html,body{margin:0;height:100%;overflow:hidden;background:#0e0c0d}canvas{display:block}</style><body><script src="prototype3d.js"></script></body></html>',
+);
 for (let i of [1, 2, 3]) {
   let dir = "stage-" + i;
   await build({
