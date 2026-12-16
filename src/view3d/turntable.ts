@@ -1,0 +1,120 @@
+import * as T from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { ishidoro, torii, type Textures } from "./props";
+import { supports3d } from "./support";
+
+/**
+ * Test page for one 3D model before it goes into a scene (PRD revisi 2:
+ * every model is seen turning first). ?m= names a GLB in assets3d/nature/
+ * or a coded prop (torii, ishidoro); ?a= holds one angle in degrees.
+ */
+const q = new URLSearchParams(location.search),
+  name = q.get("m") ?? "torii",
+  held = q.get("a");
+
+const loader = new T.TextureLoader(),
+  cache = new Map<string, T.Texture>();
+const texture = (file: string, colour: boolean, repeat: [number, number]) => {
+  const key = file + repeat.join("x");
+  let t = cache.get(key);
+  if (!t) {
+    t = loader.load(`assets3d/tex/${file}.webp`);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.repeat.set(...repeat);
+    t.anisotropy = 8;
+    if (colour) t.colorSpace = T.SRGBColorSpace;
+    cache.set(key, t);
+  }
+  return t;
+};
+export const tex: Textures = (n, repeat = [1, 1]) => ({
+  map: texture(`${n}_diff`, true, repeat),
+  normalMap: texture(`${n}_nor`, false, repeat),
+  roughnessMap: texture(`${n}_rough`, false, repeat),
+});
+
+if (!supports3d(document.createElement("canvas")))
+  document.body.textContent = "Mode 3D butuh WebGL 2.";
+else show();
+
+async function show() {
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  document.body.append(renderer.domElement);
+  const scene = new T.Scene();
+  scene.background = new T.Color(0x1b1a20);
+  scene.add(new T.HemisphereLight(0x9aa8c8, 0x2a2018, 1.4));
+  const key = new T.DirectionalLight(0xdfe8ff, 2.4);
+  key.position.set(-4, 7, 5);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.normalBias = 0.02;
+  const rim = new T.DirectionalLight(0xffb070, 1.6);
+  rim.position.set(5, 3, -6);
+  scene.add(key, rim);
+  const floor = new T.Mesh(
+    new T.CircleGeometry(1, 64),
+    new T.MeshStandardMaterial(tex("forest_ground_04", [2, 2])),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  let model: T.Object3D;
+  if (name === "torii") model = torii(tex);
+  else if (name === "ishidoro") model = ishidoro(tex).group;
+  else {
+    const gltf = await new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync(`assets3d/nature/${name}.glb`);
+    model = gltf.scene;
+    model.traverse((o) => {
+      o.castShadow = o.receiveShadow = true;
+    });
+  }
+  scene.add(model);
+  // Frame the model: floor under it, camera at a three-quarter view.
+  const box = new T.Box3().setFromObject(model),
+    size = box.getSize(new T.Vector3()),
+    centre = box.getCenter(new T.Vector3()),
+    radius = Math.max(size.x, size.y, size.z) * 0.62 + 0.2;
+  floor.scale.setScalar(radius * 1.5);
+  floor.position.y = box.min.y;
+  key.shadow.camera.left = key.shadow.camera.bottom = -radius * 1.6;
+  key.shadow.camera.right = key.shadow.camera.top = radius * 1.6;
+  key.target.position.copy(centre);
+  scene.add(key.target);
+  const camera = new T.PerspectiveCamera(
+    35,
+    innerWidth / innerHeight,
+    0.05,
+    200,
+  );
+  const dist = (radius / Math.tan((35 * Math.PI) / 360)) * 1.05;
+  let tris = 0;
+  model.traverse((o) => {
+    const g = (o as T.Mesh).geometry;
+    if (g) tris += (g.index ? g.index.count : g.attributes.position.count) / 3;
+  });
+  const label = document.createElement("div");
+  label.style.cssText =
+    "position:fixed;left:16px;bottom:14px;font:13px ui-monospace,monospace;color:#d8d0c4;letter-spacing:.05em";
+  label.textContent = `${name} · ${Math.round(tris).toLocaleString("id-ID")} segitiga · ${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)} m`;
+  document.body.append(label);
+  renderer.setAnimationLoop((now: number) => {
+    const a = held !== null ? (+held * Math.PI) / 180 : now / 2400;
+    camera.position.set(
+      centre.x + Math.sin(a) * dist,
+      centre.y + size.y * 0.18 + dist * 0.28,
+      centre.z + Math.cos(a) * dist,
+    );
+    camera.lookAt(centre);
+    renderer.render(scene, camera);
+    (window as unknown as { __ready: boolean }).__ready = true;
+  });
+}
