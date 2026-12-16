@@ -63,7 +63,10 @@ async function show() {
       ? makeRonin(gl, tex, loader)
       : makeYurei(gl, tex));
     const [clip, at] = (q.get("p") ?? "").split("@");
-    actor.pose([[clip || [...actor.clips.keys()][0], +(at ?? 0), 1]]);
+    const play = clip || [...actor.clips.keys()][0];
+    // Sword clips are on guard (drawn); the rest are calm (sheathed).
+    actor.stance?.(play.startsWith("Sword") ? 1 : 0);
+    actor.pose([[play, +(at ?? 0), 1]]);
     actor.tick(+(at ?? 0));
     model = actor.root;
   } else if (name === "torii") model = torii(tex);
@@ -114,9 +117,11 @@ async function show() {
   label.style.cssText =
     "position:fixed;left:16px;bottom:14px;font:13px ui-monospace,monospace;color:#d8d0c4;letter-spacing:.05em";
   label.textContent = `${name} · ${Math.round(tris).toLocaleString("id-ID")} segitiga · ${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)} m`;
-  document.body.append(label);
-  renderer.setAnimationLoop((now: number) => {
-    const a = held !== null ? (+held * Math.PI) / 180 : now / 2400;
+  // Debug readout only on request (PRD v3: no debug text in captures).
+  if (q.has("debug")) document.body.append(label);
+  let angle = held !== null ? +held : null;
+  const draw = (now: number) => {
+    const a = angle !== null ? (angle * Math.PI) / 180 : now / 2400;
     camera.position.set(
       centre.x + Math.sin(a) * dist,
       centre.y + size.y * 0.18 + dist * 0.28,
@@ -125,5 +130,18 @@ async function show() {
     camera.lookAt(centre);
     renderer.render(scene, camera);
     (window as unknown as { __ready: boolean }).__ready = true;
-  });
+  };
+  // Clip reels re-pose the figure without a reload: __pose(clip, s, deg).
+  // With ?still nothing draws on its own; each __pose draws one frame.
+  (
+    window as unknown as { __pose: (c: string, t: number, d: number) => void }
+  ).__pose = (clip, t, deg) => {
+    actor?.stance?.(clip.startsWith("Sword") ? 1 : 0);
+    actor?.pose([[clip, t, 1]]);
+    actor?.tick(t);
+    angle = deg;
+    if (q.has("still")) draw(0);
+  };
+  if (q.has("still")) draw(0);
+  else renderer.setAnimationLoop(draw);
 }

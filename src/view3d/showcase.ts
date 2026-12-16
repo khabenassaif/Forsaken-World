@@ -20,6 +20,8 @@ import { textures } from "./textures";
  * a pure input (window.__fw.set) so stills and motion are reproducible.
  */
 const q = new URLSearchParams(location.search);
+// ?q=low: no bloom, no shadows, sparse grass (PRD v3 budget for weak GPUs).
+const LOW = q.get("q") === "low";
 const LOOP = 9;
 // Ronin swing: 3.4 s into the loop; the blade meets the spirit at HIT.
 const SWING = 3.4,
@@ -58,24 +60,96 @@ function height(x: number, z: number) {
   return bank * (roll * 1.6 + smooth(10, 22, r) * 2.4) + roll * 0.08 - 0.05;
 }
 
+/**
+ * A cluster of maple leaves on a transparent card: five pointed, toothed
+ * lobes, veins, and a red gradient from stem to tip per leaf.
+ */
+function mapleCluster() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d")!,
+    rand = mulberry(21),
+    grads = [
+      ["#4a0a0b", "#9c1b14"],
+      ["#62100e", "#c32f1a"],
+      ["#7a160e", "#de5a20"],
+      ["#560c0c", "#b2241c"],
+      ["#8c2a0c", "#e8893a"],
+    ];
+  const leaf = (x: number, y: number, r: number, rot: number, k: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const a = (i / 90) * Math.PI * 2,
+        // five lobes, the bottom one cut short for the stem
+        lobes = Math.pow(Math.abs(Math.cos(2.5 * a)), 0.7),
+        stem = 1 - 0.55 * Math.pow(Math.max(0, Math.cos(a - Math.PI / 2)), 6),
+        teeth = 1 + 0.07 * Math.abs(Math.sin(a * 22)),
+        rr = r * (0.38 + 0.62 * lobes) * stem * teeth;
+      const px = Math.sin(a) * rr,
+        py = -Math.cos(a) * rr;
+      if (i) g.lineTo(px, py);
+      else g.moveTo(px, py);
+    }
+    g.closePath();
+    const [base, tip] = grads[k % grads.length],
+      fill = g.createRadialGradient(0, r * 0.25, r * 0.05, 0, 0, r * 1.05);
+    fill.addColorStop(0, base);
+    fill.addColorStop(1, tip);
+    g.fillStyle = fill;
+    g.fill();
+    g.strokeStyle = "rgba(40,6,8,0.55)";
+    g.lineWidth = Math.max(0.8, r * 0.035);
+    for (let v = 0; v < 5; v++) {
+      const a = (v / 5) * Math.PI * 2;
+      g.beginPath();
+      g.moveTo(0, r * 0.2);
+      g.lineTo(Math.sin(a) * r * 0.85, -Math.cos(a) * r * 0.85);
+      g.stroke();
+    }
+    g.restore();
+  };
+  for (let i = 0; i < 46; i++) {
+    const a = rand() * Math.PI * 2,
+      d = Math.sqrt(rand()) * 175;
+    leaf(
+      256 + Math.cos(a) * d,
+      256 + Math.sin(a) * d,
+      24 + rand() * 20,
+      rand() * 6.3,
+      i,
+    );
+  }
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 /** Play HUD: design tokens from src/tokens.css (gold, spirit, muted, line). */
 const HUD_CSS = `
 @font-face{font-family:Plex;src:url(ibm-plex-mono.woff2)}
 @font-face{font-family:Cinzel;src:url(cinzel.woff2)}
 .hud{position:fixed;inset:0;pointer-events:none;font-family:Plex,ui-monospace,monospace;color:#f2ede6;text-shadow:0 1px 3px #000}
 .hud .where{position:absolute;left:max(20px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));padding-left:12px;border-left:2px solid #e0b567;display:flex;flex-direction:column;gap:2px}
-.hud .small{font-size:clamp(11px,1.1vw,13px);letter-spacing:.24em;text-transform:uppercase;color:#b9aea3}
-.hud .name{font-family:Cinzel,serif;font-size:clamp(19px,2.2vw,26px);color:#e0b567;letter-spacing:.06em}
+.hud .small{font-size:14px;letter-spacing:.24em;text-transform:uppercase;color:#b9aea3}
+.hud .name{font-family:Cinzel,serif;font-size:clamp(24px,2.3vw,30px);color:#e0b567;letter-spacing:.06em}
 .hud .foe{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translate(-50%,-6px);display:flex;flex-direction:column;align-items:center;gap:7px;padding:8px 48px 10px;background:radial-gradient(closest-side,rgba(14,12,13,.72),rgba(14,12,13,0));opacity:0;transition:opacity .35s,transform .35s}
 .hud .foe.on{opacity:1;transform:translate(-50%,0)}
-.hud .label{font-family:Cinzel,serif;font-size:clamp(16px,1.6vw,19px);color:#9fd8ff;letter-spacing:.16em}
+.hud .label{font-family:Cinzel,serif;font-size:20px;color:#9fd8ff;letter-spacing:.16em}
 .hud .pips{display:flex;gap:15px}
 .hud .pips i{width:11px;height:11px;transform:rotate(45deg);background:#9fd8ff;box-shadow:0 0 10px #9fd8ff;transition:background .25s,box-shadow .25s}
 .hud .pips i.spent{background:#261f20;box-shadow:inset 0 0 0 1px #4a3c3a}
 .hud .pips i.crack{animation:crack .45s ease-out}
 @keyframes crack{0%{transform:rotate(45deg) scale(1.9);background:#fff;box-shadow:0 0 18px #fff}100%{transform:rotate(45deg) scale(1)}}
-.hud .note{font-size:clamp(11px,1vw,12px);letter-spacing:.18em;text-transform:uppercase;color:#b9aea3}
-.hud .keys{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));font-size:13px;letter-spacing:.06em;opacity:.78}
+.hud .note{font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:#b9aea3}
+.hud .keys{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));font-size:15px;letter-spacing:.06em;opacity:.85}
+.hud .view{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));padding-right:12px;border-right:2px solid #e0b567;font-size:14px;letter-spacing:.24em;text-transform:uppercase;color:#e0b567;opacity:0;transition:opacity .3s}
+.hud .view.on{opacity:1}
+@media (max-width:600px){.hud .small,.hud .note{font-size:12px}.hud .label{font-size:17px}.hud .name{font-size:22px}.hud .foe{left:auto;right:max(12px,env(safe-area-inset-right));align-items:flex-end;padding:8px 12px 10px;transform:translateY(-6px)}.hud .foe.on{transform:none}}
+@media (pointer:coarse),(max-width:600px){.hud .keys,.hud .view{display:none}}
 @media (prefers-reduced-motion: reduce){.hud .foe,.hud .pips i{transition:none}.hud .pips i.crack{animation:none}}
 `;
 
@@ -126,7 +200,7 @@ async function build() {
   });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.setSize(innerWidth, innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !LOW;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.45;
@@ -134,8 +208,9 @@ async function build() {
   document.body.append(renderer.domElement);
 
   const scene = new T.Scene();
-  const fogColour = new T.Color(0x151d31);
-  scene.fog = new T.FogExp2(fogColour, 0.042);
+  // Lifted haze: the far woods glow instead of going black (1A+ fix 2).
+  const fogColour = new T.Color(0x1d2744);
+  scene.fog = new T.FogExp2(fogColour, 0.04);
   scene.environment = new T.PMREMGenerator(renderer).fromScene(
     new RoomEnvironment(),
     0.04,
@@ -146,27 +221,36 @@ async function build() {
     tex = textures(texLoader),
     gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-  // ---- light: moon behind the torii, lantern on the path, spirit glow
+  // ---- light: cold moon key behind the gate, cool fill from the camera
+  // side, a rim behind the figures, the lantern warm (PRD v3 lighting).
   const moonDir = new T.Vector3(-0.32, 0.52, -0.79).normalize();
-  scene.add(new T.HemisphereLight(0x46578a, 0x22180f, 0.75));
+  scene.add(new T.HemisphereLight(0x5a6aa6, 0x2a1d12, 1.0));
   const moon = new T.DirectionalLight(0xa9bcff, 2.7);
   moon.position.copy(moonDir).multiplyScalar(30);
   moon.castShadow = true;
-  moon.shadow.mapSize.set(2048, 2048);
+  // The one shadowed light: 1024 px, its box follows the play (v3 budget).
+  moon.shadow.mapSize.set(1024, 1024);
   Object.assign(moon.shadow.camera, {
-    left: -13,
-    right: 13,
-    top: 13,
-    bottom: -13,
+    left: -9,
+    right: 9,
+    top: 9,
+    bottom: -9,
     near: 5,
     far: 70,
   });
-  moon.shadow.bias = -0.0004;
-  moon.shadow.normalBias = 0.03;
+  moon.shadow.bias = -0.0005;
+  moon.shadow.normalBias = 0.035;
   scene.add(moon, moon.target);
-  const fill = new T.DirectionalLight(0xc9d4ff, 0.42);
-  fill.position.set(6, 4, 12);
+  const focus = (x: number, z: number) => {
+    moon.target.position.set(x, 0, z);
+    moon.position.copy(moonDir).multiplyScalar(30).add(moon.target.position);
+  };
+  const fill = new T.DirectionalLight(0xc9d4ff, 0.85);
+  fill.position.set(6, 5, 11);
   scene.add(fill);
+  const rim = new T.DirectionalLight(0x9fc0ff, 1.5);
+  rim.position.set(3, 2.4, -10);
+  scene.add(rim);
 
   // ---- sky: gradient, moon disc and halo, stars, thin cloud bands
   const sky = new T.Mesh(
@@ -188,9 +272,9 @@ float n3(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
 void main(){
  vec3 d = normalize(vDir);
  float up = clamp(d.y, 0.0, 1.0);
- vec3 col = mix(uFog * 1.15, vec3(0.012, 0.018, 0.04), pow(up, 0.55));
+ vec3 col = mix(uFog * 1.45, vec3(0.012, 0.018, 0.04), pow(up, 0.55));
  float m = max(dot(d, uMoon), 0.0);
- col += vec3(0.55, 0.65, 0.95) * (pow(m, 18.0) * 0.35 + pow(m, 260.0) * 1.6);
+ col += vec3(0.55, 0.65, 0.95) * (pow(m, 18.0) * 0.5 + pow(m, 260.0) * 1.6);
  float disc = smoothstep(0.99935, 0.99955, m);
  float crater = 0.82 + 0.18 * n3(d * 220.0);
  col = mix(col, vec3(3.6, 3.7, 3.4) * crater, disc);
@@ -235,6 +319,43 @@ void main(){
     );
   });
 
+  // ---- moonlit haze between the far tree rows: depth, never a black hole
+  const haze = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    side: T.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uColour: { value: new T.Color(0x5b6fa6) },
+    },
+    vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uTime; uniform vec3 uColour; varying vec2 vUv; varying vec3 vW;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+void main(){
+ vec2 p = vec2(vW.x * 0.18 + uTime * 0.02, vW.y * 0.35);
+ float cloud = 0.55 * n(p) + 0.3 * n(p * 2.3 + 7.0) + 0.15 * n(p * 5.1);
+ float band = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+ float side = smoothstep(0.0, 0.2, vUv.x) * (1.0 - smoothstep(0.8, 1.0, vUv.x));
+ gl_FragColor = vec4(uColour, smoothstep(0.25, 0.75, cloud) * band * side * 0.55);
+}`,
+  });
+  for (const [x, z, w, hgt] of [
+    [-7, -13, 22, 9],
+    [7, -15, 24, 10],
+    [0, -20, 34, 12],
+    [-14, -5, 16, 8],
+    [14, -7, 16, 8],
+    [-11, 6, 18, 8],
+  ]) {
+    const card = new T.Mesh(new T.PlaneGeometry(w, hgt), haze);
+    card.position.set(x, height(x, z) + hgt * 0.38, z);
+    card.rotation.y = Math.atan2(-x, -z);
+    card.renderOrder = 1;
+    scene.add(card);
+  }
+
   // ---- ground
   const ground = new T.PlaneGeometry(64, 64, 88, 88);
   ground.rotateX(-Math.PI / 2);
@@ -258,13 +379,67 @@ void main(){
   }
   ground.setAttribute("color", new T.BufferAttribute(gcol, 3));
   ground.computeVertexNormals();
-  const groundMesh = new T.Mesh(
-    ground,
-    new T.MeshStandardMaterial({
-      ...tex("forest_ground_04", [18, 18]),
-      vertexColors: true,
-    }),
-  );
+  // Moss patches and a worn, edged path over the forest floor (1A+ fix 4).
+  const groundMat = new T.MeshStandardMaterial({
+    ...tex("forest_ground_04", [18, 18]),
+    vertexColors: true,
+  });
+  const mossMap = tex("mossy_rock", [18, 18]).map!;
+  groundMat.onBeforeCompile = (sh) => {
+    sh.uniforms.tMoss = { value: mossMap };
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vGW;")
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n\tvGW = (modelMatrix * vec4(transformed, 1.0)).xyz;",
+      );
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+uniform sampler2D tMoss;
+varying vec3 vGW;
+float gh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(gh(i),gh(i+vec2(1,0)),f.x),mix(gh(i+vec2(0,1)),gh(i+vec2(1,1)),f.x),f.y); }
+// One fallen maple leaf per cell (when the cell is chosen): five pointed
+// lobes, random turn and size, red to orange. rgb colour, a coverage.
+vec4 leafCell(vec2 p, float size, float seed, float density){
+ vec2 g = p / size, id = floor(g), f = fract(g) - 0.5;
+ float h1 = gh(id + seed), h2 = gh(id + seed + 17.3), h3 = gh(id + seed + 41.7);
+ if (h1 > density) return vec4(0.0);
+ vec2 q = f - (vec2(h2, h3) - 0.5) * 0.3;
+ float a = h2 * 6.2831, cs = cos(a), sn = sin(a);
+ q = vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
+ float th = atan(q.x, q.y), d = length(q);
+ float r = 0.23 * (0.42 + 0.58 * pow(abs(cos(2.5 * th)), 0.8)) * (0.75 + 0.5 * h3);
+ float aa = fwidth(d) * 1.2 + 1e-4;
+ vec3 c = mix(mix(vec3(0.32, 0.03, 0.02), vec3(0.72, 0.07, 0.03), h2), vec3(0.85, 0.28, 0.04), step(0.72, h3));
+ c *= 0.75 + 0.35 * smoothstep(0.0, r, d);
+ return vec4(c, 1.0 - smoothstep(r - aa, r + aa, d));
+}`,
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+\tfloat pd = abs(vGW.x - sin(vGW.z * 0.35) * 0.25);
+\tfloat zone = smoothstep(-6.8, -5.9, vGW.z) * (1.0 - smoothstep(6.0, 6.9, vGW.z));
+\tfloat worn = (1.0 - smoothstep(0.5, 1.0, pd)) * zone;
+\tfloat edge = smoothstep(0.72, 1.0, pd) * (1.0 - smoothstep(1.05, 1.55, pd)) * zone;
+\tfloat tl = dot(texture2D(tMoss, vMapUv * 0.7).rgb, vec3(0.333));
+\tfloat moss = smoothstep(0.42, 0.58, gn(vGW.xz * 0.28) * 0.65 + gn(vGW.xz * 0.9 + 3.1) * 0.35) * (1.0 - worn) * (1.0 - 0.6 * edge);
+\tvec2 m1 = vGW.xz - vec2(-4.7, -3.9), m2 = vGW.xz - vec2(5.1, -6.6);
+\tfloat under = max(1.0 - smoothstep(1.2, 5.2, length(m1)), 1.0 - smoothstep(1.2, 4.6, length(m2)));
+\tfloat damp = smoothstep(0.56, 0.76, gn(vGW.xz * 0.45 + 21.0)) * (1.0 - worn);
+\tdiffuseColor.rgb *= vec3(1.08, 1.0, 0.86);
+\tdiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.11, 0.26, 0.04) * (0.8 + 1.6 * tl), moss * 0.9);
+\tdiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.11, 0.05) * (0.7 + 0.6 * tl), under * 0.55 * smoothstep(0.25, 0.6, gn(vGW.xz * 0.8 + 11.0)));
+\tdiffuseColor.rgb *= (1.0 - 0.28 * damp) * mix(1.0, 1.3, worn) * (1.0 - 0.5 * edge);
+\tfloat strew = 0.08 + 0.6 * under + 0.35 * edge + 0.1 * moss;
+\tvec4 l1 = leafCell(vGW.xz, 0.27, 3.0, strew), l2 = leafCell(vGW.xz + 0.11, 0.36, 9.0, strew * 0.8);
+\tdiffuseColor.rgb = mix(mix(diffuseColor.rgb, l2.rgb, l2.a), l1.rgb, l1.a);`,
+      );
+  };
+  const groundMesh = new T.Mesh(ground, groundMat);
   groundMesh.receiveShadow = true;
   scene.add(groundMesh);
 
@@ -305,7 +480,6 @@ void main(){
   );
   // Night grade on the stylized kit: deeper maple red, darker path stone.
   const tint: Record<string, [number, number, number]> = {
-    Leaves_TwistedTree: [0.8, 0.56, 0.56],
     PathRocks: [0.52, 0.5, 0.48],
     Leaves_Pine: [0.62, 0.74, 0.78],
     Grass: [0.72, 0.78, 0.66],
@@ -314,6 +488,25 @@ void main(){
     model.traverse((o) => {
       const m = (o as T.Mesh).material as T.MeshStandardMaterial | undefined;
       if (m && tint[m.name]) m.color.setRGB(...tint[m.name]);
+    });
+  // Maple and bush cards: drawn leaves in graded reds, not flat blobs
+  // (1A+ fix 5). Same UV layout: each card maps the whole texture.
+  // Lambert: leaves take no specular sheen from the cold lights, which read
+  // as a lavender film at grazing angles.
+  const maple = new T.MeshLambertMaterial({
+    name: "Leaves_TwistedTree",
+    map: mapleCluster(),
+    alphaTest: 0.4,
+    side: T.DoubleSide,
+  });
+  // A little moonlight through the leaves keeps the canopy red, not black.
+  maple.emissiveMap = maple.map;
+  maple.emissive.setRGB(0.3, 0.26, 0.26);
+  for (const model of kit.values())
+    model.traverse((o) => {
+      const mesh = o as T.Mesh;
+      if ((mesh.material as T.Material | undefined)?.name === maple.name)
+        mesh.material = maple;
     });
   // Every model is drawn once, instanced at all its places.
   const batches = new Map<string, number[][]>();
@@ -352,6 +545,13 @@ void main(){
           ).multiply(mesh.matrixWorld);
           inst.setMatrixAt(k, m);
         });
+        if ((mesh.material as T.Material).name === "Leaves_TwistedTree")
+          list.forEach((_, k) =>
+            inst.setColorAt(
+              k,
+              new T.Color(1, 0.74 + 0.08 * (k % 3), 0.55 + 0.08 * (k % 2)),
+            ),
+          );
         inst.castShadow = casts(n);
         inst.receiveShadow = true;
         inst.computeBoundingSphere();
@@ -395,6 +595,22 @@ void main(){
     ["mushroom_common", -6.0, 2.1, 0.24],
   ] as [string, number, number, number][])
     place(n, x, z, s, rand() * 6, 0.05);
+  // Fist-sized stones across the clearing, off the path.
+  for (let k = 0; k < 16; k++) {
+    const a = rand() * 6.3,
+      r = 1.6 + rand() * 6.5,
+      x = Math.cos(a) * r,
+      z = Math.sin(a) * r - 1;
+    if (Math.abs(x - Math.sin(z * 0.35) * 0.25) < 1.3) continue;
+    place(
+      `rock_medium_${1 + (k % 3)}`,
+      x,
+      z,
+      0.06 + rand() * 0.07,
+      rand() * 6,
+      0.02,
+    );
+  }
   // Stepping stones to the gate.
   for (let z = 6, k = 0; z > -5; z -= 0.95 + rand() * 0.2, k++) {
     const x = Math.sin(z * 0.35) * 0.25 + (rand() - 0.5) * 0.15;
@@ -451,9 +667,10 @@ void main(){
     Math.hypot(x, z + 2) < 13 &&
     !(Math.abs(x) < 3.2 && z < -4.4 && z > -6.4);
   flush();
-  scatter("grass_wispy_tall", 70, 0.22, 0.36, offPath);
-  scatter("grass_wispy_short", 90, 0.24, 0.38, offPath);
-  scatter("grass_common_tall", 80, 0.18, 0.28, offPath);
+  const dense = LOW ? 0.35 : 1;
+  scatter("grass_wispy_tall", Math.round(60 * dense), 0.22, 0.36, offPath);
+  scatter("grass_wispy_short", Math.round(70 * dense), 0.24, 0.38, offPath);
+  scatter("grass_common_tall", Math.round(70 * dense), 0.18, 0.28, offPath);
   scatter(
     "pebble_round_1",
     40,
@@ -468,6 +685,12 @@ void main(){
     0.45,
     (x, z) => Math.abs(x) < 2.6 && Math.hypot(x, z + 1) < 8,
   );
+
+  // Small stones along the path edges (1A+ fix 4).
+  scatter("pebble_round_3", 40, 0.35, 0.6, (x, z) => {
+    const d = Math.abs(x - Math.sin(z * 0.35) * 0.25);
+    return d > 0.8 && d < 1.3 && z < 6 && z > -5.2;
+  });
 
   // ---- shrine pieces
   const gate = bake(torii(tex));
@@ -490,8 +713,8 @@ void main(){
 
   // ---- maple leaves: a carpet on the ground and a few falling
   const leafShape = new T.Shape();
-  for (let i = 0; i <= 25; i++) {
-    const a = (i / 25) * Math.PI * 2 - Math.PI / 2,
+  for (let i = 0; i <= 15; i++) {
+    const a = (i / 15) * Math.PI * 2 - Math.PI / 2,
       lobe = Math.pow(0.5 + 0.5 * Math.cos(5 * (a + Math.PI / 2)), 1.8),
       r = 0.32 + 0.68 * lobe;
     const p = [Math.cos(a) * r, Math.sin(a) * r * 0.95 + 0.1] as const;
@@ -644,7 +867,7 @@ void main(){
  float age = 1.0 - vUv.x;           // 0 at the blade, 1 at the tail
  float edge = pow(max(0.0001, vUv.y), 2.6);  // hot at the cutting edge
  float body = smoothstep(1.0, 0.0, age) * (0.06 + 0.94 * edge * edge) * vFade;
- vec3 c = mix(vec3(0.25, 0.55, 1.0), vec3(1.6, 1.9, 2.4), edge * (1.0 - age));
+ vec3 c = mix(vec3(0.2, 0.42, 0.8), vec3(1.05, 1.2, 1.45), edge * (1.0 - age));
  gl_FragColor = vec4(c * body * uGain, 1.0);
 }`,
   });
@@ -654,6 +877,10 @@ void main(){
 
   // ---- figures
   const [ronin, yurei] = await actorsP;
+  // Knocked flat, the spirit gets up with LayToIdle (1.3x); same lying pose
+  // as the end of Hit_Knockback, so the two join without a pop.
+  const layLen = yurei.clips.get("LayToIdle")!.duration,
+    UP = layLen / 1.3;
   ronin.root.position.set(-0.18, height(-0.18, 1.9), 1.9);
   ronin.root.rotation.y = Math.PI;
   scene.add(ronin.root);
@@ -678,9 +905,9 @@ void main(){
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(
     new T.Vector2(innerWidth / 2, innerHeight / 2),
-    0.55,
     0.32,
-    0.9,
+    0.25,
+    1.0,
   );
   // Guard the HDR buffer: no NaN, Inf or runaway highlight reaches bloom.
   composer.addPass(
@@ -691,12 +918,12 @@ void main(){
 void main(){
  vec4 c = texture2D(tDiffuse, vUv);
  if (any(isnan(c.rgb)) || any(isinf(c.rgb))) c.rgb = vec3(0.0);
-  gl_FragColor = vec4(min(c.rgb, vec3(10.0)), c.a);
+  gl_FragColor = vec4(min(c.rgb, vec3(4.0)), c.a);
 }`,
     }),
   );
   composer.addPass(bloom);
-  bloom.enabled = q.get("bloom") !== "0";
+  bloom.enabled = !LOW && q.get("bloom") !== "0";
   const grade = new ShaderPass({
     uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
@@ -716,29 +943,36 @@ void main(){
   composer.addPass(new OutputPass());
 
   // ---- cameras
+  // Main is a chase camera close behind the Ronin (at least a fifth of the
+  // screen high); the wide framing is only for Mode Lihat (1A+ fix 1).
   const views: Record<string, [number[], number[], number]> = {
-    main: [[4.3, 5.4, 8.8], [0.1, 1.45, -1.7], 40],
     hero: [[1.4, 1.6, 4.6], [-0.15, 1.3, -2.0], 42],
     duel: [[-4.6, 1.45, 0.4], [0.35, 1.2, -0.1], 40],
+    wide: [[4.3, 5.4, 8.8], [0.1, 1.45, -1.7], 40],
   };
+  const CHASE = new T.Vector3(2.0, 1.85, 7.2),
+    look = new T.Vector3();
   let view = q.get("v") ?? "main";
   const setView = (name: string, t: number) => {
     view = name in views ? name : "main";
-    const [p, l, fov] = views[view],
-      push = view === "main" ? 1 - 0.05 * smooth(0, LOOP, t) : 1;
-    camera.position.set(
-      l[0] + (p[0] - l[0]) * push,
-      l[1] + (p[1] - l[1]) * push,
-      l[2] + (p[2] - l[2]) * push,
-    );
-    camera.fov = fov;
+    if (view === "main") {
+      const r = ronin.root.position;
+      look.set(r.x + 0.05, r.y + 1.25, r.z - 2.0);
+      camera.position.copy(look).add(CHASE);
+      camera.fov = 42;
+    } else {
+      const [p, l, fov] = views[view];
+      look.set(l[0], l[1], l[2]);
+      camera.position.set(p[0], p[1], p[2]);
+      camera.fov = fov;
+    }
     camera.updateProjectionMatrix();
     // A short, small shake on contact.
     const k = t - HIT,
-      shake = k > 0 ? (view === "main" ? 0.02 : 0.035) * Math.exp(-k * 12) : 0;
+      shake = k > 0 ? 0.03 * Math.exp(-k * 12) : 0;
     camera.position.x += shake * Math.sin(k * 95);
     camera.position.y += shake * Math.cos(k * 77);
-    camera.lookAt(l[0], l[1], l[2]);
+    camera.lookAt(look);
   };
 
   // ---- the timeline: every moving thing is a function of t
@@ -779,12 +1013,20 @@ void main(){
         ["Zombie_Walk_Fwd_Loop", t % 1.333, 1 - smooth(3.5, 3.8, t)],
         ["Zombie_Idle_Loop", (t - 3.5) % 1.333, smooth(3.5, 3.8, t)],
       ] as [string, number, number][];
-    if (k < 0.83)
-      return [["Hit_Knockback", k, 1]] as [string, number, number][];
+    if (k < 0.9) {
+      const w = smooth(0.78, 0.9, k);
+      return [
+        ["Hit_Knockback", Math.min(k, 0.82), 1 - w],
+        ["LayToIdle", Math.max(0, k - 0.83) * 1.3, w],
+      ] as [string, number, number][];
+    }
     const s = k - 0.83;
+    if (s < UP)
+      return [["LayToIdle", s * 1.3, 1]] as [string, number, number][];
+    const r = s - UP;
     return [
-      ["Hit_Knockback", 0.82, 1 - smooth(0, 0.25, s)],
-      ["Zombie_Scratch", Math.min(s, 1.79), smooth(0, 0.25, s)],
+      ["LayToIdle", layLen - 0.01, 1 - smooth(0, 0.25, r)],
+      ["Zombie_Scratch", Math.min(r, 1.79), smooth(0, 0.25, r)],
     ] as [string, number, number][];
   };
   // Leaves, motes, embers, mist and lamp flicker: a function of the clock.
@@ -839,7 +1081,7 @@ void main(){
         zz = sp.z + Math.sin(ang) * rad;
         y = sp.y + 0.3 + cc * 1.5 + ((t * 0.35 + d) % 1) * 0.6;
         const fade = 0.6 + 0.4 * Math.sin(t * 3 + a * 30);
-        [r, g, bl] = [0.6 * fade, 1.3 * fade, 2.2 * fade];
+        [r, g, bl] = [0.45 * fade, 0.95 * fade, 1.6 * fade];
       } else {
         // embers rising out of the lantern's windows
         const life = (t * (0.35 + a * 0.3) + b) % 1;
@@ -856,6 +1098,7 @@ void main(){
     moteGeo.attributes.color.needsUpdate = true;
 
     for (const m of mists) m.uniforms.uTime.value = t;
+    haze.uniforms.uTime.value = t;
     (sky.material as T.ShaderMaterial).uniforms.uTime.value = t;
     grade.uniforms.uTime.value = t;
     lamp.light.intensity =
@@ -884,6 +1127,7 @@ void main(){
   // ---- scripted exchange (?still captures, ?demo plays it)
   const set = (t: number) => {
     t = ((t % LOOP) + LOOP) % LOOP;
+    ronin.stance!(1);
     const ta = warp(t),
       tips: T.Vector3[] = [],
       guards: T.Vector3[] = [],
@@ -902,7 +1146,7 @@ void main(){
       tips,
       guards,
       fades,
-      0.75 * smooth(0.34, 0.37, cut) * (1 - smooth(0.6, 0.72, cut)),
+      0.5 * smooth(0.34, 0.37, cut) * (1 - smooth(0.6, 0.72, cut)),
     );
     const z = spiritZ(ta),
       flash = ta > HIT ? Math.exp(-(ta - HIT) * 6) : 0;
@@ -914,8 +1158,9 @@ void main(){
     yurei.root.rotation.y = 0.06 * Math.sin(ta * 0.7);
     yurei.pose(yureiAt(ta));
     yurei.tick(ta, flash);
-    yurei.light!.intensity = 3.2 + 4 * flash + 0.5 * Math.sin(t * 5.3);
+    yurei.light!.intensity = 2.4 + 2 * flash + 0.5 * Math.sin(t * 5.3);
     ambient(t, HIT);
+    focus(0, (roninZ(ta) + z) / 2);
     ronin.root.position.set(-0.18, height(-0.18, roninZ(ta)), roninZ(ta));
     ronin.root.rotation.y = Math.PI;
     ronin.pose(roninAt(ta));
@@ -962,8 +1207,40 @@ void main(){
     const k = keymap[e.code];
     if (k) held[k] = false;
   });
-  renderer.domElement.addEventListener("pointerdown", () => (queued = true));
-  const attackLen = ronin.clips.get("Sword_Attack")!.duration;
+  // Mode Lihat (V): the wide framing, wheel zoom and drag pan.
+  let wide = false,
+    zoom = 1,
+    drag: [number, number] | null = null;
+  const pan = new T.Vector3();
+  addEventListener("keydown", (e) => {
+    if (e.code !== "KeyV" || e.repeat) return;
+    wide = !wide;
+    if (!wide) pan.set(0, 0, 0);
+  });
+  renderer.domElement.addEventListener(
+    "wheel",
+    (e) => {
+      if (!wide) return;
+      zoom = T.MathUtils.clamp(zoom * Math.exp(e.deltaY * 0.001), 0.7, 1.8);
+      e.preventDefault();
+    },
+    { passive: false },
+  );
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (wide) drag = [e.clientX, e.clientY];
+    else queued = true;
+  });
+  addEventListener("pointerup", () => (drag = null));
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const k = 0.012 * zoom;
+    pan.x = T.MathUtils.clamp(pan.x - (e.clientX - drag[0]) * k, -6, 6);
+    pan.z = T.MathUtils.clamp(pan.z - (e.clientY - drag[1]) * k, -6, 6);
+    drag = [e.clientX, e.clientY];
+  });
+  const attackLen = ronin.clips.get("Sword_Attack")!.duration,
+    hitLen = ronin.clips.get("Hit_Chest")!.duration,
+    idleLen = ronin.clips.get("Idle_Loop")!.duration;
   type Parts = [string, number, number][];
   const P = {
     x: -0.18,
@@ -975,10 +1252,13 @@ void main(){
     jogT: 0,
     cutT: -1,
     struck: false,
+    // 0 calm (Idle_Loop, sword sheathed), 1 on guard (Sword_Idle, drawn)
+    combat: 0,
+    hitT: -1,
   };
   const F = {
     x: 0.15,
-    z: -3.2,
+    z: -4.6,
     face: 0,
     mode: "walk",
     modeT: 0,
@@ -994,8 +1274,15 @@ void main(){
     guard: new T.Vector3(),
     fade: 0,
   }));
-  const camAim = new T.Vector3(0.1, 1.2, -0.4);
-  let hudSync = () => {};
+  const camAim = new T.Vector3(-0.13, 1.1, 0.5),
+    aimTo = new T.Vector3(),
+    camOff = CHASE.clone(),
+    camWide = new T.Vector3(),
+    WIDE = new T.Vector3(4.2, 3.95, 10.5);
+  let camClock = 0,
+    frameGap = 1 / 60;
+  let hudSync = () => {},
+    hurtAt = -9;
   let clock = 0,
     stopUntil = -1,
     hitAt = -9,
@@ -1041,7 +1328,7 @@ void main(){
       dir = right
         .multiplyScalar(+held.right - +held.left)
         .addScaledVector(fwd, +held.up - +held.down);
-    if (queued && P.cutT < 0) {
+    if (queued && P.cutT < 0 && P.hitT < 0) {
       P.cutT = 0;
       P.struck = false;
       queued = false;
@@ -1074,6 +1361,14 @@ void main(){
       }
       if (P.cutT > attackLen + 0.1) P.cutT = -1;
       P.speed *= 0.8;
+    } else if (P.hitT >= 0) {
+      // Staggered by a claw: pushed back, no steering.
+      P.hitT += da;
+      const back = 1.6 * Math.exp(-P.hitT * 7);
+      P.x -= Math.sin(P.face) * back * da;
+      P.z -= Math.cos(P.face) * back * da;
+      if (P.hitT > hitLen) P.hitT = -1;
+      P.speed *= 0.8;
     } else if (dir.lengthSq() > 0.01) {
       dir.normalize();
       const v = held.run ? 3.6 : 1.7;
@@ -1101,24 +1396,44 @@ void main(){
         F.z += Math.cos(F.face) * 0.8 * da;
       } else foeMode("scratch");
     } else if (F.mode === "scratch" && F.modeT > 1.8) foeMode("idle");
-    else if (F.mode === "idle" && F.modeT > 0.9)
+    else if (
+      F.mode === "scratch" &&
+      F.modeT - da < 0.75 &&
+      F.modeT >= 0.75 &&
+      toP < 1.7 &&
+      P.cutT < 0 &&
+      P.hitT < 0 &&
+      (Math.sin(F.face) * (P.x - F.x) + Math.cos(F.face) * (P.z - F.z)) /
+        (toP || 1) >
+        0.5
+    ) {
+      // The claw lands: the Ronin reels (a reaction only, no damage here).
+      P.hitT = 0;
+      P.face = Math.atan2(F.x - P.x, F.z - P.z);
+      hurtAt = clock;
+    } else if (F.mode === "idle" && F.modeT > 0.9)
       foeMode(toP > 1.3 ? "walk" : "scratch");
     else if (F.mode === "hit") {
       const push = 2.2 * Math.exp(-F.modeT * 5);
       F.x -= Math.sin(F.face) * push * da;
       F.z -= Math.cos(F.face) * push * da;
-      if (F.modeT > 0.83) foeMode(F.hits >= 3 ? "gone" : "idle");
+      if (F.hits >= 3 && F.modeT > 0.83) foeMode("gone");
+      else if (F.modeT > 0.83 + UP) foeMode("idle");
     } else if (F.mode === "gone" && F.modeT > 3.2) {
       Object.assign(F, { x: 0.15, z: -4.4, face: 0, hits: 0, spawn: clock });
       foeMode("walk");
     }
     if (F.mode !== "gone") keepOut(F, 0.35);
+    // Draw when a spirit comes near; sheathe when it is gone or far.
+    const want = (F.mode !== "gone" && toP < 5.5) || P.cutT >= 0 ? 1 : 0;
+    P.combat += (want - P.combat) * Math.min(1, da * 4);
 
     // Pose both and remember the blade for the trail.
     const wWalk = smooth(0.1, 1.2, P.speed),
       wJog = smooth(2.0, 3.4, P.speed),
       move: Parts = [
-        ["Sword_Idle", P.idleT % 1.667, 1 - wWalk],
+        ["Idle_Loop", P.idleT % idleLen, (1 - wWalk) * (1 - P.combat)],
+        ["Sword_Idle", P.idleT % 1.667, (1 - wWalk) * P.combat],
         ["Walk_Loop", P.walkT % 1.333, wWalk * (1 - wJog)],
         ["Jog_Fwd_Loop", P.jogT % 0.933, wWalk * wJog],
       ];
@@ -1135,8 +1450,21 @@ void main(){
         ),
       ];
     }
+    if (P.hitT >= 0) {
+      const w = Math.min(
+        smooth(0, 0.08, P.hitT),
+        1 - smooth(hitLen - 0.15, hitLen, P.hitT),
+      );
+      parts = [
+        ["Hit_Chest", P.hitT, w],
+        ...parts.map(
+          ([n, t, m]) => [n, t, m * (1 - w)] as [string, number, number],
+        ),
+      ];
+    }
     ronin.root.position.set(P.x, height(P.x, P.z), P.z);
     ronin.root.rotation.y = P.face;
+    ronin.stance!(P.combat);
     ronin.pose(parts);
     ronin.blade!(tip, guard);
     const r0 = ring.shift()!;
@@ -1151,9 +1479,22 @@ void main(){
         : F.mode === "scratch"
           ? [["Zombie_Scratch", Math.min(F.modeT, 1.79), 1]]
           : F.mode === "hit"
-            ? [["Hit_Knockback", Math.min(F.modeT, 0.82), 1]]
+            ? [
+                [
+                  "Hit_Knockback",
+                  Math.min(F.modeT, 0.82),
+                  1 - smooth(0.78, 0.9, F.modeT),
+                ],
+                [
+                  "LayToIdle",
+                  Math.min(Math.max(0, F.modeT - 0.83) * 1.3, layLen - 0.01),
+                  smooth(0.78, 0.9, F.modeT),
+                ],
+              ]
             : F.mode === "gone"
-              ? [["Hit_Knockback", 0.82, 1]]
+              ? // Banished: stays down where the last cut threw it and
+                // dissolves.
+                [["Hit_Knockback", 0.82, 1]]
               : [["Zombie_Idle_Loop", F.clipT % 1.333, 1]];
     const f = smooth(0, 0.2, F.fadeT),
       foeParts: Parts = [
@@ -1175,34 +1516,39 @@ void main(){
     const flash = clock > F.flashAt ? Math.exp(-(clock - F.flashAt) * 6) : 0,
       gone =
         F.mode === "gone"
-          ? smooth(0, 1.2, F.modeT)
+          ? smooth(0.7, 2.2, F.modeT)
           : 1 - smooth(0, 1, clock - F.spawn);
     yurei.tick(clock, flash, F.spawn ? gone : F.mode === "gone" ? gone : 0);
     yurei.light!.intensity =
-      (3.2 + 4 * flash + 0.5 * Math.sin(clock * 5.3)) *
+      (2.4 + 2 * flash + 0.5 * Math.sin(clock * 5.3)) *
       (1 - (F.mode === "gone" ? gone : 0));
     drawTrail(
       ring.map((r) => r.tip),
       ring.map((r) => r.guard),
       ring.map((r) => r.fade),
-      0.75 * (P.cutT >= 0 ? 1 : 0),
+      0.5 * (P.cutT >= 0 ? 1 : 0),
     );
     ambient(clock, hitAt);
-    // Follow camera: the main framing, eased toward a point ahead of the Ronin.
-    const aim = new T.Vector3(P.x + 0.1, 1.2, P.z - 2.2);
-    camAim.lerp(aim, 0.08);
-    const [p0, l0] = views.main;
-    camera.position.set(
-      camAim.x + (p0[0] - l0[0]) * 0.9,
-      camAim.y + (p0[1] - l0[1]) * 0.9,
-      camAim.z + (p0[2] - l0[2]) * 0.9,
+    // Chase camera close behind the Ronin; Mode Lihat pulls back to the
+    // wide framing. Eased by time, so frame rate does not change the feel.
+    aimTo.set(P.x + 0.05, height(P.x, P.z) + 1.25, P.z - 2.0);
+    if (wide) aimTo.add(pan);
+    camAim.lerp(aimTo, 1 - Math.exp(-(clock - camClock) * 5));
+    camClock = clock;
+    camOff.lerp(
+      wide ? camWide.copy(WIDE).multiplyScalar(zoom) : CHASE,
+      1 - Math.exp(-frameGap * 6),
     );
-    camera.fov = views.main[2];
+    camera.position.copy(camAim).add(camOff);
+    camera.fov = 42;
     camera.updateProjectionMatrix();
     const k = clock - hitAt,
-      shake = k > 0 ? 0.03 * Math.exp(-k * 12) : 0;
-    camera.position.x += shake * Math.sin(k * 95);
-    camera.position.y += shake * Math.cos(k * 77);
+      h = clock - hurtAt,
+      shake =
+        (k > 0 ? 0.03 * Math.exp(-k * 12) : 0) +
+        (h > 0 ? 0.025 * Math.exp(-h * 10) : 0);
+    camera.position.x += shake * Math.sin(k * 95 + h * 60);
+    camera.position.y += shake * Math.cos(k * 77 + h * 50);
     camera.lookAt(camAim);
     hudSync();
   };
@@ -1223,6 +1569,35 @@ void main(){
       frameMs = render();
       return frameMs;
     },
+    /** Mode Lihat on or off, at a zoom of 0.7..1.8 (evidence captures). */
+    lihat: (on: boolean, z = 1) => {
+      wide = on;
+      zoom = T.MathUtils.clamp(z, 0.7, 1.8);
+      if (!on) pan.set(0, 0, 0);
+    },
+    /**
+     * The Ronin's height on screen as a share of the canvas height, from
+     * every posed vertex of his visible meshes (PRD v3: at least 1/5).
+     */
+    heroShare: () => {
+      const v = new T.Vector3();
+      let lo = Infinity,
+        hi = -Infinity;
+      ronin.root.updateMatrixWorld(true);
+      camera.updateMatrixWorld();
+      ronin.root.traverseVisible((o) => {
+        const m = o as T.Mesh;
+        if (!m.isMesh) return;
+        const n = m.geometry.attributes.position.count;
+        for (let i = 0; i < n; i += 2) {
+          m.getVertexPosition(i, v);
+          v.applyMatrix4(m.matrixWorld).project(camera);
+          lo = Math.min(lo, v.y);
+          hi = Math.max(hi, v.y);
+        }
+      });
+      return (hi - lo) / 2;
+    },
     /** Steps live play by n frames of 1/60 s with these keys held. */
     play: (n: number, keys: Partial<Input> = {}, cut = false) => {
       live = true;
@@ -1240,11 +1615,14 @@ void main(){
       );
       if (cut) queued = true;
       for (let i = 0; i < n; i++) step(1 / 60);
+      frameGap = n / 60;
       liveFrame();
       frameMs = render();
       return {
         player: [+P.x.toFixed(2), +P.z.toFixed(2)],
         foe: [F.mode, F.hits, +F.x.toFixed(2), +F.z.toFixed(2)],
+        hurt: P.hitT >= 0,
+        stance: +P.combat.toFixed(2),
       };
     },
     stats: () => ({
@@ -1310,15 +1688,18 @@ void main(){
     hud.innerHTML =
       '<div class="where"><span class="small">Lembah Ronin</span><span class="name">Gerbang Roh</span></div>' +
       '<div class="foe" role="status" aria-live="polite"><span class="label">Yūrei</span><span class="pips"><i></i><i></i><i></i></span><span class="note"></span></div>' +
-      '<div class="keys">WASD gerak · Shift lari · J / Spasi / klik tebas</div>';
+      '<div class="keys"></div><div class="view">Mode Lihat</div>';
     document.body.append(hud);
     const plate = hud.querySelector(".foe")!,
       pips = [...hud.querySelectorAll<HTMLElement>(".pips i")],
-      note = hud.querySelector(".note")!;
+      note = hud.querySelector(".note")!,
+      keys = hud.querySelector(".keys")!,
+      tag = hud.querySelector(".view")!;
     for (const pip of pips)
       pip.addEventListener("animationend", () => pip.classList.remove("crack"));
     let shown = 3,
-      said = "";
+      said = "",
+      looking: boolean | null = null;
     hudSync = () => {
       const near = Math.hypot(F.x - P.x, F.z - P.z) < 7,
         gone = F.mode === "gone",
@@ -1335,6 +1716,13 @@ void main(){
           ? `${left} tebasan lagi`
           : "mendekat";
       if (text !== said) note.textContent = said = text;
+      if (wide !== looking) {
+        looking = wide;
+        tag.classList.toggle("on", wide);
+        keys.textContent = wide
+          ? "Roda zoom · seret geser · V kembali"
+          : "WASD gerak · Shift lari · J / Spasi / klik tebas · V lihat";
+      }
     };
   }
   // Play by default; ?demo loops the scripted exchange; ?still waits
@@ -1350,7 +1738,8 @@ void main(){
     let last = performance.now(),
       acc = 0;
     renderer.setAnimationLoop((now: number) => {
-      acc = Math.min(acc + (now - last) / 1000, 0.1);
+      frameGap = Math.min((now - last) / 1000, 0.1);
+      acc = Math.min(acc + frameGap, 0.1);
       last = now;
       while (acc >= 1 / 60) {
         step(1 / 60);

@@ -86,6 +86,7 @@ export class Rig {
   }
   /** One skinned mesh per material: a dressed figure costs few draw calls. */
   done() {
+    const out = new Map<T.Material, T.SkinnedMesh[]>();
     for (const [material, list] of this.parts) {
       const merged = list.length > 1 ? mergeGeometries(list) : list[0];
       for (const g of merged ? [merged] : list) {
@@ -98,9 +99,17 @@ export class Rig {
         m.frustumCulled = false;
         this.body.parent!.add(m);
         m.bind(this.skeleton, this.bindW);
+        out.set(material, [...(out.get(material) ?? []), m]);
       }
     }
     this.parts.clear();
+    return out;
+  }
+  /** Bones whose names match, with their rest rotations (finger poses). */
+  rested(match: RegExp) {
+    return this.skeleton.bones
+      .filter((b) => match.test(plain(b.name)))
+      .map((b) => [b, b.quaternion.clone()] as const);
   }
   /** Eases bones back toward their rest rotation after a clip is applied. */
   calm(amounts: [role: string, share: number][]) {

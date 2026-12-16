@@ -1,312 +1,530 @@
-# PRD Forsaken World: dua mode tampilan dan perombakan UI
+# PRD Forsaken World v3: dua mode tampilan, UI baru, skill gratis
 
-Dec 16, 2026 · @ALFIRAAAAA
+16 Desember 2026 · ALFIRAAAAA
+
+> Dokumen ini menggantikan PRD versi 2 (riwayatnya ada di git). Ditulis ulang
+> sebagai Markdown dari PDF "PRD_Forsaken_World_v3".
 
 ## Ringkasan
 
-Forsaken World akan punya dua tampilan, Glyph dan 3D, di atas satu simulasi yang sama, plus antarmuka baru. Aturan main, format simpanan, dan 105 tes yang ada tidak berubah.
+Targetnya: seluruh game Forsaken World punya dua mode tampilan, Glyph (yang
+sekarang) dan 3D, yang bisa diganti kapan saja, plus UI baru untuk semua
+layar. Semua alat dan skill di dokumen ini gratis; tidak ada yang meminta
+kredit atau langganan.
 
-Empat keputusan yang perlu Anda setujui:
+Keputusan utama:
 
-1. Mode 3D dibuat sebagai penggambar kedua. Badan tokoh disusun lewat kode di atas kerangka 16 sendi yang sudah ada, tanpa model unduhan di tahap awal.
-2. Kamera 3D mengikuti petarung dari belakang-atas dengan arah tetap, jadi kontrol WASD tidak berubah.
-3. Urutan kerja: rapikan repo, setujui contoh visual, rombak UI, lalu bangun 3D.
-4. Skill yang dipasang: 12 dari cloudai-x/threejs-skills dan 5 dari majidmanzarpour/threejs-game-skills, tanpa kunci API berbayar.
+1. Tahap 1A (sudut pamer Gerbang Roh) menjadi patokan mutu Mode 3D. Semua
+   tempat lain harus setara atau lebih baik.
+2. Tokoh 3D memakai model berkerangka dengan animasi. Bentuk dasar sebagai
+   tokoh atau pohon tetap dilarang.
+3. Aset hanya dari sumber CC0 atau gratis tanpa kredit: Quaternius, Poly
+   Haven, Mixamo, dan model buatan sendiri di Blender.
+4. Urutan kerja: perbaiki 1A, mockup UI dari render 1A, UI di game, dua
+   mode, dunia 3D penuh, tokoh dan tarung, lalu rilis.
+5. Tiap tahap berhenti di gerbang persetujuan Anda, dengan screenshot dan
+   rekaman sebagai bukti.
 
-Prompt asal terpotong setelah "sebelum aku". Dokumen ini hanya mencakup bagian yang terbaca.
+Dokumen ini menggantikan PRD versi 2. Prompt asal Anda terpotong setelah
+"sebelum aku"; yang tercakup hanya bagian yang terbaca.
 
-## Kondisi sekarang
+## Hasil Tahap 1A
 
-Versi terbaru, v0.24.0, hanya ada di branch claude/chapter-i-polish, 21 commit di depan main.
+Tahap 1A jauh lebih baik dari Tahap 1 dan sudah lolos aturan gagal otomatis
+soal tokoh. Sebelum jadi patokan, masih ada tujuh perbaikan (Tahap 1A+).
+Penilaian ini dari tangkapan layar 16 Desember; videonya belum saya putar,
+dan kodenya belum ada di GitHub.
 
-Isinya lembah dengan lima roh dan Ash Guardian, lalu Benteng Kabut dengan pemanah roh dan Daimyo. Ada tiga petarung (Ronin, Biksu, Kunoichi) dan empat elemen senjata.
+Yang sudah bagus:
 
-| Bagian kode | Isinya sekarang | Artinya untuk dua mode |
-| --- | --- | --- |
-| Simulasi (src/game.ts) | Langkah tetap 60 Hz, tidak mengimpor three.js | Dipakai bersama, tidak ditulis ulang |
-| Data dunia (src/world.ts) | Tinggi tanah, titik muncul, lentera, benda, air | Sumber yang sama untuk dunia 3D |
-| Benteng (src/fortress.ts) | Fungsi gambar glyph untuk benteng; letak dan tabrakan dari world.ts | 3D perlu pembangun bangunan sendiri |
-| Kerangka tokoh (src/skeleton.ts, src/ragdoll.ts) | Posisi sendi 3 dimensi per pose, plus ragdoll | Bisa menggerakkan tubuh 3D tanpa animasi baru |
-| Penggambar (src/scene.ts, src/glow.ts) | Glyph lewat three.js, kamera ortografis 45°, cadangan Canvas 2D; pose tokoh juga dihitung di sini | Tampilan Glyph tetap; penghitung pose dipindah ke modul bersama |
-| Efek layar (src/fx.ts) | Canvas 2D yang mencari posisi lewat scene.project() | Cocok untuk kamera miring saja, jadi 3D butuh efek tanah sendiri |
-| Antarmuka (src/index.html, src/ui.css) | HTML dan CSS (1.626 baris), font Cinzel dan IBM Plex Mono | Dirombak di tempat, tanpa framework baru |
+- Ronin (caping, kimono biru, obi merah) dan roh (kimono putih, rambut
+  panjang) adalah model sungguhan, dengan render putar.
+- Torii merah, lentera batu yang menyala, maple merah, pinus, jalan batu, dan
+  rumput bertekstur.
+- Cahaya bulan dingin dengan lentera hangat, bayangan, dan busur tebasan yang
+  terbaca.
 
-Pada 16 Desember: 105 dari 105 tes lulus, typecheck bersih, build berhasil, npm audit menemukan 0 kerentanan. Kecepatan gambar di perangkat ber-GPU belum diukur.
+| No | Masalah yang terlihat | Perbaikan | Lulus bila |
+| --- | --- | --- | --- |
+| 1 | Di bidikan lebar, Ronin hanya sekitar sepersepuluh tinggi layar | Kamera main lebih dekat; bidikan lebar hanya untuk Mode Lihat | Ronin minimal seperlima tinggi layar di 1280×720 |
+| 2 | Hampir separuh layar nyaris hitam | Tambah cahaya pengisi dan cahaya tepi; latar jauh diberi kabut bercahaya | Saat terang dinaikkan, tidak ada area kosong; siluet tokoh terbaca |
+| 3 | Roh dan tebasan pecah jadi putih penuh di bidikan aksi | Batasi kekuatan bloom dan emisi; pakai tone mapping ACES | Bentuk roh tetap terlihat saat menebas |
+| 4 | Tanah tengah datar abu-biru polos | Campur lumut, daun gugur, tepi jalan, batu kecil | Tidak ada petak polos lebih dari seperempat layar |
+| 5 | Daun maple tampak seperti gumpalan merah berbintik | Kartu daun bertekstur transparan, warna bergradasi | Bentuk tajuk terbaca dari jauh |
+| 6 | Label "Gerbang Roh" dan baris teks di bawah layar terlalu kecil | Ganti dengan HUD baru di Tahap 2; teks debug disembunyikan | Teks minimal 14 px di desktop |
+| 7 | Tangan Ronin seperti sarung bulat; kuda-kuda di render putar terlalu lebar | Model tangan berjari sederhana; pose diam yang wajar | Dinilai lewat render putar baru |
 
-Masalah yang sudah diketahui:
-
-- Forsaken-World.html di akar repo masih v0.5.3.
-- Di layar 1280×720, tombol Gema Ronin menutupi petunjuk "WASD".
-- Repo memuat video 19,8 MB, dan folder Milestones/ serta milestones/ hanya beda huruf besar.
+Anda yang memutuskan apakah 1A+ cukup lewat screenshot baru, atau 1A dianggap
+lulus sekarang dan perbaikan ini masuk Tahap 3.
 
 ## Tujuan dan batasan
 
-Satu game dengan dua tampilan, Glyph (yang sekarang) dan 3D, serta antarmuka baru untuk keduanya.
+Satu game, dua tampilan, satu UI. Aturan main tetap di simulasi yang sama,
+jadi berganti mode tidak mengubah apa pun selain gambar.
 
-1. Pemain memilih Glyph atau 3D, dan bisa berpindah di tengah permainan tanpa kehilangan progres.
-2. Semua layar antarmuka memakai satu sistem desain baru.
-3. Mode 3D memakai kemampuan three.js dari paket skill: geometri, material, cahaya, shader, animasi, dan post-processing.
+Kondisi awal (16 Desember): v0.24.0 ada di branch `claude/chapter-i-polish`,
+21 commit di depan `main`. Isinya lembah dengan lima roh dan Ash Guardian,
+lalu Benteng Kabut dengan pemanah roh dan Daimyo; tiga petarung (Ronin, Biksu,
+Kunoichi) dan empat elemen senjata. 105 tes lulus, typecheck bersih, build
+berhasil.
+
+Tujuan:
+
+1. Pemain memilih Glyph atau 3D dan bisa berpindah di tengah permainan tanpa
+   kehilangan progres.
+2. Mode 3D mencakup seluruh game, dari lembah sampai Daimyo, dengan mutu
+   setara 1A+.
+3. Semua layar UI memakai satu sistem desain baru di kedua mode.
+4. Tidak ada biaya: aset, alat, dan skill gratis.
 
 Di luar cakupan:
 
-- Menulis ulang aturan main, angka keseimbangan, atau format simpanan.
+- Mengubah aturan main, angka keseimbangan, atau format simpanan.
 - Multiplayer, APK, area baru, atau bos baru.
 - Menyalin aset, karakter, atau tata letak persis dari gambar referensi.
-- Ganti teknologi. Proyek tetap TypeScript, three.js, dan esbuild, tanpa React.
+- Ganti teknologi. Tetap TypeScript, three.js 0.180, Rapier, dan esbuild,
+  tanpa React.
 
-Ukuran berhasil (angka kecepatan dan ukuran adalah usulan):
-
-| Ukuran | Target |
+| Ukuran berhasil | Target |
 | --- | --- |
-| Progres saat ganti tampilan | HP, posisi, musuh, dan quest sama persis |
-| Tes simulasi | 105 tes lama tetap lulus |
-| Kecepatan Mode 3D | ≥ 60 fps di laptop ber-GPU terintegrasi, ≥ 30 fps di ponsel kelas menengah |
+| Mutu visual | Tiap area lulus standar visual dan Anda setujui |
+| Progres saat ganti mode | HP, posisi, musuh, quest, dan waktu sama persis |
+| Tes simulasi | 105 tes lama tetap lulus, ditambah tes baru |
+| Kecepatan Mode 3D | ≥ 60 fps di laptop ber-GPU terintegrasi, ≥ 30 fps di ponsel menengah |
 | Mode Glyph | Tidak lebih lambat dari sekarang |
 | Tata letak | Tidak ada elemen saling menutupi di 1280×720, 1366×768, 1920×1080, dan 390×844 |
-| Ukuran dist/ | ≤ 5 MB tanpa file ZIP (sekarang 3,2 MB) |
+| Ukuran unduhan | Game tanpa aset 3D ≤ 5 MB; aset 3D terpisah ≤ 20 MB |
 
-## Arah visual dari referensi
+Angka kecepatan dan ukuran adalah usulan; ubah bila tidak cocok.
 
-Arahnya dark fantasy: siluet berlapis, cahaya bara, dan HUD yang tipis. Referensi dipakai untuk suasana dan pola tata letak, bukan untuk disalin.
+## Standar visual dan gerbang mutu
 
-_image: Enam gambar referensi: portal game terang, situs Demon Awaken, lembar siluet senja, arena siluet, pertarungan bos 3D, dan HUD shooter di ponsel_
+Setiap hasil yang diajukan harus lolos semua baris gagal otomatis dan rapor
+visual dulu. Satu saja gagal berarti belum boleh diajukan.
 
-| Referensi Anda | Yang diambil | Diterapkan di |
+| Gagal otomatis | Syarat lulus |
+| --- | --- |
+| Tokoh atau musuh dari silinder, bola, kotak, atau kerucut | Model berkerangka dengan tekstur |
+| Pohon kerucut, batu polihedron polos, lentera kotak | Benda besar punya bentuk dan tekstur sendiri |
+| Gelap atau kabut menutupi bentuk yang kosong | Saat terang dinaikkan, bentuk dan tekstur tetap ada |
+| Benda bercahaya pecah jadi putih penuh | Bentuk tetap terbaca di dalam cahaya |
+| Tokoh diam kaku atau meluncur | Rekaman menunjukkan diam, jalan, lari, serang, kena, dan roboh |
+| Tokoh utama terlalu kecil di kamera main | Minimal seperlima tinggi layar di 1280×720 |
+| Teks debug atau HUD berupa kotak statistik | HUD bergaya game, debug disembunyikan |
+| Elemen saling menutupi atau teks terpotong | Bersih di 1280×720 dan 390×844 |
+
+Aturan tampilan Mode 3D:
+
+- **Gaya.** Dark fantasy Jepang yang bergaya, proporsi wajar. Bukan chibi,
+  bukan low-poly polos. 1A+ adalah contoh acuannya.
+- **Cahaya.** Bulan dingin sebagai cahaya utama, cahaya tepi di belakang
+  tokoh, lentera hangat, bayangan lembut, tone mapping ACES.
+- **Palet per area.** Lembah: biru malam dan merah maple. Benteng Kabut: abu
+  dingin dan oranye bara. Area bos: kontras paling tinggi.
+- **Kedalaman.** Tiga lapis: depan gelap, tengah tempat main, latar jauh
+  berkabut.
+- **Efek.** Bloom hanya pada benda bercahaya, bara melayang, vignette, koreksi
+  warna.
+
+Cara menilai:
+
+- **Rapor.** 10 kategori (0 sampai 3) dari `visual-scorecard.md` milik
+  `threejs-aaa-graphics-builder`, dibandingkan dengan tiga gambar
+  kalibrasinya. Lulus bila tiap kategori minimal 2 dan rata-rata minimal 2,3.
+- **Bukti.** Screenshot 1280×720 ukuran penuh dan rekaman gerak pendek dari
+  perangkat ber-GPU. Angka fps dari browser tanpa GPU tidak dipakai.
+- **Keputusan.** Skor agen hanya saringan; persetujuan Anda yang menentukan.
+
+## Sumber aset tanpa biaya
+
+Semua aset berasal dari sumber CC0 atau gratis tanpa kredit. Yang tidak ada
+di paket dibuat sendiri di Blender dari bahan yang sama, supaya gayanya
+seragam dengan 1A.
+
+| Sumber | Dipakai untuk | Biaya dan lisensi |
 | --- | --- | --- |
-| Portal game terang (biru-kuning) | Banner utama dengan satu tombol besar, kartu karakter berderet | Beranda, Pilih Petarung |
-| Situs "Demon Awaken" (merah-hitam-putih) | Judul tebal berukuran besar, blok warna tegas, kartu koleksi | Beranda, Jeda, layar menang dan gugur |
-| Lembar siluet senja (oranye, merah, biru tua) | Siluet gelap di depan langit berwarna, tiap tempat punya palet sendiri | Palet berbeda untuk lembah dan Benteng Kabut di 3D |
-| Arena siluet berlapis | Tiga lapis kedalaman: depan gelap, tengah, latar berkabut | Kabut dan latar jauh di 3D |
-| Pertarungan bos 3D | Cahaya bara hangat, bos menjulang, HP kiri atas, bar bos bawah | Suasana dan HUD pertarungan bos |
-| HUD shooter di ponsel | Joystick kiri, tombol bulat kanan, minimap kanan atas | HUD sentuh |
-| Portofolio GamePill | Grid kartu, tab filter, judul kapital tebal dengan label kategori | Pilih Petarung dan menu berkartu |
+| [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) dan [Modular Character Outfits Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Badan dasar semua tokoh manusia | Versi standar gratis, CC0 |
+| Quaternius Universal Animation Library [1](https://quaternius.itch.io/universal-animation-library) dan [2](https://quaternius.itch.io/universal-animation-library-2) | Diam, jalan, lari, serang, kena, roboh | Versi standar gratis, CC0 |
+| [Mixamo](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html) | Rig otomatis dan animasi tambahan | Gratis dengan akun Adobe; file mentah tidak boleh disebarkan |
+| [Poly Haven](https://polyhaven.com/license) | Tekstur tanah, batu, kayu, langit malam (HDRI), sebagian benda | CC0 |
+| [Blender](https://www.blender.org/) | Caping, jubah, baju zirah, torii, lentera, tembok benteng, ekspor GLB | Gratis, open source |
 
-Palet usulan, diputuskan lewat mockup di Tahap 1:
+Rencana aset per peran:
 
-| Peran | Warna | Kontras di atas dasar | Dipakai untuk |
-| --- | --- | --- | --- |
-| Dasar | #0E0C0D | — | Latar layar dan panel |
-| Teks | #F2EDE6 | 16,7:1 | Semua teks utama |
-| Bahaya | #C02B2B | 3,4:1 | Bar HP dan ikon saja, bukan teks kecil |
-| Aksi | #E8762C | 6,6:1 | Tombol utama dan fokus |
-| Emas | #E0B567 | 10,2:1 | Lentera, souls, kemajuan |
+| Peran | Jalur | Status |
+| --- | --- | --- |
+| Ronin | Model 1A, diperbaiki tangan dan pose | Ada |
+| Roh | Model 1A | Ada |
+| Biksu | Badan dasar + jubah, kasa, tongkat dibuat di Blender | Baru |
+| Kunoichi | Badan dasar ramping + pakaian ninja, dua tanto | Baru |
+| Gema | Model petarung yang dipilih dengan shader roh tembus pandang | Shader saja |
+| Pemanah roh | Model roh + busur dan animasi memanah | Varian |
+| Pedagang | Badan dasar + pakaian pedagang dan keranjang | Baru |
+| Ash Guardian | Badan dasar diperbesar + zirah abu, retakan bara (emisi) | Baru, bos |
+| Daimyo | Badan dasar + zirah samurai lengkap, kabuto | Baru, bos |
+| Lembah | Bahan 1A diperluas: maple, pinus, batu, sungai, kolam, torii, lentera | Sebagian ada |
+| Benteng Kabut | Set tembok, gerbang, menara, dan obor modular dari Blender, mengikuti letak di `world.ts` | Baru |
 
-Dari halaman GamePill hanya teks dan susunannya yang dibaca. Warna dan gaya visualnya belum dilihat.
+Aturan aset:
 
-## Pendekatan yang dipertimbangkan
-
-Yang disarankan adalah A: penggambar 3D kedua dengan badan yang dibentuk lewat kode. Itu perubahan terkecil yang tetap memberi dua mode penuh.
-
-| Pendekatan | Isinya | Untung | Rugi |
-| --- | --- | --- | --- |
-| A. Penggambar kedua, badan dari kode (disarankan) | Simulasi sama; bentuk dasar ditempel pada kerangka 16 sendi | Aturan, gerak, dan waktu serang bisa sama; tanpa urusan lisensi aset | Tampilan bergaya low-poly, bukan realistis |
-| B. Model GLB berkerangka | Model dari paket CC0 atau buatan AI, lalu dianimasikan | Lebih detail | Perlu rigging dan penyelarasan waktu serang; file membesar; lisensi harus dicatat |
-| C. 2.5D tampak samping | Siluet berlapis seperti referensi arena | Paling mirip gambar siluet | Kamera dan cara bergerak berubah, jadi bukan 3D dari game yang sama |
-
-B bisa menyusul untuk petarung dan bos setelah A lolos uji kecepatan. C tidak disarankan.
+- Tiap model diputar di halaman uji dan Anda lihat sebelum dipasang.
+- Asal dan lisensi tiap aset dicatat di folder `licenses/` yang sudah ada.
+- File mentah Quaternius dan Mixamo disimpan di luar git; yang masuk repo
+  hanya GLB hasil olahan.
+- Layanan AI pembuat model berbayar kredit (Tripo, Meshy, Higgsfield) tidak
+  dipakai. Model AI open source yang dijalankan sendiri gratis tetapi butuh
+  GPU besar; belum saya cek di laptop Anda, jadi bukan jalur utama.
 
 ## Dua mode tampilan
 
-Pemain bisa berpindah antara Glyph dan 3D kapan saja, karena yang diganti hanya penggambarnya. Progres, musuh, dan waktu tetap berjalan sama.
+Yang diganti hanya penggambarnya, jadi progres, musuh, dan waktu tetap
+berjalan sama di kedua mode.
 
 | ID | Kebutuhan | Prioritas | Lulus bila |
 | --- | --- | --- | --- |
-| M-1 | Pilihan mode ada di Pengaturan, dari beranda maupun Jeda | P0 | Berlaku tanpa muat ulang halaman |
-| M-2 | Tombol T di keyboard untuk berpindah | P1 | Di tengah tarung, HP dan posisi musuh tetap sama |
-| M-3 | Mode tersimpan sebagai preferensi view3d, bawaannya Glyph | P0 | Tetap setelah halaman dibuka ulang |
-| M-4 | Format simpanan game tidak berubah | P0 | Simpanan v0.24.0 terbuka di kedua mode |
+| M-1 | Pilihan mode di Pengaturan, dari beranda maupun Jeda | P0 | Berlaku tanpa muat ulang halaman |
+| M-2 | Tombol T untuk berpindah | P1 | Di tengah tarung, HP dan posisi musuh tetap sama |
+| M-3 | Mode tersimpan sebagai preferensi `view3d`, bawaannya Glyph | P0 | Tetap setelah halaman dibuka ulang |
+| M-4 | Format simpanan tidak berubah | P0 | Simpanan v0.24.0 terbuka di kedua mode |
 | M-5 | Tanpa WebGL 2, opsi 3D nonaktif dengan alasan tertulis | P0 | Glyph cadangan Canvas 2D tetap jalan |
 | M-6 | Saat grafis terputus di 3D, pemain bisa pindah ke Glyph | P1 | Dialog "Grafis terputus" punya pilihan itu |
 | M-7 | Mode Lihat (V) jalan di kedua mode | P1 | Zoom dan geser bekerja |
 | M-8 | Latar beranda ikut mode: lukisan untuk Glyph, adegan untuk 3D | P2 | Latar berganti saat mode diganti |
+| M-9 | Aset 3D diunduh hanya saat Mode 3D dipilih, dengan layar muat | P0 | Membuka Glyph tidak mengunduh file GLB |
+| M-10 | File HTML offline tetap Glyph saja; 3D di versi yang di-hosting | P0 | Di HTML offline, opsi 3D nonaktif dengan alasan tertulis |
 
-P0 wajib untuk rilis, P1 diusahakan ikut, P2 boleh menyusul.
+P0 wajib untuk rilis, P1 diusahakan ikut, P2 boleh menyusul. M-10 ada karena
+file HTML offline tidak bisa memuat file GLB dari disk.
 
 ## UI semua layar
 
-Semua layar dirombak dengan satu sistem desain yang dipakai kedua mode. Yang berubah adalah HTML, CSS, dan teks menu di src/main.ts, tanpa framework baru.
+Semua layar dirombak dengan satu sistem desain untuk kedua mode, memakai
+render 3D dari 1A+ sebagai gambar utama. Yang berubah adalah HTML, CSS, dan
+teks menu di `src/main.ts`, tanpa framework baru.
 
-| Kelompok | Layar yang termasuk |
+| Kelompok | Layar |
 | --- | --- |
 | Masuk | Beranda, Lihat lembah, Pilih Petarung, konfirmasi "Mulai lagi?" |
-| Saat main | HUD, minimap, bar bos, petunjuk tombol, kontrol sentuh, toast, bar Mode Lihat |
-| Menu | Jeda, Latihan Gema, Pengaturan, Cara Bermain, Tas Ronin (termasuk boon), Peta, Prasasti |
+| Saat main | HUD, minimap, bar bos, petunjuk tombol, kontrol sentuh, toast, bar Mode Lihat, layar muat 3D |
+| Menu | Jeda, Latihan Gema, Pengaturan (termasuk pilihan mode), Cara Bermain, Tas Ronin dan boon, Peta, Prasasti |
 | Akhir dan gangguan | Benteng Kabut Runtuh, Ronin Gugur, "Ulang checkpoint?", "Ke menu utama?", "Grafis terputus" |
+
+| Referensi Anda | Yang diambil | Diterapkan di |
+| --- | --- | --- |
+| Portal game terang dan [GamePill](https://gamepill.com/portfolio/) | Banner utama dengan satu tombol besar, kartu berderet, tab filter | Beranda, Pilih Petarung |
+| Situs "Demon Awaken" | Judul besar dan tebal, blok warna tegas | Beranda, Jeda, menang dan gugur |
+| Lembar siluet senja | Siluet gelap di depan langit berwarna | Latar beranda dan layar muat |
+| Pertarungan bos 3D | HP kiri atas, bar bos bawah tengah | HUD pertarungan |
+| HUD shooter di ponsel | Joystick kiri, tombol bulat kanan, minimap kanan atas | HUD sentuh |
 
 Aturan sistem desain:
 
-- Warna, ukuran huruf, jarak, dan sudut berasal dari variabel CSS di satu tempat. ui.css sekarang belum punya sistem token warna.
-- Huruf tetap Cinzel untuk judul dan IBM Plex Mono untuk angka serta label.
-- Susunan HUD: HP kiri atas, bar bos bawah tengah, aksi kanan bawah, minimap kanan atas. Posisinya sama di kedua mode.
-- Kontrol sentuh minimal 44 px dan teks minimal 12 px, seperti sekarang.
-- Kontras teks minimal 4,5:1, fokus keyboard terlihat, dan pengaturan "kurangi gerak" dihormati.
-- Bahasa antarmuka tetap Indonesia. Cara Bermain mencantumkan tombol T.
+- Warna, ukuran huruf, jarak, dan sudut dari variabel CSS di satu tempat.
+- Judul Cinzel, angka dan label IBM Plex Mono (dipakai hemat).
+- Beranda: render 3D selebar layar, judul besar, satu tombol utama.
+- Kartu petarung: potret besar dari model 3D, bukan ikon glyph.
+- Panel bertekstur dan berlapis (kertas, tinta, bingkai), bukan kotak gelap
+  rata.
+- HUD: HP kiri atas, bar bos bawah tengah, aksi kanan bawah, minimap kanan
+  atas, sama di kedua mode.
+- Teks isi minimal 14 px di desktop dan 12 px di ponsel; kontrol sentuh
+  minimal 44 px.
+- Kontras teks minimal 4,5:1, fokus keyboard terlihat, "kurangi gerak"
+  dihormati.
+- Bahasa tetap Indonesia; Cara Bermain mencantumkan tombol T.
 
-Bagian ini lulus bila tangkapan layar di empat ukuran tidak menunjukkan elemen saling menutupi. Itu termasuk tombol Gema yang kini menutupi "WASD" di 1280×720.
+| Palet usulan | Warna | Dipakai untuk |
+| --- | --- | --- |
+| Dasar | #0E0C0D | Latar layar dan panel |
+| Teks | #F2EDE6 | Teks utama (kontras 16,7:1) |
+| Merah torii | #C02B2B | Bar HP dan ikon, bukan teks kecil |
+| Aksi | #E8762C | Tombol utama dan fokus |
+| Emas lentera | #E0B567 | Souls, kemajuan |
+
+Lulus bila tangkapan layar di empat ukuran bersih, termasuk tombol Gema yang
+kini menutupi "WASD" di 1280×720.
 
 ## Mode 3D
 
-Mode 3D menampilkan dunia dan pertarungan yang sama lewat kamera perspektif. Informasi yang terbaca di Glyph harus terbaca juga di 3D.
+Mode 3D menampilkan dunia dan pertarungan yang sama lewat kamera perspektif.
+Semua yang terbaca di Glyph harus terbaca juga di 3D.
 
 | ID | Kebutuhan | Prioritas | Lulus bila |
 | --- | --- | --- | --- |
-| D-1 | Kamera mengikuti petarung, menunduk sekitar 30°, utara di atas layar | P0 | WASD bergerak searah layar seperti sekarang |
-| D-2 | Tanah dari height(), dengan jalan, sungai kecil, kolam, rumput, benda, lentera, prasasti, dan benteng | P0 | Letak benda dan tabrakan sama dengan Glyph |
-| D-3 | Enam peran di kerangka yang ada: petarung, Gema, roh, Ash Guardian, pemanah, Daimyo | P0 | Tiap peran dikenali dari siluetnya |
-| D-4 | Senjata tiga petarung: katana, tongkat, dua tanto | P0 | Panjang senjata sesuai jangkauan di simulasi |
-| D-5 | Tanda di tanah dari marks.ts (6 jenis, termasuk peringatan serangan) | P0 | Bentuk dan waktunya sama dengan Glyph |
-| D-6 | Efek tebasan, kena, empat elemen, panah, dan guncangan kamera | P0 | Daftar periksa paritas dengan Glyph terpenuhi |
-| D-7 | Tokoh roboh memakai ragdoll yang sudah ada | P1 | Tubuh jatuh, tidak langsung hilang |
-| D-8 | Suasana senja: kabut, cahaya lentera, percikan bara | P1 | Anda setujui lewat tangkapan layar |
-| D-9 | Bloom dan vignette, mati pada kualitas rendah | P1 | Target kecepatan tetap tercapai |
-| D-10 | Kamera membingkai bos saat Ash Guardian atau Daimyo aktif | P2 | Bos dan petarung selalu terlihat |
+| D-1 | Kamera perspektif mengikuti petarung, dekat seperti 1A+, utara tetap di atas | P0 | WASD bergerak searah layar; Ronin minimal seperlima tinggi layar |
+| D-2 | Tanah bertekstur dari `height()`: jalan, sungai kecil, kolam, rumput, pohon, torii, lentera | P0 | Letak benda dan tabrakan sama dengan Glyph |
+| D-3 | Benteng Kabut dari set modular Blender, mengikuti `world.ts` dan `fortress.ts` | P0 | Gerbang, tembok, dan jalur sama dengan Glyph |
+| D-4 | Semua peran (petarung, Gema, roh, pemanah roh, pedagang, Ash Guardian, Daimyo) sebagai model berkerangka | P0 | Tiap peran dikenali dari siluetnya |
+| D-5 | Senjata: katana, tongkat, dua tanto, busur roh | P0 | Panjang senjata sesuai jangkauan di simulasi |
+| D-6 | Animasi diam, jalan, lari, serang, Gema, kena, roboh untuk tiap peran | P0 | Rekaman menunjukkan semuanya tanpa meluncur |
+| D-7 | Waktu ayunan animasi mengikuti jendela serang simulasi | P0 | Kena terjadi saat senjata terlihat mengenai; angka keseimbangan tetap |
+| D-8 | Tanda tanah dari `marks.ts` (6 jenis, termasuk peringatan serangan) | P0 | Bentuk dan waktunya sama dengan Glyph |
+| D-9 | Efek tebasan, kena, empat elemen, panah, guncangan kamera | P0 | Daftar paritas dengan Glyph terpenuhi |
+| D-10 | Suasana per area: cahaya tepi, kabut berlapis, lentera, bara | P0 | Anda setujui lewat screenshot tiap area |
+| D-11 | Bloom, vignette, koreksi warna; mati di kualitas rendah | P1 | Target kecepatan tetap tercapai |
+| D-12 | Bar HP, tanda "!", dan angka kerusakan menempel di atas tokoh | P0 | Posisi benar di kamera perspektif |
+| D-13 | Kamera membingkai bos saat Ash Guardian atau Daimyo aktif | P1 | Bos dan petarung selalu terlihat |
+| D-14 | Ragdoll tambahan setelah animasi roboh | P2 | Tubuh jatuh wajar, tidak tembus tanah |
 
-## Arsitektur teknis dan aset
+## Arsitektur teknis
 
-Mode 3D hidup di folder baru src/view3d/ dan dipanggil dengan cara yang sama seperti Scene. game.ts, world.ts, dan skeleton.ts tidak disentuh.
+Mode 3D hidup di folder baru `src/view3d/` dan dipanggil dengan cara yang
+sama seperti `Scene`. Simulasi dan data dunia tidak disentuh; yang dibagi
+bersama hanya keadaan gerak tiap tokoh.
 
-_embedded content: Arsitektur dua mode: 1 simulasi, 2 penggambar_
+Satu simulasi dipakai dua penggambar:
+
+- Dipakai kedua mode: aturan main (tetap: `game.ts`, langkah 60 Hz), data
+  dunia (tetap: `world.ts`, `fortress.ts`), keadaan gerak (dipindah dari
+  `scene.ts` ke modul bersama).
+- `main.ts` (diubah) memilih penggambar (`view3d`) dan memakai UI HTML dan CSS
+  baru (satu sistem desain, dua mode).
+- Mode Glyph (tampilan tetap): `scene.ts`, `skeleton.ts`, kamera ortografis,
+  gambar huruf.
+- Mode 3D (baru): `src/view3d/`, GLB, AnimationMixer, bloom; aset 3D terpisah
+  (GLB dan tekstur WebP, dimuat per area).
+- `fx.ts` (diubah): bar HP, tanda !, angka; skala per titik dari penggambar.
+
+Penggambar aktif dipilih oleh `main.ts`; Glyph tetap memakai kerangka 16
+sendi, sedangkan Mode 3D memetakan keadaan gerak ke klip animasi.
 
 Perubahan pada kode lama:
 
-- src/main.ts memilih penggambar dari preferensi. Antarmukanya mengikuti yang sudah dipanggil: render, resize, quality, sharpen, addTrauma, mark, dan beberapa properti.
-- src/scene.ts kini juga menerjemahkan keadaan game menjadi pose (Motion). Pindahkan bagian itu ke modul bersama tanpa mengubah tampilan Glyph, supaya kedua penggambar bergerak sama.
+- `src/main.ts` memilih penggambar dari preferensi. Antarmukanya mengikuti
+  yang sudah dipanggil: render, resize, quality, sharpen, addTrauma, mark.
+- Penerjemah keadaan game ke pose (Motion) pindah dari `scene.ts` ke modul
+  bersama, tanpa mengubah tampilan Glyph.
 - Tiap mode punya canvas sendiri, supaya konteks grafisnya tidak bentrok.
-- Zoom dan geser Mode Lihat memakai depth dan sinT milik kamera ortografis. Hitungan itu pindah ke masing-masing penggambar.
-- src/fx.ts mengandaikan satu skala untuk seluruh layar. Ganti dengan skala per titik, lalu pakai ulang untuk bar HP, tanda "!", dan angka.
-- Bayangan, busur tebasan, kabut, dan tanda tanah digambar langsung di 3D.
-- view3d cukup ditambahkan di src/preferences.ts; preferensi lama tetap terbaca.
+- Zoom dan geser Mode Lihat pindah ke masing-masing penggambar.
+- `src/fx.ts` memakai skala per titik, supaya bar HP dan angka benar di
+  kamera perspektif.
+- `view3d` ditambahkan di `src/preferences.ts`; preferensi lama tetap
+  terbaca.
 
-Aset dan dependensi:
-
-- Tidak ada dependensi npm baru. Bloom memakai modul post-processing bawaan paket three 0.180.
-- Tahap awal tanpa file model atau tekstur unduhan.
-- Bila kelak memakai model, catat lisensinya di assets/LICENSES.md. Aset Kenney berlisensi CC0 tanpa wajib kredit.
+Dependensi: tidak ada dependensi runtime baru. Dari three 0.180 dipakai
+GLTFLoader, SkeletonUtils, AnimationMixer, dan EffectComposer. Model dikompres
+(meshopt, tekstur WebP) dengan alat gratis saat build.
 
 ## Performa, aksesibilitas, dan pengujian
 
-Kecepatan harus diukur di perangkat sungguhan, karena 105 tes yang ada menguji aturan main, bukan gambar. Angka berikut adalah anggaran usulan.
+Kecepatan harus diukur di perangkat sungguhan, karena 105 tes yang ada
+menguji aturan main, bukan gambar. Anggaran di bawah adalah usulan.
 
 | Anggaran Mode 3D | Batas |
 | --- | --- |
 | Kecepatan | ≥ 60 fps di GPU terintegrasi, ≥ 30 fps di ponsel menengah |
 | Draw call per frame | ≤ 150 |
-| Segitiga per frame | ≤ 200 ribu |
+| Segitiga per frame | ≤ 300 ribu |
 | Lampu berbayangan | 1 (bulan), peta bayangan 1024 px |
+| Ukuran tekstur | ≤ 1024 px; 2048 px hanya untuk petarung dan bos |
 | Resolusi | Rasio piksel ≤ 2, turun otomatis sampai 60% seperti sekarang |
-| Ukuran dist/ | ≤ 5 MB tanpa file ZIP |
+| Aset 3D | ≤ 20 MB, dimuat per area (lembah dulu, benteng saat mendekat) |
 
 Kualitas rendah mematikan bloom, bayangan, dan rumput rapat.
 
-Cara uji:
+Cara uji di tiap tahap:
 
-- npm run check, npm test, npm run build, dan python3 -I release.py lulus di tiap tahap.
-- Tes baru untuk preferensi view3d dan hitungan project() di 3D.
-- Uji asap di browser tanpa layar: mulai permainan di kedua mode tanpa error halaman.
-- Tangkapan layar kedua mode di 1280×720, 1366×768, 1920×1080, dan 390×844.
+- `npm run check`, `npm test`, `npm run build`, dan `python3 -I release.py`
+  lulus.
+- Tes baru untuk preferensi `view3d`, peta keadaan gerak ke klip animasi, dan
+  `project()` di 3D.
+- Uji asap di browser tanpa layar: mulai permainan di kedua mode tanpa error
+  halaman.
+- Screenshot kedua mode di 1280×720, 1366×768, 1920×1080, dan 390×844.
+- Rekaman gerak di laptop Anda (ThinkPad, RTX A1000) dan satu ponsel.
 - Main sampai tamat di kedua mode sebelum rilis.
-- Ukur fps di GPU terintegrasi dan di satu ponsel. GPU diskrit bisa menutupi masalah.
 
-Aksesibilitas: elemen dibedakan lewat nama atau ikon, bukan warna saja. "Kurangi gerak" mematikan guncangan kamera dan partikel berat.
+Aksesibilitas: elemen dibedakan lewat nama atau ikon, bukan warna saja.
+"Kurangi gerak" mematikan guncangan kamera dan partikel berat.
 
-## Skill yang dibutuhkan
+## Skill gratis tanpa kredit
 
-Pasang 17 skill dari dua repo berlisensi MIT. Tidak satu pun dari 17 itu memerlukan kunci API.
+Semua skill di sini gratis berlisensi MIT dan tidak memerlukan kunci API atau
+kredit. Tiap skill wajib meninggalkan bukti; tanpa bukti, skill itu dianggap
+tidak dipakai.
 
-Paket 1: cloudai-x/threejs-skills punya 5.285 bintang dan diperbarui 19 Oktober 2026. Isinya dokumen saja, tanpa skrip.
+### Paket game three.js (wajib)
 
-| Skill | Dipakai untuk | Tahap |
+Dari [majidmanzarpour/threejs-game-skills](https://github.com/majidmanzarpour/threejs-game-skills)
+(3.804 bintang, commit terakhir 10 Desember 2026).
+
+| Skill | Dipakai saat | Bukti |
 | --- | --- | --- |
-| threejs-fundamentals | Adegan, kamera perspektif, loop gambar | 1, 3 |
-| threejs-geometry | Tanah, badan tokoh, rumput instanced | 1, 3, 4 |
-| threejs-materials | Bahan toon atau standar | 1, 3, 4 |
-| threejs-lighting | Cahaya senja, lentera, bayangan | 1, 3, 5 |
-| threejs-textures | Tekstur buatan kode, sprite partikel | 4, 5 |
-| threejs-animation | Gerak prosedural dari kerangka | 4 |
-| threejs-interaction | Kamera dan Mode Lihat | 3 |
-| threejs-shaders | Tanda serangan, efek elemen | 4 |
-| threejs-postprocessing | Bloom dan vignette | 5 |
-| threejs-performance | Draw call, instancing, pengukuran | 3 sampai 5 |
-| threejs-loaders | Memuat model GLB | Opsional |
-| threejs-asset-pipeline | Memperkecil model GLB | Opsional |
+| `threejs-game-director` | Awal tiap sesi | Rencana fase dan `artifacts/game-progress.md` |
+| `threejs-aaa-graphics-builder` | Sebelum dan sesudah tiap perubahan visual | Skor 10 kategori dengan screenshot |
+| `threejs-aaa-vfx-builder` | Tebasan, elemen, panah, efek bos | Rekaman: ancang-ancang, kena, sisa efek |
+| `threejs-game-ui-designer` | Mockup dan kode UI | Screenshot di 1280×720 dan 390×844 |
+| `threejs-gameplay-systems` | Kamera dan rasa pukulan (hitstop, guncangan) | Rekaman; simulasi tidak ditulis ulang |
+| `threejs-qa-release` | Sebelum mengajukan hasil | Angka dari `inspect-threejs-canvas.mjs` dan daftar cek |
+| `threejs-debug-profiler` | Layar kosong, tampilan rusak, fps turun | Angka draw call dan segitiga |
 
-Skill ke-13, threejs-react-three-fiber, dilewati karena proyek ini tanpa React.
+Tiga skill lain di paket yang sama (`threejs-3d-generator`,
+`threejs-image-generator`, `threejs-audio-generator`) memakai layanan berbayar
+kredit, jadi tidak dipasang. Direktur sendiri menyatakan pekerjaan tanpa
+layanan luar tidak perlu memeriksa kunci.
 
-Paket 2: majidmanzarpour/threejs-game-skills punya 3.804 bintang dan diperbarui 10 Desember 2026.
+### Rujukan API three.js (wajib)
 
-| Skill | Dipakai untuk | Tahap |
-| --- | --- | --- |
-| threejs-game-ui-designer | HUD, menu, kontrol sentuh | 1, 2 |
-| threejs-aaa-graphics-builder | Badan dan dunia dari kode, cahaya | 3, 4, 5 |
-| threejs-aaa-vfx-builder | Tebasan, elemen, efek bos | 4, 5 |
-| threejs-debug-profiler | Layar kosong, bloom rusak, performa | Semua |
-| threejs-qa-release | Uji main, responsif, rilis | 5 |
+Dari [cloudai-x/threejs-skills](https://github.com/cloudai-x/threejs-skills)
+(5.285 bintang). Isinya dokumen saja, dipasang 12 karena Anda meminta seluruh
+asset skill three.js.
 
-Tiga skill pembuat model, gambar, dan audio di paket ini butuh kunci API Tripo, Gemini, atau ElevenLabs, jadi dilewati.
+| Skill | Dipakai untuk |
+| --- | --- |
+| threejs-fundamentals | Adegan, kamera, loop gambar |
+| threejs-loaders | Memuat GLB |
+| threejs-asset-pipeline | Memperkecil model dan tekstur |
+| threejs-materials | Bahan PBR atau toon |
+| threejs-lighting | Bulan, cahaya tepi, lentera, bayangan |
+| threejs-textures | Tanah, rumput, daun, partikel |
+| threejs-animation | AnimationMixer dan perpindahan klip |
+| threejs-postprocessing | Bloom, vignette, koreksi warna |
+| threejs-geometry | Tanah dan rumput instanced |
+| threejs-interaction | Kamera dan Mode Lihat |
+| threejs-shaders | Tanda serangan, efek elemen, shader Gema |
+| threejs-performance | Draw call, instancing, pengukuran |
 
-Sudah tersedia di akun Claude ini: ponytail, find-skills, superpowers (rencana, TDD, debugging, verifikasi), frontend-design, dan design:accessibility-review. Bila kamera 3D sulit disetel, tambahkan camera-systems (26,5 ribu pemasangan).
+### Blender (untuk membuat model baru)
 
-Jalankan di folder akar repo. Kedua perintah sudah dicoba di folder kosong dan memasang 12 serta 5 skill.
+Dari [roble3/cc-blender-skill](https://github.com/roble3/cc-blender-skill)
+(sekitar 7.200 pemasangan untuk `blender-modeling`). Skill ini menjalankan
+Blender di komputer Anda lewat [Blender Lab MCP](https://www.blender.org/lab/mcp-server/)
+resmi (perlu Blender 5.1 ke atas), jadi gratis. Alat Hyper3D dan Hunyuan di
+MCP versi lain bisa meminta kredit; jangan dipakai.
 
-```sh
+| Skill | Dipakai untuk |
+| --- | --- |
+| text-to-blender | Pintu masuk dan pengaturan MCP |
+| blender-modeling | Caping, zirah, kabuto, senjata, tembok benteng |
+| blender-materials dan blender-uv-texturing | Bahan dan tekstur |
+| blender-animation | Animasi tambahan yang tidak ada di pustaka |
+| blender-export | Ekspor GLB untuk three.js |
+| animation-quality-gate | Cek animasi sebelum dipakai |
+
+### Sudah ada di akun Claude Anda
+
+`ponytail`, `superpowers` (writing-plans, test-driven-development,
+systematic-debugging, verification-before-completion), `frontend-design`, dan
+`design:accessibility-review`.
+
+### Perintah pasang
+
+Jalankan di folder akar repo. Ketiganya sudah dicoba di folder kosong pada 16
+Desember dan memasang 12, 7, dan 7 skill.
+
+```bash
 npx skills add cloudai-x/threejs-skills -a claude-code -s threejs-fundamentals threejs-geometry threejs-materials threejs-lighting threejs-textures threejs-animation threejs-interaction threejs-shaders threejs-postprocessing threejs-performance threejs-loaders threejs-asset-pipeline -y
+
+npx skills add majidmanzarpour/threejs-game-skills -a claude-code -s threejs-game-director threejs-aaa-graphics-builder threejs-aaa-vfx-builder threejs-game-ui-designer threejs-gameplay-systems threejs-qa-release threejs-debug-profiler -y
+
+npx skills add roble3/cc-blender-skill -a claude-code -s text-to-blender blender-modeling blender-materials blender-uv-texturing blender-animation blender-export animation-quality-gate -y
 ```
 
-```sh
-npx skills add majidmanzarpour/threejs-game-skills -a claude-code -s threejs-game-ui-designer threejs-aaa-graphics-builder threejs-aaa-vfx-builder threejs-debug-profiler threejs-qa-release -y
-```
-
-Skill pihak ketiga adalah instruksi yang akan diikuti agen. Baca SKILL.md-nya sebelum dipakai.
+Skill pihak ketiga dijalankan dengan izin penuh agen. Baca SKILL.md-nya
+sebelum dipakai.
 
 ## Tahapan dan kriteria selesai
 
-Kerja dibagi dari Tahap 0 sampai 5, dan tiap tahap berakhir dengan bukti yang Anda periksa sebelum lanjut. Branch kerja baru dibuat dari claude/chapter-i-polish.
+Ada sembilan tahap, masing-masing berhenti di gerbang persetujuan Anda.
+Branch kerja dibuat dari `claude/chapter-i-polish` (atau branch 1A, setelah
+di-push).
 
-| Tahap | Isi | Selesai bila |
-| --- | --- | --- |
-| 0. Rapikan repo | Perbarui Forsaken-World.html ke v0.24.0, perbaiki tumpang tindih di 1280×720, keluarkan video dari repo, satukan folder milestones, gabungkan ke main | main berisi versi terbaru dan 105 tes lulus |
-| 1. Contoh visual | Token desain; mockup Beranda, HUD, dan Jeda; prototipe 3D kecil (satu petak tanah, Ronin, satu roh) | Anda menyetujui mockup dan prototipe |
-| 2. UI baru | Semua layar di bagian UI | Tangkapan layar di empat ukuran bersih |
-| 3. Dua mode dan dunia 3D | Pisahkan penghitung pose dari scene.ts; M-1 sampai M-7, D-1, D-2 | Bisa berjalan sampai lokasi bos di 3D; Glyph tidak berubah |
-| 4. Tokoh dan tarung 3D | D-3 sampai D-7 | Game bisa ditamatkan di 3D |
-| 5. Suasana dan rilis | D-8 sampai D-10, M-8, performa, uji ponsel | Semua ukuran berhasil tercapai |
+1. **Tahap 0. Rapikan repo.**
+   - Isi: push kode 1A ke GitHub; perbarui Forsaken-World.html dari v0.5.3 ke
+     v0.24.0; perbaiki tombol Gema yang menutupi "WASD" di 1280×720;
+     keluarkan video 19,8 MB; satukan folder `Milestones/` dan `milestones/`.
+   - Gerbang: tes lulus. Menghapus file dan menggabungkan ke `main` menunggu
+     persetujuan Anda.
+2. **Tahap 1A+. Perbaiki sudut pamer.**
+   - Isi: tujuh perbaikan di bagian Hasil Tahap 1A.
+   - Gerbang: lulus standar visual dan Anda setujui.
+3. **Tahap 1B. Mockup UI versi 2.**
+   - Isi: Beranda, Pilih Petarung, HUD, Jeda, dan tampilan ponsel, memakai
+     render dari 1A+.
+   - Gerbang: Anda setujui mockupnya.
+4. **Tahap 2. UI baru di game.**
+   - Isi: semua layar di bagian UI, dikerjakan di Glyph dulu.
+   - Gerbang: screenshot empat ukuran bersih; Glyph tetap main normal.
+5. **Tahap 3. Pengalih mode dan kerangka 3D.**
+   - Isi: pisahkan penghitung pose dari `scene.ts`; M-1 sampai M-7, M-9,
+     M-10; pemuat aset dan layar muat.
+   - Gerbang: berpindah mode di tengah tarung tanpa beda HP atau posisi.
+6. **Tahap 4. Lembah 3D penuh.**
+   - Isi: D-1, D-2, D-8, D-10 untuk lembah.
+   - Gerbang: bisa berjalan dari awal sampai Ash Guardian; screenshot Anda
+     setujui.
+7. **Tahap 5. Tokoh dan tarung.**
+   - Isi: model Biksu, Kunoichi, pemanah roh, pedagang, Ash Guardian; D-4
+     sampai D-7, D-9, D-12.
+   - Gerbang: lembah bisa ditamatkan di 3D dengan ketiga petarung.
+8. **Tahap 6. Benteng Kabut dan Daimyo.**
+   - Isi: D-3, model Daimyo, D-13, suasana benteng.
+   - Gerbang: game bisa ditamatkan di 3D.
+9. **Tahap 7. Polesan dan rilis.**
+   - Isi: D-11, D-14, M-6, M-8, anggaran performa, uji ponsel, rilis.
+   - Gerbang: semua ukuran berhasil tercapai.
 
-Menghapus video dan menggabungkan ke main menunggu persetujuan Anda. Model GLB dan kamera bebas diputuskan setelah rilis.
+Bila sebuah gerbang visual dua kali ditolak, pilihannya: ganti aset dengan
+model buatan Blender, atau tunda area itu di 3D dan biarkan Glyph.
 
-## Risiko dan pertanyaan terbuka
+## Risiko dan pertanyaan
 
-Risiko terbesar: hasil 3D dari kode tidak semewah referensi bos yang Anda kirim. Karena itu prototipe kecil disetujui dulu di Tahap 1.
+Risiko terbesar: tokoh baru (terutama dua bos) tidak setara mutunya dengan
+Ronin di 1A. Penahannya adalah render putar dan gerbang visual sebelum model
+dipasang.
 
 | Risiko | Penanganan |
 | --- | --- |
-| Tampilan 3D terlalu sederhana | Nilai di prototipe Tahap 1; pakai model GLB bila ditolak |
-| Tiap fitur baru harus dikerjakan untuk dua mode | Aturan tetap di simulasi; daftar paritas untuk tiap fitur |
-| main.ts (1.224 baris) rusak saat UI dan pengalih mode diubah | Perubahan kecil per commit; uji asap tiap tahap |
-| Ponsel lambat | Pakai anggaran performa; ukur sejak Tahap 3 |
-| Skill pihak ketiga memuat instruksi yang tidak diinginkan | Baca SKILL.md dulu; jangan beri kunci API |
+| Tokoh baru tidak serasi gayanya dengan Ronin 1A | Semua dari badan dasar dan bahan yang sama; diuji berdampingan |
+| Pakaian Quaternius bergaya Eropa | Caping, jubah, dan zirah Jepang dibuat di Blender |
+| Blender MCP belum terpasang di komputer Anda | Tahap 1A+ sampai 4 bisa berjalan tanpa Blender; pasang sebelum Tahap 5 |
+| Aset memberatkan unduhan dan ponsel | Kompresi, muat per area, anggaran performa |
+| Lisensi Mixamo | File mentah di luar git; hanya GLB olahan yang di-commit |
+| Tiap fitur harus dikerjakan untuk dua mode | Aturan tetap di simulasi; daftar paritas per fitur |
+| `main.ts` (1.224 baris) rusak saat UI dan pengalih diubah | Perubahan kecil per commit; uji asap tiap tahap |
+| Skill menyuruh agen terus bekerja melewati gerbang | Prompt menegaskan berhenti di tiap gerbang |
+| Skill pihak ketiga memuat instruksi yang tidak diinginkan | Baca SKILL.md dulu; tidak ada kunci API yang diberikan |
 
 Pertanyaan untuk Anda. Bila tidak dijawab, jawaban bawaan yang dipakai.
 
-1. Apa lanjutan prompt setelah "sebelum aku"? Bawaan: tidak ada tambahan.
-2. Kamera 3D berarah tetap, atau bebas di belakang bahu seperti referensi bos? Bawaan: arah tetap.
-3. Tautan GamePill dimaksudkan untuk gaya halaman, atau mutu game 3D-nya? Bawaan: gaya tata letak kartu.
-4. Referensi situs game untuk menu dalam game saja, atau juga halaman promosi terpisah? Bawaan: dalam game saja.
-5. "Seluruh asset skill three js" berarti paket cloudai-x/threejs-skills? Bawaan: ya.
+1. 1A perlu diperbaiki dulu (1A+), atau dianggap lulus dan perbaikannya masuk
+   Tahap 4? Bawaan: perbaiki dulu.
+2. Apa lanjutan prompt asal setelah "sebelum aku"? Bawaan: tidak ada tambahan.
+3. File HTML offline cukup Glyph saja? Bawaan: ya.
+4. Anda bersedia memasang Blender 5.1 dan Blender Lab MCP di laptop? Bawaan:
+   ya, sebelum Tahap 5.
+5. Referensi situs game untuk menu dalam game saja, atau juga halaman
+   promosi? Bawaan: dalam game saja.
 
-## Prompt lanjutan siap tempel
+## Prompt lanjutan
 
-Unduh dokumen ini sebagai Markdown, simpan sebagai docs/PRD.md di repo, lalu tempel prompt ini di Claude Code.
-
-Lampirkan juga gambar referensi Anda di Claude Code, supaya agen melihat arah visualnya.
+Unduh dokumen ini sebagai Markdown, simpan sebagai `docs/PRD.md` di repo
+(ganti PRD lama), lalu tempel prompt ini di Claude Code. Lampirkan juga
+screenshot 1A dan gambar referensi Anda.
 
 ```text
 /ponytail
-Baca docs/PRD.md. Kerjakan Tahap 0 dan Tahap 1 saja, di branch baru dari claude/chapter-i-polish.
-Pasang skill dengan perintah di bagian "Skill yang dibutuhkan" bila belum ada, dan baca SKILL.md-nya.
-Pakai superpowers:writing-plans dan tunjukkan rencananya sebelum menulis kode.
-Jangan ubah aturan main, angka keseimbangan, atau format simpanan. Tanpa React.
-npm run check, npm test, dan npm run build harus lulus.
-Tanya saya sebelum menghapus file atau menggabungkan ke main.
-Akhiri Tahap 1 dengan tangkapan layar tiga mockup dan prototipe 3D, lalu tunggu persetujuan saya.
+Baca docs/PRD.md (versi 3). Kerjakan Tahap 0 dan Tahap 1A+ saja.
 
+Aturan tetap:
+- Tanpa layanan berbayar kredit. Jangan pasang atau jalankan threejs-3d-generator,
+  threejs-image-generator, threejs-audio-generator, dan jangan jalankan probe kunci API.
+- Dilarang membuat tokoh atau pohon dari Cylinder/Sphere/Box/ConeGeometry.
+- Jangan ubah aturan main, angka keseimbangan, atau format simpanan. Tanpa React.
+- npm run check, npm test, dan npm run build harus lulus.
+- Tanya saya sebelum menghapus file atau menggabungkan ke main.
+
+Langkah:
+1. Pasang skill dengan tiga perintah di bagian "Skill gratis tanpa kredit" bila belum ada.
+   Jalankan threejs-game-director, lalu threejs-aaa-graphics-builder.
+2. Tahap 0: push kode 1A ke branch baru, lalu kerjakan isi Tahap 0. Tunjukkan rencana hapus dan merge dulu.
+3. Tahap 1A+: perbaiki tujuh masalah di tabel "Hasil Tahap 1A", satu per satu.
+4. Nilai sendiri dengan visual-scorecard.md dan tabel gagal otomatis.
+   Perbaiki semua yang gagal atau kategori di bawah 2 sebelum menunjukkan ke saya.
+5. Tunjukkan: screenshot 1280x720 ukuran penuh (kamera main dan bidikan lebar),
+   render putar Ronin baru, rekaman gerak, skor per kategori, dan kelemahan yang masih ada.
+6. Berhenti dan tunggu persetujuan saya, walau skill menyuruh lanjut.
 ```
+
+Setelah 1A+ disetujui, prompt berikutnya cukup: "Lanjut Tahap 1B sesuai
+docs/PRD.md, berhenti di gerbangnya." Begitu seterusnya untuk tiap tahap.

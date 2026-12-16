@@ -1200,3 +1200,55 @@ ishidoro, dan jalan setapak. Rincian ada di `artifacts/final-evidence.md`.
 
 **Yang belum diperiksa**: fps di GPU sungguhan dan ponsel. Kendali sentuh
 untuk sudut ini belum ada.
+
+### Tahap 1A+ PRD v3 · 16 Desember 2026
+
+Tujuh perbaikan dari tabel "Hasil Tahap 1A" di PRD v3 untuk sudut pamer 3D
+(`dist/showcase3d.html`). Rincian dan rapor ada di
+`artifacts/final-evidence.md`.
+
+**Yang diperiksa**
+
+- `npm run check` bersih, Prettier bersih, `npm test` 116 tes lulus.
+  Sebelumnya 115; yang baru adalah tes campuran klip di
+  `tests/actors.test.ts`. `npm run build` bersih.
+- Sepuluh tangkapan dengan SwiftShader, tanpa galat:
+  - ukuran 1280×720 dan 390×844;
+  - 112–120 draw call dan 282–295 ribu segitiga (`?q=low`: 73 dan 186 ribu);
+  - Ronin 37–39% tinggi layar di kamera main, diukur dari verteks berpose;
+  - entropi 6,3–7,1, tepi 0,49–0,62, kontras 67–94;
+  - petak polos terbesar ≤ 6,9%, sel nyaris hitam ≤ 2,4%;
+  - piksel putih penuh 0% saat kontak.
+- HUD di 1280×720, 1366×768, 1920×1080, dan 390×844: tanpa tumpang tindih,
+  tanpa teks terpotong. Huruf terkecil 14 px di desktop dan 12 px di
+  ponsel. Transisi CSS dimatikan saat cek supaya keadaan akhir yang diukur.
+- Main lewat input berskrip pada 60 Hz:
+  - diam, jalan, lari, siaga;
+  - kena cakar: Ronin terhuyung;
+  - tiga tebasan: roh terlempar dan bangun dua kali, lalu rebah dan larut;
+  - Mode Lihat dan zoom.
+  Rekaman 30 fps disambung dengan rol klip Ronin di meja putar (diam,
+  jalan, lari, serang, kena, roboh).
+
+**Cacat yang ditemukan dan diperbaiki**
+
+- Daun maple tampak lavender di sisi yang terkena cahaya bulan dan cahaya
+  tepi. Penyebabnya kilau spekular kartu daun pada sudut miring. Material
+  daun diganti Lambert yang matte.
+- Klip yang sama muncul dua kali dalam crossfade, misalnya roh kena lagi
+  saat masih terlempar. Entri terakhir menimpa bobot yang pertama, sehingga
+  tokoh jatuh ke pose bind dan berdiri kaku. Kini bobotnya dijumlahkan. Bug
+  ini sudah ada sejak 1A.
+- Roh yang terlempar rebah, lalu melompat berdiri dalam 0,2 s. Kini ia
+  bangun dengan klip LayToIdle.
+- Di 390×844, pelat yūrei menimpa nama tempat. Di layar sempit pelat
+  dipindah ke kanan atas.
+- Cek HUD lama melewatkan pelat yang sedang transisi (opasitas mendekati
+  0 di SwiftShader). Kini transisi dimatikan saat cek.
+
+**Yang belum diperiksa**
+
+- fps di GPU sungguhan dan di ponsel sungguhan. Kendali sentuh belum ada.
+- `python3 -I release.py` tidak dijalankan pada tahap ini.
+- `dist/` tanpa aset 3D 5,11 MB, 0,11 MB di atas batas desimal. Selisih
+  ini hilang jika `prototype3d.js` yang usang dihapus (menunggu izin).

@@ -34,6 +34,8 @@ export interface Actor {
    * gone (0..1) dissolves the whole figure.
    */
   tick(t: number, flash?: number, gone?: number): void;
+  /** 0 calm (sword sheathed), 1 on guard (Ronin only). */
+  stance?: (w: number) => void;
   /** Blade tip and guard in world space (Ronin only). */
   blade?: (tip: T.Vector3, guard: T.Vector3) => void;
   /** Point light that travels with the figure, if any. */
@@ -160,11 +162,11 @@ function cloth(
   return m;
 }
 
-/** Bone groups of the body by name, for painting skin, gloves and tabi. */
+/** Colours the body by its strongest bone (skin, tekko, tabi). */
 function paint(
   mesh: T.SkinnedMesh,
   bones: T.Bone[],
-  tone: Record<"head" | "hand" | "foot" | "rest", number>,
+  tone: (bone: string) => number,
 ) {
   const g = mesh.geometry,
     si = g.attributes.skinIndex,
@@ -175,18 +177,14 @@ function paint(
     let best = 0;
     for (let k = 1; k < 4; k++)
       if (sw.getComponent(v, k) > sw.getComponent(v, best)) best = k;
-    const n = bones[si.getComponent(v, best)].name,
-      part = /hand|f_|thumb|index|middle|pinky|ring/i.test(n)
-        ? "hand"
-        : /foot|toe|ball/i.test(n)
-          ? "foot"
-          : /head|neck/i.test(n)
-            ? "head"
-            : "rest";
-    c.setHex(tone[part]).toArray(col, v * 3);
+    c.setHex(tone(bones[si.getComponent(v, best)].name)).toArray(col, v * 3);
   }
   g.setAttribute("color", new T.BufferAttribute(col, 3));
 }
+const isFinger = (n: string) => /f_|thumb|index|middle|pinky|ring/i.test(n),
+  isHand = (n: string) => /hand/i.test(n),
+  isFoot = (n: string) => /foot|toe|ball/i.test(n),
+  isHead = (n: string) => /head|neck/i.test(n);
 
 /** Float copy of a (possibly quantized) geometry, safe to transform. */
 function floats(src: T.BufferGeometry) {
@@ -240,7 +238,11 @@ function bodiesOf(root: T.Object3D) {
 }
 
 /** Clip control shared by both figures. */
-function driver(root: T.Group, clips: T.AnimationClip[], after?: () => void) {
+export function driver(
+  root: T.Group,
+  clips: T.AnimationClip[],
+  after?: () => void,
+) {
   const mixer = new T.AnimationMixer(root),
     map = new Map(clips.map((c) => [c.name, c])),
     actions = new Map(
@@ -253,12 +255,18 @@ function driver(root: T.Group, clips: T.AnimationClip[], after?: () => void) {
     );
   const pose = (parts: [string, number, number][]) => {
     for (const a of actions.values()) a.setEffectiveWeight(0);
+    // A clip listed twice (a crossfade into the same clip) adds its weights
+    // and plays at the time of its heavier entry; the last entry must not
+    // overwrite the first, or the figure drops to its bind pose.
+    const heaviest = new Map<string, number>();
     for (const [name, t, w] of parts) {
       const a = actions.get(name);
-      if (!a) continue;
-      const d = a.getClip().duration;
-      a.time = Math.min(Math.max(0, t), d - 1e-4);
-      a.setEffectiveWeight(w);
+      if (!a || !(w > 0)) continue;
+      if (w > (heaviest.get(name) ?? 0)) {
+        a.time = Math.min(Math.max(0, t), a.getClip().duration - 1e-4);
+        heaviest.set(name, w);
+      }
+      a.setEffectiveWeight(a.getEffectiveWeight() + w);
     }
     mixer.update(0);
     after?.();
@@ -313,12 +321,22 @@ export async function makeRonin(
     roughness: 0.78,
   });
   for (const b of bodies) {
-    paint(b, rig.skeleton.bones, {
-      head: 0x6b4a3a,
-      hand: 0x2a221d,
-      foot: 0x33333a,
-      rest: 0x1b1a1e,
-    });
+    // Bare fingers with darker knuckles, an indigo tekko over the back of
+    // the hand, dark tabi.
+    const knuckles = (b.material as T.Material).name === "M_Joints";
+    paint(b, rig.skeleton.bones, (n) =>
+      isFinger(n)
+        ? knuckles
+          ? 0x6e4d3e
+          : 0x9a735c
+        : isHand(n)
+          ? 0x262634
+          : isFoot(n)
+            ? 0x33333a
+            : isHead(n)
+              ? 0x7a5545
+              : 0x1b1a1e,
+    );
     trim(b, rig.skeleton.bones, /hand|f_|thumb|head|neck|foot|toe/i);
     b.material = skin;
     b.castShadow = b.receiveShadow = true;
@@ -403,6 +421,22 @@ export async function makeRonin(
     envMapIntensity: 1.6,
   });
   rig.wear(rigid(bg, rig.i("hand.R")), katana);
+  // Sheathed: only the hilt shows, out of the saya's mouth, edge up.
+  const hilt = floats(blade!.geometry).applyMatrix4(blade!.matrixWorld),
+    keep: number[] = [],
+    hp = hilt.attributes.position,
+    // The converted katana has no index: triangles are vertex triples.
+    hi =
+      hilt.index ??
+      new T.BufferAttribute(
+        Uint32Array.from({ length: hp.count }, (_, i) => i),
+        1,
+      );
+  for (let i = 0; i < hi.count; i += 3)
+    if ([0, 1, 2].every((k) => hp.getY(hi.getX(i + k)) < -22.5))
+      keep.push(hi.getX(i), hi.getX(i + 1), hi.getX(i + 2));
+  hilt.setIndex(keep);
+  hilt.scale(0.01, 0.01, 0.01);
   // Blade tip and guard in bind space, for the slash trail.
   const tipBind = new T.Vector3(grip.x, grip.y - 0.03, grip.z + 0.31 + 0.54),
     guardBind = new T.Vector3(grip.x, grip.y, grip.z + 0.31 - 0.2),
@@ -430,10 +464,26 @@ export async function makeRonin(
       new T.Vector3(0.262, 0.865, -0.47),
       new T.Vector3(0.27, 0.842, -0.56),
     ];
+  const into = path[1].clone().sub(path[0]).normalize(),
+    edge = new T.Vector3(0, 1, 0).addScaledVector(into, -into.y).normalize(),
+    side = new T.Vector3().crossVectors(into, edge);
+  hilt.applyMatrix4(
+    new T.Matrix4()
+      .makeBasis(side, into, edge)
+      .setPosition(path[0].clone().addScaledVector(into, 0.23)),
+  );
+  const sheathed = katana.clone();
+  rig.wear(rigid(hilt, hips), sheathed);
   rig.wear(tube(path, 0.0125, 0.0185, hips, 0, 0.965), lacquer);
   rig.wear(tube(path, 0.0142, 0.0205, hips, 0.955, 1), brass);
   rig.wear(tube(path, 0.0142, 0.0205, hips, 0, 0.03), brass);
-  rig.done();
+  const worn = rig.done(),
+    drawn = worn.get(katana)!,
+    held = worn.get(sheathed)!,
+    leftHand = rig.rested(/^DEF-(f_|thumb).*L$/),
+    rightHand = rig.rested(/^DEF-(f_|thumb).*R$/);
+  // 0 = calm (sword sheathed, hands loose), 1 = on guard (sword drawn).
+  let combat = 1;
 
   const clips = gltf.animations.map(
       (c) =>
@@ -443,13 +493,22 @@ export async function makeRonin(
           c.tracks.filter((t) => !t.name.endsWith(".scale")),
         ),
     ),
-    { map, pose } = driver(root, clips),
+    { map, pose } = driver(root, clips, () => {
+      // Loose fingers: the free hand always, the sword hand when calm.
+      for (const [b, q] of leftHand) b.quaternion.slerp(q, 0.55);
+      for (const [b, q] of rightHand) b.quaternion.slerp(q, 0.6 * (1 - combat));
+      for (const mesh of drawn) mesh.visible = combat >= 0.5;
+      for (const mesh of held) mesh.visible = combat < 0.5;
+    }),
     m = new T.Matrix4();
   return {
     root,
     clips: map,
     pose,
     tick: () => {},
+    stance: (w) => {
+      combat = w;
+    },
     blade: (tip, guard) => {
       // metres in the rest pose → bone → world, as skinning does it
       m.multiplyMatrices(hand.matrixWorld, handInv).multiply(bodyBind);
@@ -508,7 +567,7 @@ float vn(vec3 x) {
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
 \tfloat fres = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 2.4);
-\ttotalEmissiveRadiance += vec3(0.62, 0.85, 1.0) * (fres * ${rim.toFixed(2)} + edge * 2.2 + uFlash * (0.2 + fres * 1.4));`,
+\ttotalEmissiveRadiance += vec3(0.62, 0.85, 1.0) * (fres * ${rim.toFixed(2)} + edge * 1.2 + uFlash * (0.12 + fres * 0.6));`,
       );
   };
   m.customProgramCacheKey = () => "spectral" + fade.join() + rim;
@@ -544,7 +603,7 @@ void main() {
   float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
   float flick = 0.85 + 0.15 * sin(uTime * 3.1 + vY * 9.0);
   float fade = smoothstep(0.2, 0.75, vY);
-  gl_FragColor = vec4(vec3(0.45, 0.75, 1.0) * f * flick * fade * (0.9 + uFlash * 1.1) * (1.0 - uGone), 1.0);
+  gl_FragColor = vec4(vec3(0.45, 0.75, 1.0) * f * flick * fade * (0.5 + uFlash * 0.45) * (1.0 - uGone), 1.0);
 }`,
   });
 }
@@ -602,15 +661,16 @@ export async function makeYurei(
       new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
       u,
       fade,
-      1.1,
+      0.55,
     );
   for (const b of bodies) {
-    paint(b, rig.skeleton.bones, {
-      head: 0xb4c0cc,
-      hand: 0xb9c6d2,
-      foot: 0xb4c0cc,
-      rest: 0xa9b6c4,
-    });
+    paint(b, rig.skeleton.bones, (n) =>
+      isFinger(n) || isHand(n)
+        ? 0xb9c6d2
+        : isHead(n) || isFoot(n)
+          ? 0xb4c0cc
+          : 0xa9b6c4,
+    );
     trim(
       b,
       rig.skeleton.bones,
@@ -624,13 +684,13 @@ export async function makeYurei(
       cloth(tex, "rough_linen", 0xe4eaf0, { roughness: 0.9 }),
       u,
       fade,
-      0.9,
+      0.5,
     ),
     sash = spectral(
       cloth(tex, "rough_linen", 0xb9c2cc, { roughness: 0.9 }),
       u,
       fade,
-      0.6,
+      0.35,
     ),
     aura = auraMaterial(u),
     garments: T.BufferGeometry[] = [

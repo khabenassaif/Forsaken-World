@@ -1,6 +1,67 @@
-# Game progress — Forsaken World, PRD revisi 2
+# Game progress — Forsaken World, PRD v3
 
-## Intent and constraints
+## Tahap 1A+ (PRD v3, current)
+
+Intent: fix the seven problems in the PRD v3 table "Hasil Tahap 1A", one by
+one, score with visual-scorecard.md and the v3 automatic-failure table, then
+stop for approval. Same rules as before, plus: no paid-credit services (no
+threejs-3d/image/audio-generator, no key probe), text at least 14 px on
+desktop, main character at least 1/5 of the screen in the main camera,
+budgets ≤150 draw calls, ≤300k triangles, one 1024 px shadowed light,
+low quality without bloom, shadows and dense grass.
+
+Done:
+
+- Tahap 0: `claude/tahap-1a-plus` branched from the 1A commit and pushed;
+  PRD v3 in `docs/PRD.md`; deletion and merge plan written down (waits for
+  approval, nothing deleted or merged).
+- Fix 1, camera: main is a chase camera behind the Ronin (offset 2.0, 1.85,
+  7.2 m, FOV 42); the old main framing is `wide`, used by Mode Lihat (V,
+  wheel zoom 0.7-1.8, drag pan). `__fw.heroShare()` measures the Ronin from
+  every posed vertex: 37-39% of the screen height in main.
+- Fix 2, light: hemisphere 1.0, fill 0.85, rim 1.5 from behind, lighter fog
+  and sky, six glowing haze cards between the far tree rows; the moon's
+  1024 px shadow box (±9 m) follows the play.
+- Fix 3, glow: bloom 0.32/0.25/1.0, HDR guard clamp 4, spirit rim, robe and
+  aura emission halved, dimmer trail, spirit light 2.4 + 2 x flash.
+- Fix 4, ground: ground shader with moss, leaf litter under the momiji,
+  damp soil, worn path centre and dark edges, procedural fallen maple leaves
+  (two cell layers, no triangles); 40 pebbles on the path edges, 16 small
+  rocks; fewer grass instances to stay in the triangle budget.
+- Fix 5, maple: canvas leaf-card texture (46 toothed five-lobed leaves,
+  veins, crimson-to-orange gradients), matte Lambert with a little
+  translucency, warm per-tree tints.
+- Fix 6, HUD: text ≥14 px on desktop, key hints hidden on touch screens,
+  foe plate on the right on phones, Mode Lihat tag; no debug text.
+- Fix 7, Ronin: fingered hands with tekko, sheathed katana with hilt at the
+  left hip, calm Idle_Loop stance; Sword_Idle and the drawn blade when a
+  spirit is within 5.5 m or while attacking.
+- Motion: the claw lands (Ronin reels, Hit_Chest, no damage); a knocked-down
+  spirit gets up with LayToIdle (added to `roh.glb` from UAL 2, CC0); the
+  third cut leaves it down while it dissolves. Fixed a blend bug where a clip
+  listed twice in a crossfade dropped the figure to its bind pose
+  (`tests/actors.test.ts`).
+- `?q=low` quality; turntable draws on demand with `?still` and re-poses via
+  `__pose(clip, s, deg)` for clip reels.
+- Evidence in `artifacts/final-evidence.md`: 10 stills, motion recording
+  (live play plus clip reel), new Ronin turntable, metrics, scorecard 1.9 to
+  2.35, no automatic failure standing.
+
+Open:
+
+- No GPU device here: SwiftShader frame times are not 60 fps evidence.
+- `dist/` without 3D assets is 5.11 MB (4.87 MiB); removing the obsolete
+  `prototype3d.js` (in the deletion plan) brings it to 4.58 MB.
+- The claw has no telegraph VFX; one enemy type; no touch controls.
+
+Next actions:
+
+1. Wait for approval of 1A+ and of the deletion and merge plan.
+2. If approved: Tahap 2 (new HUD), then wiring Mode 3D into the game.
+
+## Tahap 1A (PRD revisi 2, delivered)
+
+### Intent and constraints
 
 - Tahap 1A only: a showcase corner in Mode 3D (Ronin, one spirit, torii,
   ground, lantern) that passes the visual standard (scorecard: every category
@@ -13,7 +74,7 @@
   Tripo, Mixamo). Wait for approval after 1A. No rule, balance or save-format
   changes. Ask before deleting files or merging to main.
 
-## Decisions
+### Decisions
 
 - Branch `claude/dua-mode-tahap-0-1` (Tahap 0 and the rejected Tahap 1 live
   here; their primitive prototype in `src/view3d/body.ts`, `ground.ts` and
@@ -28,7 +89,7 @@
   `DEF-*` bones) and 2 (43 clips, UE-style bones) — sword attacks, block,
   hit, death, roll, walk, and zombie idle/walk/scratch for the spirit.
 
-## Done
+### Done
 
 - Skills: threejs-game-director (this file), threejs-aaa-graphics-builder
   (visual-scorecard.md, three anchors), threejs-qa-release (canvas metric
@@ -58,14 +119,14 @@
 - Evidence: turntables of both figures, 7 stills at 1280x720, a 13 s
   frame-stepped motion recording, canvas metrics, self-score.
 
-## Open
+### Open
 
 - No GPU device here: frame times are SwiftShader, not evidence of 60 fps.
 - UI (1B) is out of scope; the only UI is the controls hint.
 - Obsolete Tahap 1 primitive prototype files still in the branch (deleting
   them waits for approval). Meshy and itch.io packs not used.
 
-## Next actions
+### Next actions
 
 1. Wait for approval of 1A.
 2. If approved: 1B UI pass, then wiring Mode 3D into the game proper.
