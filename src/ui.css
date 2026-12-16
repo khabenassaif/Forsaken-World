@@ -354,6 +354,13 @@ h2 {
   color: #b7c5b9;
   font-size: 12px;
   opacity: 0.74;
+  /* The strip starts right of the element and Gema buttons at the bottom
+     left, so it never runs under them (it did at 1280×720). */
+  left: calc(3% + 228px);
+  right: 2%;
+  transform: none;
+  width: auto;
+  max-width: none;
 }
 #stats {
   position: absolute;
@@ -687,7 +694,8 @@ i:has(em) em {
     height: 40px;
   }
   .where {
-    top: max(19%, 11rem);
+    /* Clear of the stats panel above it on tall phones. */
+    top: max(19%, 12rem);
     padding-inline: 15px;
   }
   #keys {

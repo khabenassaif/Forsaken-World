@@ -1,0 +1,65 @@
+/* Forsaken World design tokens: the one place colours, type, spacing,
+   corners and timing live (docs/PRD.md, "UI semua layar"). Both view modes
+   share them. tests/tokens.test.ts checks the palette and its contrast. */
+:root {
+  /* Palette. Danger marks bars and icons only, never small text. */
+  --fw-base: #0e0c0d;
+  --fw-surface: #1a1617;
+  --fw-surface-2: #261f20;
+  --fw-line: #4a3c3a;
+  --fw-text: #f2ede6;
+  --fw-muted: #b9aea3;
+  --fw-danger: #c02b2b;
+  --fw-blood: #7d1416;
+  --fw-action: #e8762c;
+  --fw-action-ink: #160d07;
+  --fw-gold: #e0b567;
+  --fw-spirit: #9fd8ff;
+  --fw-scrim: #0e0c0dcc;
+
+  /* Type: Cinzel for titles, IBM Plex Mono for numbers and labels. The
+     fallbacks keep every screen legible before the fonts load. */
+  --fw-font-title: Cinzel, "Times New Roman", serif;
+  --fw-font-mono: Plex, ui-monospace, Menlo, Consolas, monospace;
+  --fw-size-xs: 12px;
+  --fw-size-sm: 14px;
+  --fw-size-md: 16px;
+  --fw-size-lg: 20px;
+  --fw-size-xl: 28px;
+  --fw-size-2xl: 44px;
+  --fw-size-display: clamp(48px, 9vw, 112px);
+
+  /* Spacing steps. */
+  --fw-space-1: 4px;
+  --fw-space-2: 8px;
+  --fw-space-3: 12px;
+  --fw-space-4: 16px;
+  --fw-space-5: 24px;
+  --fw-space-6: 32px;
+  --fw-space-7: 48px;
+  --fw-space-8: 64px;
+
+  /* Corners: small for controls, large for cards; cut corners for blocks. */
+  --fw-radius-sm: 4px;
+  --fw-radius-md: 10px;
+  --fw-radius-lg: 18px;
+  --fw-cut: 14px;
+
+  /* Touch targets and focus. */
+  --fw-touch: 44px;
+  --fw-focus: 0 0 0 2px var(--fw-base), 0 0 0 4px var(--fw-action);
+  --fw-shadow: 0 18px 40px #000000a8;
+
+  /* Timing. */
+  --fw-dur-fast: 120ms;
+  --fw-dur-mid: 220ms;
+  --fw-dur-slow: 420ms;
+  --fw-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fw-dur-fast: 0ms;
+    --fw-dur-mid: 0ms;
+    --fw-dur-slow: 0ms;
+  }
+}
