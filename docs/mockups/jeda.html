@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mockup · Jeda · Forsaken World</title>
+    <link rel="stylesheet" href="../../src/tokens.css" />
+    <link rel="stylesheet" href="mockup.css" />
+    <style>
+      body {
+        display: grid;
+        grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr);
+        gap: 5vw;
+        align-items: center;
+        padding: 0 6vw;
+        background:
+          linear-gradient(90deg, #0e0c0df2 30%, #0e0c0dcc),
+          url(frame.jpg) center / cover;
+      }
+      .menu {
+        display: grid;
+        gap: var(--fw-space-5);
+      }
+      h1 {
+        font-size: clamp(56px, 9vw, 120px);
+      }
+      ol {
+        display: grid;
+        gap: var(--fw-space-2);
+        padding: 0;
+        list-style: none;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 44px 1fr auto;
+        align-items: center;
+        width: 100%;
+        min-height: 52px;
+        padding: 0 var(--fw-space-4);
+        border: 1px solid transparent;
+        border-left: 3px solid var(--fw-line);
+        background: #1a1617b3;
+        text-align: left;
+        cursor: pointer;
+      }
+      .row span {
+        font: 600 var(--fw-size-xs) var(--fw-font-mono);
+        color: var(--fw-muted);
+      }
+      .row b {
+        font: 600 var(--fw-size-lg) / 1 var(--fw-font-title);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .row small {
+        font-size: var(--fw-size-xs);
+        color: var(--fw-muted);
+      }
+      .row.focus {
+        border-left-color: var(--fw-action);
+        background: #e8762c1f;
+        outline: 2px solid var(--fw-action);
+        outline-offset: 2px;
+      }
+      .row.focus span {
+        color: var(--fw-action);
+      }
+      .side {
+        display: grid;
+        gap: var(--fw-space-4);
+      }
+      .panel {
+        display: grid;
+        gap: var(--fw-space-3);
+        padding: var(--fw-space-5);
+        border: 1px solid var(--fw-line);
+        background: #1a1617e6;
+      }
+      .panel h2 {
+        font-size: var(--fw-size-lg);
+      }
+      .set {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--fw-space-4);
+        min-height: var(--fw-touch);
+      }
+      .switch {
+        position: relative;
+        width: 48px;
+        height: 26px;
+        border: 1px solid var(--fw-line);
+        border-radius: 999px;
+        background: var(--fw-surface-2);
+      }
+      .switch::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: var(--fw-muted);
+      }
+      .switch.on {
+        border-color: var(--fw-action);
+      }
+      .switch.on::after {
+        left: 25px;
+        background: var(--fw-action);
+      }
+      .range {
+        width: 140px;
+        height: 4px;
+        background: linear-gradient(90deg, var(--fw-gold) 70%, #ffffff1f 70%);
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: var(--fw-space-3);
+      }
+      .stats div {
+        display: grid;
+        gap: 2px;
+      }
+      .stats b {
+        font: 600 var(--fw-size-xl) / 1 var(--fw-font-mono);
+        color: var(--fw-gold);
+      }
+      @media (max-aspect-ratio: 4/5) {
+        body {
+          overflow: auto;
+          grid-template-columns: 1fr;
+          align-content: start;
+          padding: var(--fw-space-6) 5vw;
+        }
+        .row small {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section class="menu">
+      <p class="label">Gerbang Torii <span class="gold">◆</span> Chapter I</p>
+      <h1 class="title"><span class="block">Jeda</span></h1>
+      <ol>
+        <li><button class="row focus"><span>01</span><b>Lanjutkan</b><small>Esc</small></button></li>
+        <li><button class="row"><span>02</span><b>Ulang checkpoint</b><small>Lentera Gerbang</small></button></li>
+        <li><button class="row"><span>03</span><b>Pengaturan</b><small></small></button></li>
+        <li><button class="row"><span>04</span><b>Cara Bermain</b><small></small></button></li>
+        <li><button class="row"><span>05</span><b>Ke menu utama</b><small>Progres setelah lentera hilang</small></button></li>
+      </ol>
+    </section>
+    <aside class="side">
+      <section class="panel">
+        <h2 class="title">Tampilan</h2>
+        <div class="set">
+          <span>Mode gambar <span class="key">T</span></span>
+          <div class="seg" role="group" aria-label="Tampilan">
+            <button aria-pressed="true">Glyph</button><button aria-pressed="false">3D</button>
+          </div>
+        </div>
+        <div class="set"><span>Suara</span><span class="range" aria-label="Suara 70%"></span></div>
+        <div class="set"><span>Kurangi gerak</span><span class="switch" role="switch" aria-checked="false" aria-label="Kurangi gerak"></span></div>
+        <div class="set"><span>Kamera tenang</span><span class="switch on" role="switch" aria-checked="true" aria-label="Kamera tenang"></span></div>
+      </section>
+      <section class="panel">
+        <h2 class="title">Perjalanan</h2>
+        <div class="stats">
+          <div><span class="label">Level</span><b>4</b></div>
+          <div><span class="label">Souls</span><b>812</b></div>
+          <div><span class="label">Roh</span><b>3/5</b></div>
+        </div>
+        <div class="pips" aria-label="Tiga dari lima roh dibebaskan">
+          <span class="on"></span><span class="on"></span><span class="on"></span><span></span><span></span>
+        </div>
+      </section>
+    </aside>
+  </body>
+</html>

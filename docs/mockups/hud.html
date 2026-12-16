@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mockup · HUD · Forsaken World</title>
+    <link rel="stylesheet" href="../../src/tokens.css" />
+    <link rel="stylesheet" href="mockup.css" />
+    <style>
+      /* Same places in both view modes: HP top left, map top right, boss
+         bar bottom centre, actions bottom right. */
+      body {
+        background: url(frame.jpg) center / cover var(--fw-base);
+      }
+      .hud {
+        position: fixed;
+        inset: 0;
+        padding: 3vh 2.6vw;
+        pointer-events: none;
+      }
+      .hud > * {
+        position: absolute;
+        pointer-events: auto;
+      }
+      .vitals {
+        top: 3vh;
+        left: 2.6vw;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 6px var(--fw-space-3);
+        align-items: center;
+        width: min(340px, 44vw);
+        padding: var(--fw-space-3) var(--fw-space-4) var(--fw-space-3)
+          var(--fw-space-3);
+        background: linear-gradient(90deg, #0e0c0de6 60%, transparent);
+      }
+      .badge {
+        grid-row: span 3;
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        transform: rotate(45deg);
+        border: 1px solid var(--fw-gold);
+        background: var(--fw-surface);
+      }
+      .badge b {
+        transform: rotate(-45deg);
+        font: 600 var(--fw-size-md) var(--fw-font-mono);
+        color: var(--fw-gold);
+      }
+      .name {
+        display: flex;
+        justify-content: space-between;
+        font: 600 var(--fw-size-md) / 1 var(--fw-font-title);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .name span {
+        font: var(--fw-size-xs) var(--fw-font-mono);
+        letter-spacing: 0.04em;
+        color: var(--fw-gold);
+        text-transform: none;
+      }
+      .goal {
+        grid-column: 1 / -1;
+        margin-top: 6px;
+        font-size: var(--fw-size-xs);
+        color: var(--fw-muted);
+      }
+      .goal b {
+        color: var(--fw-text);
+      }
+      .map {
+        top: 3vh;
+        right: 2.6vw;
+        display: grid;
+        gap: var(--fw-space-2);
+        justify-items: end;
+      }
+      .map svg {
+        display: block;
+        width: clamp(96px, 11vw, 150px);
+        height: auto;
+        background: #0e0c0dd9;
+        border: 1px solid var(--fw-line);
+      }
+      .icons {
+        display: flex;
+        gap: var(--fw-space-2);
+      }
+      .icon {
+        display: grid;
+        place-items: center;
+        width: var(--fw-touch);
+        height: var(--fw-touch);
+        border: 1px solid var(--fw-line);
+        border-radius: var(--fw-radius-sm);
+        background: #0e0c0dd9;
+        font: 600 var(--fw-size-sm) var(--fw-font-mono);
+      }
+      .region {
+        top: 4vh;
+        left: 50%;
+        transform: translateX(-50%);
+        text-align: center;
+      }
+      .region b {
+        display: block;
+        font: 600 var(--fw-size-lg) var(--fw-font-title);
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+      .toast {
+        top: 27vh;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: var(--fw-space-2) var(--fw-space-5);
+        background: linear-gradient(90deg, transparent, #0e0c0de6 15% 85%, transparent);
+        color: var(--fw-gold);
+        white-space: nowrap;
+      }
+      .boss {
+        left: 50%;
+        bottom: 5vh;
+        transform: translateX(-50%);
+        display: grid;
+        gap: 6px;
+        justify-items: center;
+        width: min(560px, 46vw);
+      }
+      .boss .bossname {
+        font: 600 var(--fw-size-md) / 1 var(--fw-font-title);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+      }
+      .boss .bar {
+        width: 100%;
+        height: 5px;
+        outline: 1px solid #f2ede62e;
+        outline-offset: 2px;
+      }
+      .skills {
+        left: 2.6vw;
+        bottom: 4vh;
+        display: grid;
+        gap: var(--fw-space-2);
+      }
+      .skill {
+        display: grid;
+        grid-template-columns: 26px 1fr auto;
+        align-items: center;
+        gap: var(--fw-space-3);
+        min-width: 196px;
+        min-height: var(--fw-touch);
+        padding: 6px var(--fw-space-3);
+        border: 1px solid var(--fw-line);
+        border-radius: var(--fw-radius-sm);
+        background: #0e0c0dd9;
+      }
+      .skill i {
+        width: 12px;
+        height: 12px;
+        margin-left: 7px;
+        transform: rotate(45deg);
+        background: var(--fw-action);
+      }
+      .skill.spirit i {
+        background: none;
+        border: 2px solid var(--fw-spirit);
+      }
+      .skill b {
+        display: block;
+        font: 600 var(--fw-size-sm) / 1.1 var(--fw-font-title);
+        letter-spacing: 0.06em;
+      }
+      .skill small {
+        font-size: var(--fw-size-xs);
+        color: var(--fw-muted);
+      }
+      .actions {
+        right: 2.6vw;
+        bottom: 4vh;
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: var(--fw-space-3);
+        align-items: end;
+      }
+      .slot {
+        display: grid;
+        justify-items: center;
+        gap: 4px;
+        padding: var(--fw-space-2) var(--fw-space-3);
+        border: 1px solid var(--fw-gold);
+        background: #0e0c0dd9;
+        font-size: var(--fw-size-xs);
+      }
+      .slot b {
+        font: 600 var(--fw-size-xl) / 1 var(--fw-font-mono);
+        color: var(--fw-gold);
+      }
+      .keys {
+        display: grid;
+        grid-template-columns: repeat(2, auto);
+        gap: 6px var(--fw-space-3);
+        padding: var(--fw-space-3);
+        background: #0e0c0dd9;
+        font-size: var(--fw-size-xs);
+        color: var(--fw-muted);
+      }
+      .keys span {
+        display: flex;
+        align-items: center;
+        gap: var(--fw-space-2);
+      }
+      .touch {
+        display: none;
+      }
+      @media (max-aspect-ratio: 4/5) {
+        .vitals {
+          width: 62vw;
+        }
+        .region {
+          top: 19vh;
+        }
+        .toast {
+          top: 31vh;
+        }
+        .boss {
+          bottom: calc(5vh + 300px);
+          width: 84vw;
+        }
+        .skills {
+          bottom: calc(5vh + 150px);
+        }
+        .skill {
+          min-width: 0;
+        }
+        .skill .key {
+          display: none;
+        }
+        .actions {
+          display: none;
+        }
+        .touch {
+          display: block;
+          inset: auto 0 5vh 0;
+          height: 140px;
+        }
+        .stick {
+          position: absolute;
+          left: 6vw;
+          bottom: 0;
+          display: grid;
+          place-items: center;
+          width: 124px;
+          height: 124px;
+          border: 1px solid #f2ede640;
+          border-radius: 50%;
+          background: #0e0c0d80;
+        }
+        .stick::after {
+          content: "";
+          width: 52px;
+          height: 52px;
+          border-radius: 50%;
+          background: #f2ede6cc;
+        }
+        .pad {
+          position: absolute;
+          right: 5vw;
+          bottom: 0;
+          width: 170px;
+          height: 140px;
+        }
+        .round {
+          position: absolute;
+          display: grid;
+          place-items: center;
+          width: 52px;
+          height: 52px;
+          border: 1px solid var(--fw-line);
+          border-radius: 50%;
+          background: #0e0c0dd9;
+          font: 600 var(--fw-size-xs) var(--fw-font-mono);
+          text-align: center;
+          line-height: 1.1;
+        }
+        .round.main {
+          right: 0;
+          bottom: 0;
+          width: 78px;
+          height: 78px;
+          border: 2px solid var(--fw-action);
+          color: var(--fw-action);
+        }
+        .round.heavy {
+          right: 88px;
+          bottom: 4px;
+        }
+        .round.dodge {
+          right: 10px;
+          bottom: 88px;
+        }
+        .round.food {
+          right: 84px;
+          bottom: 70px;
+          border-color: var(--fw-gold);
+          color: var(--fw-gold);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hud">
+      <section class="vitals" aria-label="Keadaan Ronin">
+        <span class="badge"><b>4</b></span>
+        <div class="name">Ronin <span>812 souls</span></div>
+        <div class="bar" aria-label="HP 72 dari 100"><b style="width: 80%"></b><i class="hp" style="width: 72%"></i></div>
+        <div class="bar" aria-label="Stamina 54 dari 100"><i class="st" style="width: 54%"></i></div>
+        <p class="goal">Bebaskan roh <b>3/5</b> · Lentera terdekat 24 m</p>
+      </section>
+      <div class="region">
+        <span class="label">Wilayah</span><b>Gerbang Torii</b>
+      </div>
+      <div class="map">
+        <svg viewBox="0 0 120 120" aria-label="Peta mini">
+          <path d="M60 118 C58 90 66 70 58 50 S50 20 62 2" stroke="#4a3c3a" stroke-width="7" fill="none" />
+          <path d="M14 82 C30 74 40 86 54 80" stroke="#2f4d5a" stroke-width="4" fill="none" />
+          <rect x="54" y="30" width="5" height="5" transform="rotate(45 56 32)" fill="#e0b567" />
+          <circle cx="38" cy="48" r="3" fill="#c02b2b" />
+          <circle cx="84" cy="40" r="3" fill="#c02b2b" />
+          <path d="M60 66 l-5 9 h10 z" fill="#f2ede6" />
+        </svg>
+        <div class="icons">
+          <span class="icon" aria-label="Mode Lihat">⊕</span>
+          <span class="icon" aria-label="Jeda">II</span>
+        </div>
+      </div>
+      <div class="toast">Checkpoint tersimpan</div>
+      <section class="boss" aria-label="Ash Guardian">
+        <span class="bossname">Ash Guardian</span>
+        <div class="bar"><b style="width: 68%"></b><i class="hp" style="width: 61%"></i></div>
+        <div class="pips" aria-label="Fase 2 dari 3"><span class="on"></span><span class="on"></span><span></span></div>
+      </section>
+      <section class="skills">
+        <div class="skill"><i></i><div><b>Elemen · Api</b><small>Siap</small></div><span class="key">1–4</span></div>
+        <div class="skill spirit"><i></i><div><b>Gema Ronin</b><small>Siap</small></div><span class="key">Q</span></div>
+      </section>
+      <section class="actions">
+        <div class="slot"><span class="label">Ransum</span><b>3</b><span class="key">E</span></div>
+        <div class="keys">
+          <span><span class="key">J</span>Ringan</span>
+          <span><span class="key">K</span>Berat</span>
+          <span><span class="key">Spasi</span>Hindar</span>
+          <span><span class="key">F</span>Simpan</span>
+        </div>
+      </section>
+      <section class="touch" aria-label="Kontrol sentuh">
+        <span class="stick" aria-label="Joystick"></span>
+        <div class="pad">
+          <span class="round main">Ringan</span>
+          <span class="round heavy">Berat</span>
+          <span class="round dodge">Hindar</span>
+          <span class="round food">3<br />Makan</span>
+        </div>
+      </section>
+    </div>
+  </body>
+</html>
