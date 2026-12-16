@@ -4,9 +4,9 @@
 
 > Dokumen ini menggantikan PRD versi 2 (riwayatnya ada di git). Disalin
 > sebagai Markdown dari dokumen Claude "PRD Forsaken World v3", revisi dengan
-> Mode ASCII (16 Desember 2026). Salinan dari PDF sebelumnya ada di riwayat
-> git. Tautan yang hanya terlihat sebagai teks di dokumen asli ditulis sebagai
-> teks.
+> Mode ASCII (16 Desember 2026), lalu dicocokkan kata per kata dengan ekspor
+> PDF-nya (v3.1, 17 Desember 2026): isinya sama. Tautan dan diagram arsitektur
+> diambil dari PDF itu. Salinan dari PDF sebelumnya ada di riwayat git.
 
 ## Ringkasan
 
@@ -30,7 +30,7 @@ Keputusan utama:
 6. Tiap tahap berhenti di gerbang persetujuan Anda, dengan screenshot dan
    rekaman sebagai bukti.
 
-Dokumen ini menggantikan PRD versi 2. Prompt asal Anda terpotong setelah
+Dokumen ini menggantikan [PRD versi 2](https://claude.ai/artifact/T4KK8ErQW2wR3LvCJhMSnU). Prompt asal Anda terpotong setelah
 "sebelum aku"; yang tercakup hanya bagian yang terbaca.
 
 ## Hasil Tahap 1A
@@ -151,7 +151,7 @@ seragam dengan 1A.
 | [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) dan [Modular Character Outfits Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) | Badan dasar semua tokoh manusia                                                             | Versi standar gratis, CC0                                                 |
 | Quaternius Universal Animation Library [1](https://quaternius.itch.io/universal-animation-library) dan [2](https://quaternius.itch.io/universal-animation-library-2)                                        | Diam, jalan, lari, serang, kena, roboh                                                      | Versi standar gratis, CC0                                                 |
 | [Mixamo](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html)                                                                                                                                        | Rig otomatis dan animasi tambahan                                                           | Gratis dengan akun Adobe; file mentah tidak boleh disebarkan              |
-| Sand3D dan dataset Sandflow (explorer)                                                                                                                                                                      | Benda dan alam sebagai program Python: torii, lentera, batu, pohon, tanaman, bagian benteng | Library Apache-2.0; dataset CC BY 4.0, wajib mencantumkan kredit Sandflow |
+| [Sand3D](https://github.com/Sandflow-ai/sand3d) dan [dataset Sandflow](https://huggingface.co/collections/Sandflow/sand3d) ([explorer](https://huggingface.co/spaces/Sandflow/sand3d-explorer))             | Benda dan alam sebagai program Python: torii, lentera, batu, pohon, tanaman, bagian benteng | Library Apache-2.0; dataset CC BY 4.0, wajib mencantumkan kredit Sandflow |
 | [Poly Haven](https://polyhaven.com/license)                                                                                                                                                                 | Tekstur tanah, batu, kayu, langit malam (HDRI)                                              | CC0                                                                       |
 | [Blender](https://www.blender.org/)                                                                                                                                                                         | Caping, jubah, zirah, kabuto, senjata yang menempel di tokoh                                | Gratis, open source                                                       |
 
@@ -168,7 +168,7 @@ Uji Sand3D pada 16 Desember:
 - Cocok untuk Mode ASCII, karena material huruf hanya butuh bentuk dan warna
   dasar.
 - Tidak untuk tokoh: sambungannya engsel benda, bukan kerangka tubuh.
-- Agen bisa menulis program Sand3D sendiri dari docs/api.md, jadi benda baru
+- Agen bisa menulis program Sand3D sendiri dari [docs/api.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/api.md), jadi benda baru
   tidak perlu Blender MCP. Blender MCP tinggal untuk barang yang menempel di
   tubuh tokoh.
 
@@ -295,7 +295,7 @@ Semua yang terbaca di Glyph harus terbaca juga di 3D.
 
 ## Mode ASCII
 
-Mode ASCII mengikuti gaya akun Instagram ztryfu ("ASCII visuals. A Korean
+Mode ASCII mengikuti gaya akun Instagram [ztryfu](https://www.instagram.com/ztryfu/) ("ASCII visuals. A Korean
 vampire game. Solo dev."): adegan 3D sungguhan yang setiap permukaannya
 tersusun dari huruf. Analisis ini dari grid profil pada 16 Desember;
 postingan dan videonya terkunci di balik login, jadi gerakannya belum
@@ -343,8 +343,24 @@ dua set material. Simulasi dan data dunia tidak disentuh; yang dibagi bersama
 hanya keadaan gerak tiap tokoh. Glyph lama (`scene.ts`) tetap sebagai
 cadangan.
 
-(Dokumen asli memuat diagram yang hanya tampil setelah masuk; isinya tidak
-ikut tersalin.)
+```mermaid
+flowchart TB
+  subgraph semua["Dipakai semua mode"]
+    rules["Aturan main (tetap)<br/>game.ts, langkah 60 Hz"]
+    data["Data dunia (tetap)<br/>world.ts, fortress.ts"]
+    motion["Keadaan gerak (dipindah)<br/>dari scene.ts ke modul bersama"]
+  end
+  semua --> main["main.ts (diubah)<br/>memilih mode: viewMode"]
+  main --> ui["UI HTML dan CSS (baru)<br/>satu sistem desain, semua mode"]
+  main --> glyph["Glyph lama (cadangan)<br/>tanpa WebGL 2, HTML offline"]
+  main --> shared["Adegan 3D bersama<br/>src/view3d/: GLB, animasi"]
+  assets["Aset 3D (terpisah)<br/>GLB, tekstur, atlas huruf"] --> shared
+  shared --> v3d["Tampilan 3D<br/>material PBR, bloom"]
+  shared --> vascii["Tampilan ASCII (baru)<br/>material huruf di permukaan"]
+```
+
+Satu adegan 3D, dua tampilan: arsitektur dua mode, simulasi bersama, dua
+penggambar.
 
 `main.ts` memilih adegan 3D atau Glyph lama. Di adegan 3D, berganti antara 3D
 dan ASCII hanya menukar material dan pengaturan post-processing; model,
@@ -467,7 +483,7 @@ MCP versi lain bisa meminta kredit; jangan dipakai.
 
 Mode ASCII dibangun dengan `threejs-shaders`, `threejs-textures`, dan
 `threejs-postprocessing` di atas. Sebagai rujukan tambahan ada
-`ascii-animation` dari iart-ai/web-animation-skills (MIT, sekitar 6.100
+`ascii-animation` dari [iart-ai/web-animation-skills](https://github.com/iart-ai/web-animation-skills) (MIT, sekitar 6.100
 pemasangan). Pakai hanya bagian urutan kerapatan huruf dan rasio sel; resep
 `AsciiEffect`-nya tidak sesuai target karena berbasis grid layar.
 
@@ -475,12 +491,12 @@ pemasangan). Pakai hanya bagian urutan kerapatan huruf dan rasio sel; resep
 
 Sand3D tidak dipasang lewat `npx skills`. Agen memasangnya di folder
 `tools/assets/` dengan `uv add sand3d` (atau `pip install sand3d`, Python
-3.13), lalu membaca docs/api.md dan llms.txt sebelum menulis program. Anda
+3.13), lalu membaca [docs/api.md](https://github.com/Sandflow-ai/sand3d/blob/main/docs/api.md) dan [llms.txt](https://github.com/Sandflow-ai/sand3d/blob/main/llms.txt) sebelum menulis program. Anda
 tidak perlu bisa Python; agen yang menulis dan menjalankannya.
 
 ### AI lokal gratis (opsional, di laptop Anda)
 
-Sebelas repo dari daftar video AI gratis ini jalan di GPU sendiri tanpa
+Sebelas repo dari [daftar video AI gratis](https://x.com/heybhumi_/status/2133034354582659127) ini jalan di GPU sendiri tanpa
 kredit. Hasilnya video, gambar, suara, atau model kasar, bukan aset siap
 pakai; semua tetap harus lulus gerbang visual. Kode semuanya gratis, tetapi
 bobot (weights) tiap model punya lisensi sendiri yang dicek sebelum hasilnya
@@ -488,24 +504,24 @@ masuk game.
 
 Yang diusulkan dipakai:
 
-| Alat      | Dipakai untuk di Forsaken World                                                                                                         | Lisensi kode                                            | Catatan                                                                                                    |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| WanGP     | Satu aplikasi untuk semua di bawah: video trailer, gambar konsep tokoh, model 3D kasar (Hunyuan3D 2.1, TRELLIS.2), musik dan efek suara | WanGP Community License 2.0: gratis, hasil boleh dijual | Klaim jalan mulai 4 GB VRAM untuk model tertentu; punya antarmuka MCP sehingga Claude Code bisa memakainya |
-| FramePack | Menghidupkan screenshot 1A jadi klip trailer atau latar beranda                                                                         | Apache-2.0                                              | Minimal 6 GB memori GPU; unduhan model lebih dari 30 GB                                                    |
-| Wan2.1    | Model video yang dipakai WanGP                                                                                                          | Apache-2.0                                              | Versi 1.3B butuh sekitar 8,2 GB VRAM tanpa kuantisasi                                                      |
+| Alat                                                 | Dipakai untuk di Forsaken World                                                                                                         | Lisensi kode                                            | Catatan                                                                                                    |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [WanGP](https://github.com/deepbeepmeep/WanGP)       | Satu aplikasi untuk semua di bawah: video trailer, gambar konsep tokoh, model 3D kasar (Hunyuan3D 2.1, TRELLIS.2), musik dan efek suara | WanGP Community License 2.0: gratis, hasil boleh dijual | Klaim jalan mulai 4 GB VRAM untuk model tertentu; punya antarmuka MCP sehingga Claude Code bisa memakainya |
+| [FramePack](https://github.com/lllyasviel/FramePack) | Menghidupkan screenshot 1A jadi klip trailer atau latar beranda                                                                         | Apache-2.0                                              | Minimal 6 GB memori GPU; unduhan model lebih dari 30 GB                                                    |
+| [Wan2.1](https://github.com/Wan-Video/Wan2.1)        | Model video yang dipakai WanGP                                                                                                          | Apache-2.0                                              | Versi 1.3B butuh sekitar 8,2 GB VRAM tanpa kuantisasi                                                      |
 
 Rujukan saja (sudah tercakup WanGP, berat, atau kurang cocok):
 
-| Repo                        | Lisensi kode                                     | Alasan tidak diutamakan                         |
-| --------------------------- | ------------------------------------------------ | ----------------------------------------------- |
-| HunyuanVideo                | Tencent Hunyuan Community License                | Bisa lewat WanGP; lisensi punya batasan wilayah |
-| LTX-Video                   | Apache-2.0 (bobot OpenRail-M)                    | Bisa lewat WanGP                                |
-| Open-Sora                   | Apache-2.0                                       | Berat untuk laptop                              |
-| CogVideo                    | Apache-2.0 (bobot 2B Apache, 5B lisensi sendiri) | Ada pilihan yang lebih ringan                   |
-| AnimateDiff                 | Apache-2.0                                       | Commit terakhir Juli 2024                       |
-| Open-Sora-Plan              | MIT                                              | Berat untuk laptop                              |
-| Stability generative-models | MIT (bobot lisensi Stability)                    | Ada pilihan yang lebih baru                     |
-| ComfyUI-WanVideoWrapper     | Apache-2.0                                       | Butuh ComfyUI; WanGP lebih sederhana            |
+| Repo                                                                             | Lisensi kode                                     | Alasan tidak diutamakan                         |
+| -------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------------------- |
+| [HunyuanVideo](https://github.com/Tencent-Hunyuan/HunyuanVideo)                  | Tencent Hunyuan Community License                | Bisa lewat WanGP; lisensi punya batasan wilayah |
+| [LTX-Video](https://github.com/Lightricks/LTX-Video)                             | Apache-2.0 (bobot OpenRail-M)                    | Bisa lewat WanGP                                |
+| [Open-Sora](https://github.com/hpcaitech/Open-Sora)                              | Apache-2.0                                       | Berat untuk laptop                              |
+| [CogVideo](https://github.com/zai-org/CogVideo)                                  | Apache-2.0 (bobot 2B Apache, 5B lisensi sendiri) | Ada pilihan yang lebih ringan                   |
+| [AnimateDiff](https://github.com/guoyww/AnimateDiff)                             | Apache-2.0                                       | Commit terakhir Juli 2024                       |
+| [Open-Sora-Plan](https://github.com/PKU-YuanGroup/Open-Sora-Plan)                | MIT                                              | Berat untuk laptop                              |
+| [Stability generative-models](https://github.com/Stability-AI/generative-models) | MIT (bobot lisensi Stability)                    | Ada pilihan yang lebih baru                     |
+| [ComfyUI-WanVideoWrapper](https://github.com/kijai/ComfyUI-WanVideoWrapper)      | Apache-2.0                                       | Butuh ComfyUI; WanGP lebih sederhana            |
 
 Aturan pemakaian:
 
