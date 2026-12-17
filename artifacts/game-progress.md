@@ -29,12 +29,20 @@ Done:
   fills while the spirit winds up and fades after the hit at 0.75 s.
 - Evidence hooks: `__fw.redraw`, `dolly`, `yaw`, `mask`, `glyphs` (A-1
   probe), `glyphSeed` (control).
+- Round 2 (17 Dec, after round 1 scored 2.25): letters per material kind
+  (kinds written as alpha; each kind's glyph set picks the same ink per
+  step as the full set), fogged letter scatter for the far layer (light
+  A-8; ridges lettered again), per-cell level memory with hysteresis
+  through a second render target (flicker 4.0/2.4% -> 1.13/0.97% of cells
+  per frame). Scorecard 2.35. Prop material names added in `props.ts`;
+  haze and mist keep the alpha under them.
 
 Open:
 
 - No GPU device here: SwiftShader timings are relative only.
-- A-7 to A-10 (letter particles, lettered far planes, cell size by quality,
-  kana accents) are later stages.
+- A-7, A-9, A-10 (letter particles, cell size by quality, kana accents) are
+  later stages; A-8 is only the light version (fogged scatter).
+- About 1% of cells still change glyph per frame while the camera moves.
 - `dist/` without 3D assets and the ZIP is 5.125 MB, over the 5 MB decimal
   line until the obsolete `prototype3d.js` goes (in the deletion plan).
 

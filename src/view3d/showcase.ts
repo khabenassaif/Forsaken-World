@@ -12,6 +12,8 @@ import {
   OVERLAY,
   ViewPass,
   markFigure,
+  markKind,
+  type Kind,
   glyphAtlas,
   grassStrokes,
   leafLetters,
@@ -303,7 +305,6 @@ void main(){
   scene.add(sky);
 
   // ---- distant ridges: layered silhouettes, aerial perspective by hand
-  const ridges: T.Mesh[] = [];
   [
     [34, 7, 0x0f1626, 1],
     [52, 12, 0x172036, 2],
@@ -326,18 +327,29 @@ void main(){
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
-    const ridge = new T.Mesh(
-      g,
-      new T.MeshBasicMaterial({ color: c, fog: false, side: T.DoubleSide }),
+    scene.add(
+      new T.Mesh(
+        g,
+        new T.MeshBasicMaterial({
+          name: "Ridge",
+          color: c,
+          fog: false,
+          side: T.DoubleSide,
+        }),
+      ),
     );
-    ridges.push(ridge);
-    scene.add(ridge);
   });
 
   // ---- moonlit haze between the far tree rows: depth, never a black hole
   const haze = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    // Colour blends as usual; the alpha below (Mode ASCII kinds) is kept.
+    blending: T.CustomBlending,
+    blendSrc: T.SrcAlphaFactor,
+    blendDst: T.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: T.ZeroFactor,
+    blendDstAlpha: T.OneFactor,
     fog: false,
     side: T.DoubleSide,
     uniforms: {
@@ -795,6 +807,12 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
+      // Colour blends as usual; the alpha below (Mode ASCII kinds) is kept.
+      blending: T.CustomBlending,
+      blendSrc: T.SrcAlphaFactor,
+      blendDst: T.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: T.ZeroFactor,
+      blendDstAlpha: T.OneFactor,
       uniforms: {
         uTime: { value: 0 },
         uColour: { value: new T.Color(0x7586b0) },
@@ -973,6 +991,7 @@ void main(){
     400,
   );
   const viewPass = new ViewPass(scene, camera, lettersMaterial(await atlasP));
+  viewPass.letters.uniforms.uFog.value = (scene.fog as T.FogExp2).density;
   composer.addPass(viewPass);
   const bloom = new UnrealBloomPass(
     new T.Vector2(innerWidth / 2, innerHeight / 2),
@@ -1022,8 +1041,27 @@ void main(){
     if ((o as T.Mesh).isMesh) o.layers.set(OVERLAY);
   });
   markFigure(ronin.root);
-  // Ridges stay flat silhouettes: lettered, they read as walls of text.
-  for (const o of [trail, motes, falling, warn, ...grass, ...ridges])
+  // Each material kind gets its own letters in Mode ASCII.
+  const kindOf = (name: string): Kind | undefined =>
+    name === "Ridge"
+      ? "ground"
+      : /^(Bark|Lacquer)/.test(name)
+        ? "wood"
+        : /^(Rocks|PathRocks|Stone)/.test(name)
+          ? "stone"
+          : /^(Leaves|Mushrooms)/.test(name)
+            ? "plant"
+            : undefined;
+  scene.traverse((o) => {
+    if ((o as T.Mesh).isMesh && o.layers.isEnabled(0))
+      for (const m of [(o as T.Mesh).material].flat()) {
+        const kind = kindOf(m.name);
+        if (kind) markKind(m, kind);
+      }
+  });
+  markKind(groundMat, "ground");
+  markKind(leafMat, "plant");
+  for (const o of [trail, motes, falling, warn, ...grass])
     o.layers.set(OVERLAY);
   lamp.group.traverse((o) => {
     const m = (o as T.Mesh).material as T.MeshStandardMaterial | undefined;

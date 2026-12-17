@@ -20,31 +20,62 @@ import {
 export const OVERLAY = 1;
 
 /**
- * Marks a figure's opaque pixels with alpha 0 in the scene image, so the
- * lettering pass can find its silhouette (A-5) and lift its letters. The
- * alpha never leaves the HDR target: later passes and the canvas ignore it.
+ * Material kinds, kept as alpha in the scene image (kind / 5) so the
+ * lettering pass can give each its own letters, and find figures for their
+ * outline (A-5). Unmarked surfaces are "other" (alpha 1). The alpha never
+ * leaves the HDR target: later passes and the canvas ignore it.
  */
+export const KIND = {
+  figure: 0,
+  plant: 1,
+  wood: 2,
+  stone: 3,
+  ground: 4,
+  other: 5,
+} as const;
+export type Kind = keyof typeof KIND;
+const KINDS = 6;
+
+const marked = new WeakSet<T.Material>();
+/** Makes an opaque material write its kind as alpha (once per material). */
+export function markKind(m: T.Material, kind: Kind) {
+  if (m.transparent || marked.has(m)) return;
+  marked.add(m);
+  const hook = m.onBeforeCompile.bind(m),
+    key = m.customProgramCacheKey(),
+    a = (KIND[kind] / (KINDS - 1)).toFixed(3);
+  m.onBeforeCompile = (sh, r) => {
+    hook(sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace(
+      /}\s*$/,
+      `\tgl_FragColor.a = ${a};\n}`,
+    );
+  };
+  m.customProgramCacheKey = () => `${key}|kind${a}`;
+}
+
+/** Marks every opaque material of a figure (outline and lifted letters). */
 export function markFigure(root: T.Object3D) {
-  const done = new Set<T.Material>();
   root.traverse((o) => {
     const mesh = o as T.Mesh;
-    if (!mesh.isMesh) return;
-    for (const m of [mesh.material].flat()) {
-      if (done.has(m) || m.transparent) continue;
-      done.add(m);
-      const hook = m.onBeforeCompile.bind(m),
-        key = m.customProgramCacheKey();
-      m.onBeforeCompile = (sh, r) => {
-        hook(sh, r);
-        sh.fragmentShader = sh.fragmentShader.replace(
-          /}\s*$/,
-          "\tgl_FragColor.a = 0.0;\n}",
-        );
-      };
-      m.customProgramCacheKey = () => `${key}|figure`;
-    }
+    if (mesh.isMesh)
+      for (const m of [mesh.material].flat()) markKind(m, "figure");
   });
 }
+
+/**
+ * Letters each kind may use, so materials read apart: grain strokes on
+ * wood, round and blocky shapes on stone, leafy marks on plants, soft
+ * specks on the forest floor. Figures and the rest keep the full set.
+ */
+const KIND_GLYPHS: Record<Kind, string | null> = {
+  figure: null,
+  plant: ".'`,\"^vVyYwW*%&xX",
+  wood: ".'`:!|lI1ijJ/\\()[]{}H#",
+  stone: ".:uncoO0Q()[]{}=8B$&%#@",
+  ground: ".,'`-_~:;=+*#%",
+  other: null,
+};
 
 // Glyph choices per brightness step: more variants, less visible repetition.
 const VARIANTS = 8;
@@ -58,31 +89,58 @@ const COLS = 16,
   CELL_H = 64;
 
 /**
- * Brightness steps by variants table of glyph indices. Glyphs sort by ink
- * coverage; a step takes the glyph at its share of that order, and each
- * variant a neighbour of it, so a cell's letter varies without its density
- * changing. Below `blank` every variant is the emptiest glyph.
+ * Brightness steps by variants table of glyph indices. A step's ink is the
+ * full set's glyph at that share of the coverage order; each variant is a
+ * neighbour of it, so a cell's letter varies without its density changing.
+ * Below `blank` every variant is the emptiest glyph. With `allowed` (a
+ * material's letters, which must include the blank), each step takes the
+ * allowed glyph nearest that same ink: materials differ in letter shapes,
+ * not in how dark they read.
  */
 export function buildRamp(
   coverage: number[],
   steps = 64,
   variants = 4,
   blank = 0.08,
+  allowed?: number[],
 ) {
-  const order = coverage
-    .map((c, i) => [c, i] as const)
-    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
-    .map(([, i]) => i);
-  const n = order.length,
+  const byInk = (ids: number[]) =>
+    ids
+      .map((i) => [coverage[i], i] as const)
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      .map(([, i]) => i);
+  const full = byInk(coverage.map((_, i) => i)),
+    pool = allowed ? byInk(allowed) : full;
+  // A small set spreads its variants less, so density still follows light.
+  const N = full.length,
+    n = pool.length,
+    spread = Math.max(0.34, n / N),
     out = new Uint8Array(steps * variants);
   for (let s = 0; s < steps; s++) {
     const v = s / (steps - 1),
-      p = Math.round(((v - blank) / (1 - blank)) * (n - 1));
+      ink =
+        coverage[
+          full[
+            Math.min(
+              N - 1,
+              Math.max(1, Math.round(((v - blank) / (1 - blank)) * (N - 1))),
+            )
+          ]
+        ];
+    let p = 1;
+    for (let j = 2; j < n; j++)
+      if (Math.abs(coverage[pool[j]] - ink) < Math.abs(coverage[pool[p]] - ink))
+        p = j;
     for (let k = 0; k < variants; k++)
       out[k * steps + s] =
         v < blank
-          ? order[0]
-          : order[Math.min(n - 1, Math.max(1, p + k - (variants >> 1)))];
+          ? pool[0]
+          : pool[
+              Math.min(
+                n - 1,
+                Math.max(1, p + Math.round((k - (variants >> 1)) * spread)),
+              )
+            ];
   }
   return out;
 }
@@ -130,12 +188,17 @@ export async function glyphAtlas(fontUrl = "ibm-plex-mono.woff2") {
   const texture = new T.CanvasTexture(c);
   texture.minFilter = T.LinearMipmapLinearFilter;
   texture.anisotropy = 4;
-  const ramp = new T.DataTexture(
-    buildRamp(coverage, STEPS, VARIANTS),
-    STEPS,
-    VARIANTS,
-    T.RedFormat,
-  );
+  // One block of variant rows per material kind, in KIND order.
+  const rows = new Uint8Array(STEPS * VARIANTS * KINDS);
+  (Object.keys(KIND) as Kind[]).forEach((kind) => {
+    const set = KIND_GLYPHS[kind],
+      allowed = set ? [" ", ...set].map((ch) => all.indexOf(ch)) : undefined;
+    rows.set(
+      buildRamp(coverage, STEPS, VARIANTS, 0.08, allowed),
+      KIND[kind] * STEPS * VARIANTS,
+    );
+  });
+  const ramp = new T.DataTexture(rows, STEPS, VARIANTS * KINDS, T.RedFormat);
   ramp.magFilter = ramp.minFilter = T.NearestFilter;
   ramp.needsUpdate = true;
   return {
@@ -166,6 +229,15 @@ uniform vec2 uGrid;
 uniform float uExposure;
 uniform float uSat;
 uniform vec3 uRim;
+uniform float uFog;
+uniform vec3 uHaze;
+// Last frame's letters: per pixel its level and cell, and that frame's
+// view-projection to find where this surface point was on screen.
+uniform sampler2D tState;
+uniform mat4 uPrevViewProj;
+uniform float uHasState;
+layout(location = 0) out highp vec4 outColor;
+layout(location = 1) out highp vec4 outState;
 uniform float uSeed;
 uniform float uProbe;
 varying vec2 vUv;
@@ -213,20 +285,31 @@ vec3 litAt(vec3 C, float cellH, vec3 own){
 }
 
 // One letter: colour from the cell's light, coverage from the atlas.
-vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fig, out float glyph){
+vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fig, float kind, float haze, float prev, out float glyph, out float level){
   vec3 col = litAt(k.c, cellH, own);
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
   float v = smoothstep(0.12, 0.86, pow(aces(lum * uExposure), 0.4545));
   // Figures never sink into the floor: lifted to mid grey, shading kept.
   v = mix(v, 0.3 + 0.7 * v, fig);
   vec2 id = floor(k.g);
+  // Fog turns far surfaces into a scatter of faint letters: the far layer
+  // reads as fogged text (A-8) instead of sinking into black, and as
+  // speckle rather than rows of print.
+  v = mix(v, 0.16 * step(0.5, hash(id * 1.7 + 11.0 + axis)), haze);
   float variant = floor(hash(id + axis * 37.0 + uSeed) * ${VARIANTS}.0);
-  float gi = floor(texture(tRamp, vec2((v * ${STEPS - 1}.0 + 0.5) / ${STEPS}.0, (variant + 0.5) / ${VARIANTS}.0)).r * 255.0 + 0.5);
+  float row = kind * ${VARIANTS}.0 + variant;
+  // Hysteresis: a cell keeps last frame's level until its light moves most
+  // of a step away, so tiny changes in what the screen shows do not flip
+  // its letter (A-1).
+  float stepF = v * ${STEPS - 1}.0;
+  level = floor(stepF + 0.5);
+  if (prev >= 0.0 && abs(stepF - prev) < 0.85) level = prev;
+  float gi = floor(texture(tRamp, vec2((level + 0.5) / ${STEPS}.0, (row + 0.5) / ${VARIANTS * KINDS}.0)).r * 255.0 + 0.5);
   vec2 cell = vec2(mod(gi, uGrid.x), floor(gi / uGrid.x)), f = fract(k.g);
   vec2 auv = vec2((cell.x + f.x) / uGrid.x, (uGrid.y - 1.0 - cell.y + f.y) / uGrid.y);
   float cov = textureGrad(tAtlas, auv, gdx / uGrid, gdy / uGrid).a;
   float m = max(max(col.r, col.g), max(col.b, 1e-4));
-  vec3 tint = mix(vec3(1.0), col / m, uSat);
+  vec3 tint = mix(mix(vec3(1.0), col / m, uSat), uHaze, haze);
   glyph = gi;
   return vec4(tint * mix(0.14, 0.6, v), cov);
 }
@@ -235,7 +318,9 @@ void main(){
   vec2 px = 1.0 / uRes;
   vec4 here = texture(tColor, vUv);
   vec3 own = here.rgb;
-  float fig = 1.0 - here.a;
+  // Material kind from alpha (kind / 5); figures are 0.
+  float kind = clamp(floor(here.a * ${KINDS - 1}.0 + 0.5), 0.0, ${KINDS - 1}.0);
+  float fig = clamp(1.0 - here.a * ${KINDS - 1}.0, 0.0, 1.0);
   float sky = step(0.99999, texture(tDepth, vUv).r);
   vec3 c = viewAt(vUv);
   vec3 l = viewAt(vUv - vec2(px.x, 0.0)), r = viewAt(vUv + vec2(px.x, 0.0));
@@ -248,7 +333,11 @@ void main(){
   vec3 P = (uViewInv * vec4(c, 1.0)).xyz;
   vec3 an = abs(N);
   float axis = an.y >= max(an.x, an.z) ? 1.0 : an.x >= an.z ? 0.0 : 2.0;
-  float L = max(-1.0, log2(length(P - uCam) / uLod0));
+  float dist = length(P - uCam);
+  float L = max(-1.0, log2(dist / uLod0));
+  // Fog in front of this surface: none over the play area, most on the
+  // ridges, eased in with the scene's exp2 fog.
+  float haze = 0.85 * smoothstep(16.0, 48.0, dist) * (1.0 - exp(-pow(uFog * dist, 2.0)));
   float h0 = uCell * exp2(floor(L)), h1 = h0 * 2.0;
   vec2 wp = planeOf(P, N, axis);
   Cell k0 = cellAt(P, N, axis, wp, vec2(h0 * uAspect, h0));
@@ -260,19 +349,33 @@ void main(){
   vec2 gdy = clamp(dFdy(wp) / vec2(h0 * uAspect, h0), -1.0, 1.0);
   float w = smoothstep(0.7, 1.0, fract(L));
   vec3 soft = textureLod(tColor, vUv, log2(max(h0 * uFocal / max(-c.z, 0.05), 1.0))).rgb;
-  float g0 = 0.0, g1 = -1.0;
-  vec4 i0 = ink(k0, soft, h0, gdx, gdy, axis, fig, g0);
+  // The cell that shows most here, and what it showed last frame (only if
+  // the pixel there belonged to the same cell: same grid index, plane and
+  // size; a cell index is kept modulo 256, enough for a frame's motion).
+  bool up = w > 0.5;
+  vec2 domId = floor(up ? k1.g : k0.g);
+  float domKey = axis + 3.0 * (floor(L) + (up ? 2.0 : 1.0));
+  vec3 key = vec3(mod(domId, 256.0), domKey) / 255.0;
+  // Look it up at the cell's centre, so every pixel of the cell reads the
+  // same memory, well inside the cell.
+  float prev = -1.0;
+  vec4 pc = uPrevViewProj * vec4(up ? k1.c : k0.c, 1.0);
+  vec2 puv = pc.xy / max(pc.w, 1e-4) * 0.5 + 0.5;
+  if (uHasState > 0.5 && pc.w > 0.0 && all(greaterThan(puv, vec2(0.0))) && all(lessThan(puv, vec2(1.0)))) {
+    vec4 st = texture(tState, puv);
+    if (all(lessThan(abs(st.gba - key), vec3(0.5 / 255.0)))) prev = floor(st.r * 255.0 + 0.5);
+  }
+  float g0 = 0.0, g1 = -1.0, l0 = 0.0, l1 = 0.0;
+  vec4 i0 = ink(k0, soft, h0, gdx, gdy, axis, fig, kind, haze, up ? -1.0 : prev, g0, l0);
   vec4 i1 = vec4(0.0);
-  if (w > 0.0) i1 = ink(k1, soft, h1, gdx * 0.5, gdy * 0.5, axis, fig, g1);
+  if (w > 0.0) i1 = ink(k1, soft, h1, gdx * 0.5, gdy * 0.5, axis, fig, kind, haze, up ? prev : -1.0, g1, l1);
+  outState = sky > 0.5 ? vec4(1.0) : vec4((up ? l1 : l0) / 255.0, key);
   if (uProbe > 0.5) {
     // Evidence only (A-1): the cell this pixel shows and its glyph.
-    bool up = w > 0.5;
-    gl_FragColor = sky > 0.5 ? vec4(-1.0) : vec4(floor(up ? k1.g : k0.g), axis + 3.0 * (floor(L) + (up ? 2.0 : 1.0)), up ? g1 : g0);
+    outColor = sky > 0.5 ? vec4(-1.0) : vec4(domId, domKey, up ? g1 : g0);
     return;
   }
-  // Far letters fade toward the near-black ground of the page.
-  float dist = length(P - uCam), keep = 1.0 - 0.72 * smoothstep(12.0, 38.0, dist);
-  vec3 o = own * 0.045 + mix(i0.rgb * i0.a, i1.rgb * i1.a, w) * keep;
+  vec3 o = own * 0.045 + mix(i0.rgb * i0.a, i1.rgb * i1.a, w);
   // A figure's silhouette: its edge pixels, beside something much farther,
   // get a rim line. Scenery keeps no outline; its letters draw its shape.
   float e = 0.0;
@@ -281,12 +384,14 @@ void main(){
     e = max(e, smoothstep(0.08, 0.2, (c.z - viewAt(vUv + off).z) / max(-c.z, 0.5)));
   }
   o = mix(o, uRim, e * 0.85 * fig);
-  gl_FragColor = vec4(mix(o, own * 0.3, sky), 1.0);
+  outColor = vec4(mix(o, own * 0.3, sky), 1.0);
 }`;
 
 /** The lettering pass material: reads the scene colour and depth. */
 export function lettersMaterial(atlas: Atlas) {
   return new T.ShaderMaterial({
+    // GLSL 3 for the second output (each cell's level, for the next frame).
+    glslVersion: T.GLSL3,
     depthTest: false,
     depthWrite: false,
     uniforms: {
@@ -309,9 +414,15 @@ export function lettersMaterial(atlas: Atlas) {
       uExposure: { value: 1.45 },
       uSat: { value: 0.32 },
       uRim: { value: new T.Color(0.42, 0.47, 0.56) },
+      // Scene fog density (set by the showcase) and the far letters' tint.
+      uFog: { value: 0.04 },
+      uHaze: { value: new T.Color(0.52, 0.64, 1.0) },
       // Picks another glyph per cell; only the A-1 control capture uses it.
       uSeed: { value: 0 },
       uProbe: { value: 0 },
+      tState: { value: null },
+      uPrevViewProj: { value: new T.Matrix4() },
+      uHasState: { value: 0 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
     fragmentShader: LETTERS,
@@ -329,6 +440,12 @@ export class ViewPass extends Pass {
   /** Evidence only: also write each pixel's cell and glyph (A-1 probe). */
   probe = false;
   private probeTarget?: T.WebGLRenderTarget;
+  // Two lettered frames, used in turn: the one drawn now reads the other's
+  // per-cell levels. Attachment 0 is the letters, 1 the cell state.
+  private frames: T.WebGLRenderTarget[] = [];
+  private turn = 0;
+  private hasState = false;
+  private prevViewProj = new T.Matrix4();
   private quad: FullScreenQuad;
   private backdrop: T.Mesh;
   constructor(
@@ -357,7 +474,7 @@ export class ViewPass extends Pass {
   }
   render(
     renderer: T.WebGLRenderer,
-    writeBuffer: T.WebGLRenderTarget,
+    _writeBuffer: T.WebGLRenderTarget,
     readBuffer: T.WebGLRenderTarget,
   ) {
     const cam = this.camera,
@@ -365,6 +482,7 @@ export class ViewPass extends Pass {
     renderer.shadowMap.needsUpdate = true;
     renderer.setRenderTarget(readBuffer);
     if (!this.ascii) {
+      this.hasState = false;
       cam.layers.enableAll();
       renderer.render(this.scene, cam);
       return;
@@ -386,6 +504,10 @@ export class ViewPass extends Pass {
     u.uFocal.value = cam.projectionMatrix.elements[5] * 0.5 * readBuffer.height;
     if (this.probe) {
       const { width: w, height: h } = readBuffer;
+      // Probe with the same memory as the frame it stands for.
+      u.tState.value = this.frames[1 - this.turn]?.textures[1] ?? null;
+      u.uHasState.value = this.hasState && this.frames.length ? 1 : 0;
+      u.uPrevViewProj.value.copy(this.prevViewProj);
       if (this.probeTarget?.width !== w || this.probeTarget?.height !== h) {
         this.probeTarget?.dispose();
         this.probeTarget = new T.WebGLRenderTarget(w, h, {
@@ -398,10 +520,34 @@ export class ViewPass extends Pass {
       this.quad.render(renderer);
       u.uProbe.value = 0;
     }
-    renderer.setRenderTarget(writeBuffer);
+    const { width: w, height: h } = readBuffer;
+    if (this.frames[0]?.width !== w || this.frames[0]?.height !== h) {
+      for (const f of this.frames) f.dispose();
+      this.frames = [0, 1].map(() => {
+        const f = new T.WebGLRenderTarget(w, h, {
+          count: 2,
+          type: T.HalfFloatType,
+          depthBuffer: false,
+        });
+        const st = f.textures[1];
+        st.type = T.UnsignedByteType;
+        st.minFilter = st.magFilter = T.NearestFilter;
+        return f;
+      });
+      this.hasState = false;
+    }
+    const now = this.frames[this.turn],
+      before = this.frames[1 - this.turn];
+    u.tState.value = before.textures[1];
+    u.uHasState.value = this.hasState ? 1 : 0;
+    u.uPrevViewProj.value.copy(this.prevViewProj);
+    renderer.setRenderTarget(now);
     this.quad.render(renderer);
+    this.prevViewProj.copy(u.uViewProj.value);
+    this.hasState = true;
+    this.turn = 1 - this.turn;
     (this.backdrop.material as T.ShaderMaterial).uniforms.tDiffuse.value =
-      writeBuffer.texture;
+      now.textures[0];
     this.scene.add(this.backdrop);
     cam.layers.set(OVERLAY);
     renderer.autoClear = false;
@@ -421,6 +567,7 @@ export class ViewPass extends Pass {
   dispose() {
     this.quad.dispose();
     this.probeTarget?.dispose();
+    for (const f of this.frames) f.dispose();
   }
 }
 

@@ -30,3 +30,37 @@ test("buildRamp: dark steps are blank, the brightest reaches dense glyphs", () =
   for (let s = 8; s < 64; s++)
     for (let k = 0; k < 4; k++) assert.notEqual(ramp[k * 64 + s], 7);
 });
+
+test("buildRamp: a material's subset keeps to its glyphs and to the light", () => {
+  // Glyph 7 is the blank; the subset is the blank plus five glyphs.
+  const allowed = [7, 1, 6, 0, 4, 2],
+    ramp = buildRamp(coverage, 10, 8, 0.08, allowed);
+  for (const g of ramp) assert.ok(allowed.includes(g), `glyph ${g}`);
+  for (let k = 0; k < 8; k++) {
+    assert.equal(ramp[k * 10], 7, "darkest step is blank");
+    for (let s = 1; s < 10; s++)
+      assert.ok(
+        coverage[ramp[k * 10 + s]] >= coverage[ramp[k * 10 + s - 1]],
+        `variant ${k}, step ${s}`,
+      );
+  }
+  // The brightest step reaches the subset's densest glyph in some variant.
+  assert.ok([...Array(8).keys()].some((k) => ramp[k * 10 + 9] === 2));
+});
+
+test("buildRamp: a material reads as dark as the full set at each step", () => {
+  const allowed = [7, 1, 6, 0, 4, 2],
+    full = buildRamp(coverage, 10, 8),
+    sub = buildRamp(coverage, 10, 8, 0.08, allowed);
+  for (let s = 1; s < 10; s++) {
+    // The middle variant carries the step's own ink.
+    const want = coverage[full[4 * 10 + s]],
+      got = coverage[sub[4 * 10 + s]],
+      best = Math.min(
+        ...allowed
+          .filter((g) => g !== 7)
+          .map((g) => Math.abs(coverage[g] - want)),
+      );
+    assert.ok(Math.abs(got - want) <= best + 1e-9, `step ${s}`);
+  }
+});

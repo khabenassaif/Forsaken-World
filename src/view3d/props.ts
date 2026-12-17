@@ -59,17 +59,20 @@ export function torii(tex: Textures) {
     // Vermilion lacquer: the wood's grain and wear come through its normal
     // and roughness maps; its dark albedo would turn the red to brown.
     lacquer = new T.MeshStandardMaterial({
+      name: "Lacquer",
       normalMap: tex("lacquered_cherry_wood", [1, 3]).normalMap,
       roughnessMap: tex("lacquered_cherry_wood", [1, 3]).roughnessMap,
       color: 0xc8341f,
       roughness: 0.6,
     }),
     ink = new T.MeshStandardMaterial({
+      name: "Lacquer_Ink",
       ...tex("lacquered_cherry_wood", [3, 1]),
       color: 0x231b18,
       roughness: 0.6,
     }),
     stone = new T.MeshStandardMaterial({
+      name: "Stone_Torii",
       ...tex("japanese_stone_wall", [1, 1]),
       color: 0xb9b2a6,
     });
@@ -200,6 +203,7 @@ export function torii(tex: Textures) {
 export function ishidoro(tex: Textures) {
   const group = new T.Group(),
     stone = new T.MeshStandardMaterial({
+      name: "Stone_Lantern",
       ...tex("mossy_rock", [1, 1]),
       color: 0xc9c3b6,
       roughness: 0.95,

@@ -1300,3 +1300,51 @@ pengganti mode sementara. Rincian dan rapor ada di
 
 - Biaya Mode ASCII di GPU sungguhan dan di ponsel sungguhan.
 - `python3 -I release.py` tidak dijalankan pada tahap ini.
+
+### Tahap 1B putaran 2 · 17 Desember 2026
+
+Putaran pertama 1B dinilai 2,25, di bawah ambang 2,3 PRD, dan masih ada
+kedip huruf. Putaran ini memperbaikinya sebelum diajukan lagi.
+
+**Yang diubah**
+
+- Huruf per bahan: bahan menulis jenisnya (tokoh, tanaman, kayu, batu,
+  tanah) ke alfa citra adegan; tiap jenis punya set huruf sendiri dengan
+  tinta yang sama per tingkat terang. Nama bahan torii dan lentera
+  ditambahkan di `props.ts` supaya bisa dikenali; kabut tipis dan kabut
+  tanah memakai blending yang menjaga alfa di bawahnya (warna tidak
+  berubah).
+- Latar jauh: mulai 16 m, kabut menjadikan permukaan jauh taburan huruf
+  samar biru; punggung bukit kembali dijadikan huruf (huruf tanah).
+- Ingatan per sel: pass huruf menulis tingkat terang dan identitas tiap sel
+  ke target kedua; bingkai berikutnya memakai tingkat lama sampai terangnya
+  bergeser 0,85 tingkat.
+
+**Yang diperiksa**
+
+- `npm run check`, Prettier, `npm test` (120 tes lulus; empat tes urutan
+  huruf, dua di antaranya baru untuk set huruf per bahan), `npm run build`.
+- Delapan pasang tangkapan 3D dan ASCII, tanpa galat konsol: draw call dan
+  segitiga sama dengan putaran 1.
+- Ganti mode enam kali: permintaan, geometri, tekstur, dan program tetap.
+  Tombol mode bersih di lima ukuran.
+- Uji identitas huruf: 1,13% sel berganti huruf per bingkai saat kamera
+  berputar dan 0,97% saat bergeser (putaran 1: 4,0% dan 2,4%), dengan
+  kontrol 49,6%.
+
+**Cacat yang ditemukan dan diperbaiki**
+
+- Set huruf per bahan memetakan tingkat terang menurut urutan di dalam set,
+  sehingga tanah yang setnya kaya huruf kecil jadi lebih gelap dan kolam
+  lentera hilang (entropi turun ke 2,2–3,2). Kini tiap tingkat memilih
+  huruf bahan yang tintanya terdekat dengan huruf lengkap; ukuran kembali
+  ke 2,6–3,9.
+- Bukit jauh yang dijadikan huruf tampak seperti baris teks. Kini hurufnya
+  disebar (separuh sel kosong) dan memakai tinta tersamar.
+- Ingatan sel dibaca di piksel sendiri, sehingga piksel di tepi sel kadang
+  membaca sel tetangga (1,4% sel masih berkedip). Kini dibaca di pusat sel.
+
+**Yang belum diperiksa**
+
+- Biaya Mode ASCII di GPU sungguhan dan di ponsel sungguhan.
+- `python3 -I release.py` tidak dijalankan pada tahap ini.
