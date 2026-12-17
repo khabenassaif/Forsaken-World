@@ -1,6 +1,37 @@
 # Game progress — Forsaken World, PRD v3
 
-## Tahap 1B (PRD v3 revised, current)
+## Tahap 1C (PRD v3, current)
+
+Intent: UI mockups version 2 (Beranda, Pilih Petarung, HUD, Jeda, phone
+views) on renders from 1A+ and 1B, then stop at the gate for approval. Main
+was fast-forwarded to `0142571` (1A+ and 1B) on 17 December with the user's
+go-ahead; 1C works on `claude/tahap-1c-mockup`.
+
+Done:
+
+- Clean renders from the showcase (`/home/claude/shots/plates1c*.mjs`):
+  banner (hero view, camera moved 3.2 m left), chase view at the slash,
+  duel side view, and three phone framings, each in 3D and ASCII, as WebP
+  in `docs/mockups/v2/img/` (1.9 MB).
+- `docs/mockups/v2/`: `v2.css` (washi paper, ink stroke, gold frame
+  corners, cut buttons, 3D | ASCII switch), `v2.js` (mode from `?mode=`,
+  the switch or T), `icons.svg`, four screens and `index.html` (the review
+  board: every screen live at 1280×720 and 390×844).
+- Fighter numbers and moves read from `src/balance.ts`.
+- Checks (`/home/claude/shots/mock1c.mjs`): 1280×720, 1366×768, 1920×1080
+  and 390×844, both modes: no text under 14 px on desktop or 12 px on
+  phones, no control under 44 px, no zone overlap, no overflow, no failed
+  request.
+
+Open:
+
+- Biksu and Kunoichi cards use the old Glyph renders until their 3D models
+  (Tahap 5).
+- Phone framing comes from the showcase camera; the joystick covers the
+  Ronin's feet a little. Tahap 3 sets the phone camera.
+- Gate: waiting for approval of the mockups.
+
+## Tahap 1B (PRD v3 revised, delivered)
 
 Intent: Mode ASCII (A-1 to A-6) in the same Gerbang Roh scene, with a
 temporary mode switch, then stop at the gate: 3D and ASCII side by side from

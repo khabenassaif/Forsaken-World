@@ -408,9 +408,13 @@ cadangan. Yang ada baru contoh untuk disetujui, belum masuk ke permainan:
 
 - `src/tokens.css`: token desain (palet, huruf, jarak, sudut, waktu). Diuji di
   `tests/tokens.test.ts`.
-- `docs/mockups/`: mockup Beranda, HUD, dan Jeda dari Tahap 1. Mockup ini
-  ditolak dan menunggu Tahap 1B. Buka lewat server lokal dari akar repo,
-  misalnya `python3 -m http.server`, lalu `/docs/mockups/beranda.html`.
+- `docs/mockups/`: mockup Beranda, HUD, dan Jeda dari Tahap 1 (versi 1,
+  ditolak). Buka lewat server lokal dari akar repo, misalnya
+  `python3 -m http.server`, lalu `/docs/mockups/beranda.html`.
+- `docs/mockups/v2/`: mockup UI versi 2 dari Tahap 1C (Beranda, Pilih
+  Petarung, HUD, Jeda, dan ponsel) di atas render 3D dan ASCII sudut pamer.
+  Papan tinjauannya `/docs/mockups/v2/index.html`; tombol 3D | ASCII atau
+  tombol T mengganti tampilan.
 - Tahap 1A, sudut pamer 3D: jalankan `npm run build`, lalu buka
   `dist/showcase3d.html` lewat server lokal.
   - Isinya Ronin dan satu yūrei, berupa manekin Quaternius CC0 yang diberi

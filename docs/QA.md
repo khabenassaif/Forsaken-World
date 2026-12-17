@@ -1348,3 +1348,33 @@ kedip huruf. Putaran ini memperbaikinya sebelum diajukan lagi.
 
 - Biaya Mode ASCII di GPU sungguhan dan di ponsel sungguhan.
 - `python3 -I release.py` tidak dijalankan pada tahap ini.
+
+## Tahap 1C PRD v3 · 17 Desember 2026
+
+Mockup UI versi 2 di `docs/mockups/v2/`: Beranda, Pilih Petarung, HUD, Jeda,
+dan tampilan ponsel, di atas render 3D dan ASCII dari sudut pamer.
+
+**Yang diperiksa**
+
+- Empat layar di 1280×720, 1366×768, 1920×1080, dan 390×844, kedua mode,
+  di Chromium tanpa layar: tidak ada teks di bawah 14 px di desktop atau
+  12 px di ponsel, tidak ada kontrol di bawah 44 px, tidak ada kelompok yang
+  saling menutupi, tidak ada teks keluar layar, dan tidak ada permintaan
+  gagal.
+- Angka petarung dan jurus dicocokkan dengan `src/balance.ts`.
+- `npm run check`, Prettier, `npm test`, dan `npm run build`.
+
+**Cacat yang ditemukan dan diperbaiki**
+
+- Bar bos menutupi baris tombol serang di 1280×720: tombol serang kini dua
+  baris di kanan bawah.
+- Di ponsel bar bos menutupi tombol Jeda: bar bos turun di bawah peta.
+- Tombol saklar hanya 28 px tingginya: kini area sentuhnya 44 px.
+- Angka hitung mundur Gema menimpa ikonnya: angka pindah ke bawah slot.
+
+**Yang belum diperiksa**
+
+- Kontras teks di atas render diperiksa dengan mata, bukan dengan alat.
+- Pembaca layar, dan layar Tahap 2 lainnya (Pengaturan penuh, Cara Bermain,
+  Tas, Peta, Prasasti, gugur dan menang, layar muat).
+

@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Mockup v2 · Pilih Petarung · Forsaken World</title>
+    <link rel="stylesheet" href="../../../src/tokens.css" />
+    <link rel="stylesheet" href="v2.css" />
+    <style>
+      /* Pilih Petarung: a large portrait from the 3D model, numbers from
+         src/balance.ts as meters, the roster as a card row with a filter. */
+      .scene {
+        filter: blur(7px) brightness(0.32) saturate(0.8);
+        transform: scale(1.06);
+      }
+      .scrim {
+        background:
+          var(--v2-paper),
+          radial-gradient(80% 90% at 20% 50%, #7d141633, transparent 70%),
+          linear-gradient(90deg, #0e0c0dcc, #0e0c0d66);
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1fr);
+        grid-template-rows: auto auto minmax(0, 1fr);
+        gap: var(--fw-space-4) var(--fw-space-6);
+        padding: max(var(--fw-space-4), env(safe-area-inset-top)) var(--v2-pad)
+          max(var(--fw-space-5), env(safe-area-inset-bottom));
+      }
+      .top {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: var(--fw-space-4);
+      }
+      .top h1 {
+        margin-right: auto;
+        font: 600 var(--fw-size-xl) / 1 var(--fw-font-title);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      .back {
+        padding: 0 var(--fw-space-4) 0 var(--fw-space-3);
+      }
+      .portrait {
+        grid-row: 2 / 4;
+        position: relative;
+        min-height: 0;
+        overflow: hidden;
+        clip-path: polygon(
+          0 0,
+          calc(100% - 26px) 0,
+          100% 26px,
+          100% 100%,
+          26px 100%,
+          0 calc(100% - 26px)
+        );
+        background: #0e0c0d;
+      }
+      .portrait img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: 45% 30%;
+      }
+      .portrait::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          0deg,
+          #0e0c0df2,
+          #0e0c0d80 26%,
+          transparent 46%
+        );
+      }
+      .portrait .who {
+        position: absolute;
+        z-index: 1;
+        left: var(--fw-space-5);
+        right: var(--fw-space-5);
+        bottom: var(--fw-space-5);
+        display: grid;
+        gap: var(--fw-space-2);
+        justify-items: start;
+      }
+      .who h2 {
+        font-size: clamp(56px, min(7vw, 12vh), 96px);
+      }
+      .info {
+        grid-column: 2;
+        grid-row: 3;
+        display: flex;
+        flex-direction: column;
+        gap: var(--fw-space-4);
+        min-height: 0;
+      }
+      .roster {
+        grid-column: 2;
+        grid-row: 2;
+      }
+      .info .lede {
+        font-size: var(--fw-size-md);
+        color: #d9d0c6;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: var(--fw-space-3) var(--fw-space-4);
+        align-items: center;
+      }
+      .meter {
+        display: grid;
+        grid-template-columns: repeat(10, 1fr);
+        gap: 3px;
+        height: 10px;
+      }
+      .meter i {
+        background: #ffffff1f;
+        transform: skewX(-20deg);
+      }
+      .meter i.on {
+        background: var(--fw-gold);
+      }
+      .stats b {
+        font: 600 var(--fw-size-md) var(--fw-font-mono);
+        color: var(--fw-gold);
+        text-align: right;
+      }
+      /* The moves, with their keys and costs, as a short scroll list. */
+      .moves {
+        display: grid;
+        grid-template-columns: 64px minmax(0, 1fr) auto;
+        gap: var(--fw-space-2) var(--fw-space-3);
+        align-items: center;
+        padding-top: var(--fw-space-4);
+        border-top: 1px solid #4a3c3a99;
+        color: #d9d0c6;
+      }
+      .moves .key {
+        justify-self: start;
+      }
+      .moves .cost {
+        color: var(--fw-muted);
+        text-align: right;
+      }
+      .moves .spirit {
+        color: var(--fw-spirit);
+      }
+      .go {
+        margin-top: auto;
+        min-height: 60px;
+        align-self: flex-start;
+        font-size: var(--fw-size-md);
+        letter-spacing: 0.14em;
+      }
+      .roster {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--fw-space-3);
+      }
+      .card {
+        position: relative;
+        display: grid;
+        grid-template-columns: 64px 1fr;
+        gap: var(--fw-space-3);
+        align-items: center;
+        min-height: 96px;
+        padding: 0 var(--fw-space-3) 0 0;
+        border: 1px solid #4a3c3a;
+        background: #141011e6;
+        text-align: left;
+        cursor: pointer;
+      }
+      .card img {
+        width: 64px;
+        height: 94px;
+        object-fit: cover;
+        object-position: 50% 25%;
+      }
+      .card .nm {
+        font: 900 var(--fw-size-lg) / 1.1 var(--fw-font-title);
+        text-transform: uppercase;
+      }
+      .card .nm {
+        display: block;
+      }
+      .card .weapon {
+        color: var(--fw-muted);
+      }
+      .card[aria-pressed="true"] {
+        border-color: var(--fw-action);
+        box-shadow:
+          0 0 0 1px var(--fw-action),
+          0 10px 30px #e8762c26;
+      }
+      .card .later {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        color: var(--fw-spirit);
+      }
+      @media (max-width: 600px) {
+        html,
+        body {
+          height: auto;
+          overflow: auto;
+        }
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: auto;
+          gap: var(--fw-space-4);
+          padding-bottom: 96px;
+        }
+        .top {
+          flex-wrap: wrap;
+          gap: var(--fw-space-2) var(--fw-space-3);
+        }
+        .top h1 {
+          font-size: var(--fw-size-lg);
+        }
+        .top .seg {
+          order: 3;
+          width: 100%;
+        }
+        .top .seg button {
+          flex: 1;
+        }
+        .back span {
+          display: none;
+        }
+        .back {
+          width: var(--fw-touch);
+          padding: 0;
+        }
+        .portrait {
+          grid-row: auto;
+          height: 300px;
+        }
+        .who h2 {
+          font-size: 56px;
+        }
+        .portrait,
+        .info,
+        .roster {
+          grid-column: auto;
+          grid-row: auto;
+        }
+        .roster {
+          order: 1;
+        }
+        .info {
+          order: 2;
+        }
+        .moves {
+          grid-template-columns: 56px minmax(0, 1fr);
+        }
+        .moves .cost {
+          grid-column: 2;
+          margin-top: -6px;
+          text-align: left;
+        }
+        .card {
+          grid-template-columns: 1fr;
+          justify-items: center;
+          padding: 0 0 var(--fw-space-2);
+          text-align: center;
+        }
+        .card img {
+          width: 100%;
+          height: 72px;
+        }
+        .card .nm {
+          font-size: var(--fw-size-md);
+        }
+        .card .later {
+          display: none;
+        }
+        .info .lede {
+          font-size: var(--fw-size-sm);
+        }
+        .go {
+          position: fixed;
+          z-index: 2;
+          left: var(--v2-pad);
+          right: var(--v2-pad);
+          bottom: max(var(--fw-space-4), env(safe-area-inset-bottom));
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <img class="scene" data-scene="duel" alt="" />
+    <div class="scrim"></div>
+    <header class="top" data-zone="atas">
+      <button class="btn back" aria-label="Kembali">
+        <svg class="i"><use href="icons.svg#left" /></svg><span>Kembali</span
+        ><span class="key">Esc</span>
+      </button>
+      <h1>Pilih Petarung</h1>
+      <div class="seg" role="group" aria-label="Saring petarung">
+        <button aria-pressed="true">Semua</button>
+        <button aria-pressed="false">Jangkauan</button>
+        <button aria-pressed="false">Lincah</button>
+      </div>
+    </header>
+    <figure class="portrait" data-zone="potret">
+      <img data-scene="ronin" alt="Ronin bercaping dengan katana" />
+      <figcaption class="who">
+        <span class="tag">Katana</span>
+        <h2 class="title inked">Ronin</h2>
+      </figcaption>
+    </figure>
+    <section class="info panel" data-zone="rincian" aria-label="Rincian Ronin">
+      <p class="lede">Seimbang: tebasan cepat, serangan berat yang jauh.</p>
+      <div class="stats">
+        <span class="label">Jangkauan</span>
+        <span class="meter" aria-hidden="true"
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i><i></i
+        ></span>
+        <b class="num">2,85 m</b>
+        <span class="label">Kecepatan</span>
+        <span class="meter" aria-hidden="true"
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i><i></i
+        ></span>
+        <b class="num">5,2 m/d</b>
+        <span class="label">Daya berat</span>
+        <span class="meter" aria-hidden="true"
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i
+        ></span>
+        <b class="num">60</b>
+        <span class="label">Hindar</span>
+        <span class="meter" aria-hidden="true"
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i
+          ><i class="on"></i><i class="on"></i><i class="on"></i><i></i
+        ></span>
+        <b class="num">12 m/d</b>
+      </div>
+      <div class="moves" aria-label="Jurus">
+        <span class="key">J</span><span>Tebasan ringan · daya 30</span
+        ><span class="cost num">15 stamina</span> <span class="key">K</span
+        ><span>Tebasan berat · daya 60</span
+        ><span class="cost num">32 stamina</span> <span class="key">Spasi</span
+        ><span>Guling, kebal sesaat</span
+        ><span class="cost num">24 stamina</span> <span class="key">Q</span
+        ><span class="spirit">Gema Ronin · dua gema</span
+        ><span class="cost num">40 · pulih 18 d</span>
+      </div>
+      <button class="btn primary go focus">
+        Mulai sebagai Ronin<svg class="i"><use href="icons.svg#right" /></svg>
+      </button>
+    </section>
+    <section class="roster" data-zone="kartu" aria-label="Petarung">
+      <button class="card" aria-pressed="true">
+        <img data-scene="ronin" alt="" />
+        <span class="txt"
+          ><b class="nm">Ronin</b><span class="weapon">Katana</span></span
+        >
+      </button>
+      <button class="card" aria-pressed="false">
+        <img src="../biksu.jpg" alt="" />
+        <span class="txt"
+          ><b class="nm">Biksu</b><span class="weapon">Tongkat</span></span
+        >
+        <span
+          class="later label"
+          title="Potret dari model 3D menyusul di Tahap 5"
+          >3D: Tahap 5</span
+        >
+      </button>
+      <button class="card" aria-pressed="false">
+        <img src="../kunoichi.jpg" alt="" />
+        <span class="txt"
+          ><b class="nm">Kunoichi</b
+          ><span class="weapon">Tanto kembar</span></span
+        >
+        <span
+          class="later label"
+          title="Potret dari model 3D menyusul di Tahap 5"
+          >3D: Tahap 5</span
+        >
+      </button>
+    </section>
+    <script src="v2.js"></script>
+  </body>
+</html>

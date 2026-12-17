@@ -1,0 +1,375 @@
+/* Shared parts of the Tahap 1C mockups (UI v2). Colours, type, spacing and
+   timing come from src/tokens.css; Tahap 2 moves these parts into src/ui.css.
+   Surfaces are layered: dark washi paper, ink wash, gold frame corners. */
+@font-face {
+  font-family: Cinzel;
+  font-weight: 600;
+  src: url(../../../node_modules/@fontsource/cinzel/files/cinzel-latin-600-normal.woff2);
+}
+@font-face {
+  font-family: Cinzel;
+  font-weight: 900;
+  src: url(../../../node_modules/@fontsource/cinzel/files/cinzel-latin-900-normal.woff2);
+}
+@font-face {
+  font-family: Plex;
+  font-weight: 400;
+  src: url(../../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2);
+}
+@font-face {
+  font-family: Plex;
+  font-weight: 600;
+  src: url(../../../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-600-normal.woff2);
+}
+:root {
+  /* Desktop text never drops below 14 px; phones may use 12 px. */
+  --v2-label: var(--fw-size-sm);
+  --v2-pad: clamp(20px, 4vw, 64px);
+  /* Washi paper fibres and specks, drawn once as SVG noise. */
+  --v2-paper: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .35' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .9 0 0 0 0 .82 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* One dry-brush stroke of ink, used behind titles and the focused row. */
+  --v2-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 60' preserveAspectRatio='none'%3E%3Cfilter id='r' x='-5%25' y='-30%25' width='110%25' height='160%25'%3E%3CfeTurbulence baseFrequency='.012 .7' numOctaves='2' seed='3'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='9'/%3E%3C/filter%3E%3Cpath filter='url(%23r)' fill='%237d1416' d='M6 30C60 12 150 8 250 11c60 2 110 7 140 15-20 14-70 22-150 23-90 1-170 4-232-6z'/%3E%3C/svg%3E");
+}
+@media (max-width: 600px) {
+  :root {
+    --v2-label: var(--fw-size-xs);
+  }
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  overflow: hidden;
+  background: var(--fw-base);
+  color: var(--fw-text);
+  font: 400 var(--fw-size-sm) / 1.5 var(--fw-font-mono);
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: inherit;
+}
+svg.i {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+[hidden] {
+  display: none !important;
+}
+
+/* The game picture behind a screen: the same scene in either view mode. */
+.scene {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* Type. */
+.title {
+  font-family: var(--fw-font-title);
+  font-weight: 900;
+  line-height: 0.92;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+.label {
+  font: 600 var(--v2-label) / 1.25 var(--fw-font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fw-muted);
+}
+.gold {
+  color: var(--fw-gold);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+/* Red block behind a word: the bold colour block of the references. */
+.block {
+  display: inline-block;
+  padding: 0.06em 0.18em 0.02em;
+  background: var(--fw-blood);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.22em) 100%, 0 100%);
+}
+/* Ink stroke under a heading. */
+.inked {
+  padding: 0.1em 0.5em 0.14em 0.2em;
+  margin-left: -0.2em;
+  background: var(--v2-brush) center / 100% 100% no-repeat;
+}
+
+/* Panels: dark washi paper over an ink wash, gold corners as a frame. */
+.panel {
+  position: relative;
+  padding: var(--fw-space-5);
+  background:
+    var(--v2-paper),
+    linear-gradient(160deg, #261f20f2, #141011f2 60%, #1a1617f2);
+  box-shadow:
+    inset 0 0 0 1px #4a3c3a99,
+    var(--fw-shadow);
+}
+.panel::before,
+.framed::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+  --c: var(--fw-gold);
+  --l: 16px;
+  background:
+    linear-gradient(var(--c), var(--c)) 0 0 / var(--l) 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 0 0 / 1px var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 0 / var(--l) 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 0 / 1px var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) 0 100% / var(--l) 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 0 100% / 1px var(--l) no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 100% / var(--l) 1px no-repeat,
+    linear-gradient(var(--c), var(--c)) 100% 100% / 1px var(--l) no-repeat;
+  opacity: 0.85;
+}
+.framed {
+  position: relative;
+}
+.panel h2 {
+  margin-bottom: var(--fw-space-4);
+  font: 600 var(--fw-size-lg) / 1.1 var(--fw-font-title);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Buttons: one action colour, cut shoulders, focus always visible. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--fw-space-3);
+  min-height: var(--fw-touch);
+  padding: 0 var(--fw-space-5);
+  border: 1px solid var(--fw-line);
+  background: #0e0c0dcc;
+  font: 600 var(--fw-size-sm) / 1.2 var(--fw-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background var(--fw-dur-fast) var(--fw-ease),
+    border-color var(--fw-dur-fast) var(--fw-ease),
+    color var(--fw-dur-fast) var(--fw-ease);
+}
+.btn:hover {
+  border-color: var(--fw-gold);
+  color: var(--fw-gold);
+}
+.btn:active {
+  transform: translateY(1px);
+}
+:focus-visible,
+.focus {
+  outline: 2px solid var(--fw-action);
+  outline-offset: 3px;
+}
+.btn.primary {
+  border: 0;
+  background: var(--fw-action);
+  color: var(--fw-action-ink);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
+}
+.btn.primary:hover {
+  background: #f08a45;
+  color: var(--fw-action-ink);
+}
+.btn.ghost {
+  border-color: transparent;
+  background: none;
+  color: var(--fw-muted);
+}
+.btn.ghost:hover {
+  color: var(--fw-text);
+}
+.btn small {
+  display: block;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+.btn.icon {
+  width: var(--fw-touch);
+  padding: 0;
+}
+.key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid var(--fw-line);
+  border-bottom-width: 2px;
+  border-radius: var(--fw-radius-sm);
+  background: var(--fw-surface-2);
+  font: 600 var(--v2-label) var(--fw-font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fw-text);
+}
+
+/* View-mode switch: 3D | ASCII, the same control everywhere (PRD M-1). */
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--fw-line);
+  background: #0e0c0dd9;
+}
+.seg button {
+  min-width: 64px;
+  min-height: 38px;
+  padding: 0 var(--fw-space-4);
+  border: 0;
+  background: none;
+  font: 600 var(--v2-label) var(--fw-font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fw-muted);
+  cursor: pointer;
+}
+.seg [aria-pressed="true"] {
+  background: var(--fw-gold);
+  color: var(--fw-action-ink);
+}
+.seg.big button {
+  min-height: 44px;
+}
+
+/* Tags: a cut ribbon, not a pill. */
+.tag {
+  display: inline-block;
+  padding: 3px 12px 3px 8px;
+  background: var(--fw-surface-2);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 50%, 100% 100%, 0 100%);
+  font: 600 var(--v2-label) / 1.3 var(--fw-font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fw-gold);
+}
+
+/* Bars: HP, stamina, boss. The pale ghost trails the fill after a hit. */
+.bar {
+  position: relative;
+  height: 8px;
+  background: #ffffff1a;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.bar i,
+.bar b {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.bar b {
+  background: #f2ede659;
+}
+.bar i.hp {
+  background: linear-gradient(
+    180deg,
+    #d84a3f,
+    var(--fw-danger) 60%,
+    var(--fw-blood)
+  );
+}
+.bar i.st {
+  background: var(--fw-gold);
+}
+.pips {
+  display: flex;
+  gap: 8px;
+}
+.pips span {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border: 1px solid var(--fw-gold);
+}
+.pips .on {
+  background: var(--fw-gold);
+}
+.pips.spirit span {
+  border-color: var(--fw-spirit);
+}
+.pips.spirit .on {
+  background: var(--fw-spirit);
+  box-shadow: 0 0 8px var(--fw-spirit);
+}
+
+/* Toggle switch (Kurangi gerak, Suara): a 44 px hit area round the track. */
+.switch {
+  position: relative;
+  width: 56px;
+  height: var(--fw-touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.switch::before {
+  content: "";
+  position: absolute;
+  inset: 8px 2px;
+  border: 1px solid var(--fw-line);
+  background: var(--fw-surface-2);
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  left: 6px;
+  width: 20px;
+  height: 20px;
+  background: var(--fw-muted);
+  transition: transform var(--fw-dur-fast) var(--fw-ease);
+}
+.switch[aria-checked="true"]::before {
+  border-color: var(--fw-gold);
+}
+.switch[aria-checked="true"]::after {
+  transform: translateX(24px);
+  background: var(--fw-gold);
+}
+
+/* Mockup note: a corner flag only in these files, never in the game. */
+.mock-note {
+  position: fixed;
+  z-index: 9;
+  right: 8px;
+  bottom: 8px;
+  max-width: 280px;
+  padding: 6px 10px;
+  border: 1px dashed #9fd8ff80;
+  background: #0e0c0de6;
+  font-size: var(--v2-label);
+  color: var(--fw-spirit);
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

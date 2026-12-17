@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Mockup v2 · Jeda · Forsaken World</title>
+    <link rel="stylesheet" href="../../../src/tokens.css" />
+    <link rel="stylesheet" href="v2.css" />
+    <style>
+      /* Jeda: the frozen game behind ink, the menu on the left with the
+         primary action first, quick settings (with the view mode, PRD M-1)
+         and the run so far on a paper panel to the right. */
+      .scene {
+        filter: blur(5px) brightness(0.55) saturate(0.85);
+        transform: scale(1.04);
+      }
+      .scrim {
+        background: linear-gradient(
+          90deg,
+          #0e0c0df2,
+          #0e0c0dbf 42%,
+          #0e0c0d59 70%,
+          #0e0c0d99
+        );
+      }
+      body {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+        gap: var(--fw-space-7);
+        align-items: center;
+        padding: max(var(--fw-space-5), env(safe-area-inset-top)) var(--v2-pad)
+          max(var(--fw-space-5), env(safe-area-inset-bottom));
+      }
+      .menu {
+        display: grid;
+        gap: var(--fw-space-3);
+        justify-items: start;
+        max-width: 520px;
+      }
+      h1 {
+        font-size: clamp(64px, min(9vw, 15vh), 120px);
+      }
+      ol {
+        display: grid;
+        gap: 6px;
+        width: 100%;
+        padding: 0;
+        list-style: none;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 28px minmax(0, 1fr) auto;
+        gap: var(--fw-space-3);
+        align-items: center;
+        width: 100%;
+        min-height: 48px;
+        padding: 0 var(--fw-space-4);
+        border: 0;
+        border-left: 3px solid #4a3c3a;
+        background: linear-gradient(90deg, #1a1617d9, #1a161766);
+        text-align: left;
+        cursor: pointer;
+        transition: border-color var(--fw-dur-fast) var(--fw-ease);
+      }
+      .row svg.i {
+        color: var(--fw-gold);
+      }
+      .row b {
+        font: 600 var(--fw-size-lg) / 1 var(--fw-font-title);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .row small {
+        font-size: var(--v2-label);
+        color: var(--fw-muted);
+      }
+      .row:hover {
+        border-left-color: var(--fw-gold);
+      }
+      .row.go {
+        min-height: 56px;
+        border-left-color: var(--fw-action);
+        background:
+          var(--v2-brush) 0 50% / 70% 120% no-repeat,
+          linear-gradient(90deg, #2a1a14e6, #1a161766);
+      }
+      .row.go b {
+        font-size: var(--fw-size-xl);
+      }
+      .row.go svg.i {
+        color: var(--fw-action);
+      }
+      .row.quiet b {
+        font-size: var(--fw-size-md);
+        color: var(--fw-muted);
+      }
+      .side {
+        display: grid;
+        gap: var(--fw-space-4);
+      }
+      .setting {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 4px var(--fw-space-4);
+        align-items: center;
+        min-height: 44px;
+      }
+      .setting .help {
+        grid-column: 1 / -1;
+        font-size: var(--v2-label);
+        color: var(--fw-muted);
+      }
+      .setting > span:first-child {
+        font-weight: 600;
+      }
+      hr {
+        border: 0;
+        border-top: 1px solid #4a3c3a99;
+      }
+      .ledger {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--fw-space-2) var(--fw-space-4);
+        align-items: center;
+      }
+      .ledger dt {
+        color: var(--fw-muted);
+      }
+      .ledger dd {
+        margin: 0;
+        justify-self: end;
+        font-weight: 600;
+        color: var(--fw-gold);
+      }
+      @media (max-width: 600px) {
+        html,
+        body {
+          height: auto;
+          overflow: auto;
+        }
+        body {
+          grid-template-columns: 1fr;
+          gap: var(--fw-space-5);
+          align-items: start;
+        }
+        .menu {
+          max-width: none;
+        }
+        h1 {
+          font-size: 64px;
+        }
+        .row b {
+          font-size: var(--fw-size-md);
+        }
+        .row.go b {
+          font-size: var(--fw-size-lg);
+        }
+        .row .key,
+        .row small {
+          display: none;
+        }
+        .panel {
+          padding: var(--fw-space-4);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <img
+      class="scene"
+      data-scene="main"
+      data-scene-phone="ponsel-main"
+      alt=""
+    />
+    <div class="scrim"></div>
+    <section class="menu" data-zone="menu" aria-labelledby="judul">
+      <p class="label">
+        Dijeda <span class="gold">◆</span> Gerbang Roh
+        <span class="gold">◆</span> <span class="num">1:12:40</span>
+      </p>
+      <h1 class="title inked" id="judul">Jeda</h1>
+      <ol>
+        <li>
+          <button class="row go focus">
+            <svg class="i"><use href="icons.svg#right" /></svg><b>Lanjutkan</b
+            ><span class="key">Esc</span>
+          </button>
+        </li>
+        <li>
+          <button class="row">
+            <svg class="i"><use href="icons.svg#spirit" /></svg
+            ><b>Latihan Gema</b><small>tanpa risiko</small>
+          </button>
+        </li>
+        <li>
+          <button class="row">
+            <svg class="i"><use href="icons.svg#bag" /></svg><b>Tas Ronin</b
+            ><span class="key">I</span>
+          </button>
+        </li>
+        <li>
+          <button class="row">
+            <svg class="i"><use href="icons.svg#map" /></svg><b>Peta</b
+            ><span class="key">M</span>
+          </button>
+        </li>
+        <li>
+          <button class="row">
+            <svg class="i"><use href="icons.svg#stone" /></svg><b>Prasasti</b
+            ><small class="num">4 terbaca</small>
+          </button>
+        </li>
+        <li>
+          <button class="row">
+            <svg class="i"><use href="icons.svg#book" /></svg
+            ><b>Cara Bermain</b>
+          </button>
+        </li>
+        <li>
+          <button class="row quiet">
+            <svg class="i"><use href="icons.svg#home" /></svg
+            ><b>Ke menu utama</b><small>progres tersimpan</small>
+          </button>
+        </li>
+      </ol>
+    </section>
+    <aside class="side panel" data-zone="pengaturan" aria-labelledby="cepat">
+      <h2 id="cepat">Pengaturan cepat</h2>
+      <div class="setting">
+        <span>Tampilan</span>
+        <div class="seg big" role="group" aria-label="Tampilan">
+          <button data-set-mode="3d" aria-pressed="false">3D</button>
+          <button data-set-mode="ascii" aria-pressed="true">ASCII</button>
+        </div>
+        <p class="help">
+          Tekan <span class="key">T</span> kapan saja. HP, musuh dan posisi
+          tidak berubah.
+        </p>
+      </div>
+      <div class="setting">
+        <span>Grafis</span>
+        <div class="seg big" role="group" aria-label="Grafis">
+          <button aria-pressed="false">Rendah</button>
+          <button aria-pressed="true">Tinggi</button>
+        </div>
+      </div>
+      <div class="setting">
+        <span>Kurangi gerak</span>
+        <button
+          class="switch"
+          role="switch"
+          aria-checked="false"
+          aria-label="Kurangi gerak"
+        ></button>
+      </div>
+      <div class="setting">
+        <span>Suara</span>
+        <button
+          class="switch"
+          role="switch"
+          aria-checked="true"
+          aria-label="Suara"
+        ></button>
+      </div>
+      <hr />
+      <dl class="ledger">
+        <dt>Roh dibebaskan</dt>
+        <dd>
+          <span class="pips" aria-label="3 dari 5"
+            ><span class="on"></span><span class="on"></span
+            ><span class="on"></span><span></span><span></span
+          ></span>
+        </dd>
+        <dt>Souls</dt>
+        <dd class="num">812</dd>
+        <dt>Checkpoint</dt>
+        <dd>Lentera Gerbang</dd>
+      </dl>
+    </aside>
+    <script src="v2.js"></script>
+  </body>
+</html>

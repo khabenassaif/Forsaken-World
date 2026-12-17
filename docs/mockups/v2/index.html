@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Forsaken World · Mockup UI v2 (Tahap 1C)</title>
+    <meta
+      name="claude:search"
+      content="Mockup UI versi 2 untuk game Forsaken World (Tahap 1C): Beranda, Pilih Petarung, HUD dan Jeda di layar 1280×720 dan ponsel 390×844, di atas render Mode 3D dan Mode ASCII dari sudut pamer Gerbang Roh. Satu tombol mengganti semua layar antara 3D dan ASCII."
+    />
+    <link rel="stylesheet" href="../../../src/tokens.css" />
+    <link rel="stylesheet" href="v2.css" />
+    <style>
+      /* Review board for the Tahap 1C gate: every screen at desktop and phone
+         size, live, with one 3D | ASCII switch for all of them. */
+      html,
+      body {
+        height: auto;
+        overflow: auto;
+      }
+      body {
+        padding: var(--fw-space-6) var(--v2-pad) var(--fw-space-8);
+        background:
+          var(--v2-paper),
+          radial-gradient(60% 40% at 80% 0, #7d14162e, transparent 70%),
+          var(--fw-base);
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        gap: var(--fw-space-4) var(--fw-space-6);
+        margin-bottom: var(--fw-space-6);
+      }
+      header h1 {
+        font-size: clamp(36px, 5vw, 64px);
+      }
+      header .viewmode {
+        display: flex;
+        align-items: center;
+        gap: var(--fw-space-3);
+        margin-left: auto;
+      }
+      .lede {
+        max-width: 72ch;
+        margin-top: var(--fw-space-3);
+        color: #d9d0c6;
+      }
+      section.screen {
+        margin-top: var(--fw-space-7);
+      }
+      section.screen > h2 {
+        display: flex;
+        align-items: baseline;
+        gap: var(--fw-space-4);
+        margin-bottom: var(--fw-space-3);
+        font: 600 var(--fw-size-xl) / 1.1 var(--fw-font-title);
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+      section.screen > h2 a {
+        font: 400 var(--fw-size-sm) var(--fw-font-mono);
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--fw-gold);
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 300px;
+        gap: var(--fw-space-5);
+        align-items: start;
+      }
+      .frame {
+        position: relative;
+        overflow: hidden;
+        box-shadow:
+          0 0 0 1px var(--fw-line),
+          var(--fw-shadow);
+      }
+      .frame iframe {
+        position: absolute;
+        top: 0;
+        left: 0;
+        border: 0;
+        transform-origin: 0 0;
+      }
+      .size {
+        margin-top: 6px;
+        font-size: var(--v2-label);
+        color: var(--fw-muted);
+      }
+      .notes {
+        max-width: 80ch;
+        margin-top: var(--fw-space-3);
+        padding-left: 1.2em;
+        color: #d9d0c6;
+      }
+      .notes li + li {
+        margin-top: 4px;
+      }
+      .open {
+        margin-top: var(--fw-space-7);
+      }
+      .open ul {
+        margin-top: var(--fw-space-3);
+        padding-left: 1.2em;
+        color: #d9d0c6;
+      }
+      .open li + li {
+        margin-top: 6px;
+      }
+      @media (max-width: 900px) {
+        .pair {
+          grid-template-columns: 1fr;
+        }
+        .pair > div:last-child {
+          max-width: 300px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="label">
+          Forsaken World <span class="gold">◆</span> Tahap 1C
+          <span class="gold">◆</span> 17 Desember 2026
+        </p>
+        <h1 class="title">Mockup UI v2</h1>
+        <p class="lede">
+          Empat layar di atas render sudut pamer Gerbang Roh. Setiap layar
+          hidup: tombol dan pengalih bisa diklik, dan
+          <span class="key">T</span> mengganti tampilan. Pengalih di kanan
+          mengganti semua layar sekaligus.
+        </p>
+      </div>
+      <div class="viewmode">
+        <span class="label">Tampilan</span>
+        <div class="seg big" role="group" aria-label="Tampilan semua layar">
+          <button data-board-mode="3d" aria-pressed="false">3D</button>
+          <button data-board-mode="ascii" aria-pressed="true">ASCII</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="screen">
+      <h2>Beranda <a href="beranda.html" target="_blank">buka penuh</a></h2>
+      <div class="pair">
+        <div>
+          <div class="frame" data-w="1280" data-h="720">
+            <iframe title="Beranda, desktop" data-src="beranda.html"></iframe>
+          </div>
+          <p class="size">1280×720</p>
+        </div>
+        <div>
+          <div class="frame" data-w="390" data-h="844">
+            <iframe title="Beranda, ponsel" data-src="beranda.html"></iframe>
+          </div>
+          <p class="size">390×844</p>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>
+          Render selebar layar, judul besar dengan blok merah, satu tombol utama
+          (Lanjutkan) dan satu tombol kedua.
+        </li>
+        <li>
+          Pengalih 3D | ASCII di kanan atas; latar ikut berganti (M-1, M-8).
+        </li>
+        <li>
+          Di ponsel tombol utama turun ke jangkauan jempol; menu lain jadi kisi
+          2×2.
+        </li>
+      </ul>
+    </section>
+
+    <section class="screen">
+      <h2>
+        Pilih Petarung <a href="petarung.html" target="_blank">buka penuh</a>
+      </h2>
+      <div class="pair">
+        <div>
+          <div class="frame" data-w="1280" data-h="720">
+            <iframe
+              title="Pilih Petarung, desktop"
+              data-src="petarung.html"
+            ></iframe>
+          </div>
+          <p class="size">1280×720</p>
+        </div>
+        <div>
+          <div class="frame" data-w="390" data-h="844">
+            <iframe
+              title="Pilih Petarung, ponsel"
+              data-src="petarung.html"
+            ></iframe>
+          </div>
+          <p class="size">390×844</p>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>
+          Potret besar dari model 3D, kartu berderet dengan saring (GamePill).
+        </li>
+        <li>
+          Angka dan jurus diambil dari <code>src/balance.ts</code>; batang
+          dibandingkan dengan petarung terkuat di tiap kolom.
+        </li>
+        <li>
+          Biksu dan Kunoichi belum punya model 3D (Tahap 5), jadi kartunya masih
+          memakai render Glyph lama dan diberi tanda.
+        </li>
+      </ul>
+    </section>
+
+    <section class="screen">
+      <h2>HUD <a href="hud.html" target="_blank">buka penuh</a></h2>
+      <div class="pair">
+        <div>
+          <div class="frame" data-w="1280" data-h="720">
+            <iframe title="HUD, desktop" data-src="hud.html"></iframe>
+          </div>
+          <p class="size">1280×720</p>
+        </div>
+        <div>
+          <div class="frame" data-w="390" data-h="844">
+            <iframe title="HUD, ponsel" data-src="hud.html"></iframe>
+          </div>
+          <p class="size">390×844</p>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>
+          HP kiri atas, peta kanan atas, bar bos bawah tengah, aksi kanan bawah;
+          sama di kedua mode.
+        </li>
+        <li>
+          Kiri bawah hanya tombol gerak, jadi tombol Gema tidak lagi menutupi
+          "WASD".
+        </li>
+        <li>
+          Nama roh, sisa serangan, dan angka kerusakan menempel di atas tokoh
+          (D-12).
+        </li>
+        <li>
+          Bar bos hanya muncul saat Ash Guardian atau Daimyo bertarung; di sini
+          dipasang untuk menunjukkan tempatnya.
+        </li>
+        <li>
+          Ponsel: joystick kiri, tombol bulat kanan, peta kanan atas (referensi
+          HUD ponsel); bar bos naik ke atas agar kontrol lega.
+        </li>
+      </ul>
+    </section>
+
+    <section class="screen">
+      <h2>Jeda <a href="jeda.html" target="_blank">buka penuh</a></h2>
+      <div class="pair">
+        <div>
+          <div class="frame" data-w="1280" data-h="720">
+            <iframe title="Jeda, desktop" data-src="jeda.html"></iframe>
+          </div>
+          <p class="size">1280×720</p>
+        </div>
+        <div>
+          <div class="frame" data-w="390" data-h="844">
+            <iframe title="Jeda, ponsel" data-src="jeda.html"></iframe>
+          </div>
+          <p class="size">390×844</p>
+        </div>
+      </div>
+      <ul class="notes">
+        <li>
+          Lanjutkan paling atas dan sudah terfokus; Ke menu utama paling bawah
+          dan redup.
+        </li>
+        <li>
+          Pengaturan cepat memuat pilihan tampilan (M-1), grafis, kurangi gerak,
+          dan suara, di panel kertas berbingkai.
+        </li>
+        <li>Ponsel: menu dan pengaturan bertumpuk, halaman bisa digulir.</li>
+      </ul>
+    </section>
+
+    <section class="open">
+      <h2 class="title" style="font-size: var(--fw-size-xl)">Belum tercakup</h2>
+      <ul>
+        <li>
+          Layar lain dari daftar PRD (Pengaturan penuh, Cara Bermain, Tas, Peta,
+          Prasasti, gugur dan menang, layar muat) dikerjakan di Tahap 2 dengan
+          sistem yang sama.
+        </li>
+        <li>
+          Kamera ponsel di render ini masih kamera sudut pamer; di Tahap 3
+          kamera ponsel diatur agar joystick tidak menutupi kaki Ronin.
+        </li>
+        <li>
+          HP, souls, waktu, dan jarak di layar adalah contoh; angka petarung
+          diambil dari kode. Aturan main, angka keseimbangan, dan format
+          simpanan tidak berubah.
+        </li>
+      </ul>
+    </section>
+
+    <script>
+      // Board: scale each live frame to its box, and drive every frame's
+      // view mode from one switch (or T).
+      let mode =
+        new URLSearchParams(location.search).get("mode") === "3d"
+          ? "3d"
+          : "ascii";
+      const frames = [...document.querySelectorAll(".frame")];
+      const fit = () => {
+        for (const f of frames) {
+          const w = +f.dataset.w,
+            h = +f.dataset.h,
+            s = f.clientWidth / w;
+          f.style.height = h * s + "px";
+          const i = f.querySelector("iframe");
+          Object.assign(i.style, {
+            width: w + "px",
+            height: h + "px",
+            transform: `scale(${s})`,
+          });
+        }
+      };
+      const load = () => {
+        for (const i of document.querySelectorAll("iframe"))
+          i.src = `${i.dataset.src}?mode=${mode}`;
+        for (const b of document.querySelectorAll("[data-board-mode]"))
+          b.setAttribute("aria-pressed", String(b.dataset.boardMode === mode));
+      };
+      addEventListener("click", (e) => {
+        const b = e.target.closest("[data-board-mode]");
+        if (b && b.dataset.boardMode !== mode) {
+          mode = b.dataset.boardMode;
+          load();
+        }
+      });
+      addEventListener("keydown", (e) => {
+        if (e.code === "KeyT" && !e.repeat) {
+          mode = mode === "3d" ? "ascii" : "3d";
+          load();
+        }
+      });
+      new ResizeObserver(fit).observe(document.body);
+      fit();
+      load();
+    </script>
+  </body>
+</html>

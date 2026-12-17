@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Mockup v2 · HUD · Forsaken World</title>
+    <link rel="stylesheet" href="../../../src/tokens.css" />
+    <link rel="stylesheet" href="v2.css" />
+    <style>
+      /* HUD: the same places in both view modes. HP top left, map top right,
+         boss bar bottom centre, actions bottom right (PRD "UI semua layar").
+         Clusters sit on ink washes, not boxes, so the scene stays readable. */
+      .hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        text-shadow: 0 1px 3px #000;
+        --edge: max(20px, 2.2vw);
+      }
+      .hud > * {
+        position: absolute;
+      }
+      .hud button {
+        pointer-events: auto;
+        text-shadow: none;
+      }
+
+      /* Status: level, name, souls, HP with its ghost, stamina, goal. */
+      .status {
+        top: max(var(--edge), env(safe-area-inset-top));
+        left: max(var(--edge), env(safe-area-inset-left));
+        display: grid;
+        grid-template-columns: 52px minmax(0, 1fr);
+        gap: 6px var(--fw-space-3);
+        align-items: center;
+        width: 380px;
+        padding: var(--fw-space-3) var(--fw-space-6) var(--fw-space-3)
+          var(--fw-space-2);
+        background: radial-gradient(
+          farthest-side at 0 0,
+          #0e0c0df0,
+          #0e0c0dc7 55%,
+          transparent
+        );
+      }
+      .lv {
+        grid-row: span 3;
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        margin: 0 auto;
+        transform: rotate(45deg);
+        border: 1px solid var(--fw-gold);
+        background: #0e0c0de6;
+        box-shadow: 0 0 0 4px #0e0c0d99;
+      }
+      .lv b {
+        transform: rotate(-45deg);
+        font: 600 var(--fw-size-lg) var(--fw-font-title);
+        color: var(--fw-gold);
+      }
+      .who {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: var(--fw-space-3);
+      }
+      .who .nm {
+        font: 600 var(--fw-size-lg) / 1 var(--fw-font-title);
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .souls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+        color: var(--fw-gold);
+      }
+      .souls svg.i {
+        width: 18px;
+        height: 18px;
+      }
+      .hpline {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: var(--fw-space-2);
+        align-items: center;
+      }
+      .hpline .bar {
+        height: 12px;
+      }
+      .hpline .num {
+        min-width: 64px;
+        text-align: right;
+        font-weight: 600;
+      }
+      .stline .bar {
+        height: 5px;
+        margin-right: 72px;
+      }
+      .goal {
+        grid-column: 1 / -1;
+        margin-top: 6px;
+        color: #d9d0c6;
+      }
+      .goal b {
+        color: var(--fw-gold);
+      }
+      .goal .short {
+        display: none;
+      }
+
+      /* Area name, shown for a few seconds after entering. */
+      .area {
+        top: max(var(--edge), env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        display: grid;
+        justify-items: center;
+        gap: 2px;
+        padding: 6px 48px 10px;
+        background: radial-gradient(closest-side, #0e0c0dcc, transparent);
+      }
+      .area b {
+        font: 600 var(--fw-size-xl) / 1.1 var(--fw-font-title);
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--fw-gold);
+      }
+
+      /* Map and the three screen buttons. */
+      .nav {
+        top: max(var(--edge), env(safe-area-inset-top));
+        right: max(var(--edge), env(safe-area-inset-right));
+        display: grid;
+        gap: var(--fw-space-2);
+        justify-items: end;
+      }
+      .minimap {
+        position: relative;
+        width: 168px;
+        height: 168px;
+        padding: 6px;
+        background: #0e0c0de6;
+        box-shadow: inset 0 0 0 1px #4a3c3a;
+      }
+      .minimap svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      .minimap .n {
+        position: absolute;
+        top: -2px;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        padding: 0 6px;
+        background: var(--fw-base);
+        font: 600 var(--fw-size-sm) var(--fw-font-title);
+        color: var(--fw-gold);
+      }
+      .icons {
+        display: flex;
+        gap: var(--fw-space-2);
+      }
+      .icons .btn {
+        position: relative;
+        background: #0e0c0de6;
+      }
+      .icons .k {
+        position: absolute;
+        right: -4px;
+        bottom: -6px;
+        min-width: 20px;
+        padding: 0 4px;
+        border: 1px solid var(--fw-line);
+        background: var(--fw-surface-2);
+        font: 600 var(--v2-label) / 18px var(--fw-font-mono);
+        letter-spacing: 0;
+        text-transform: none;
+        color: var(--fw-text);
+      }
+
+      /* Diegetic: the foe's name, hits left, and the blow just landed. */
+      .foe {
+        transform: translate(-50%, -100%);
+        display: grid;
+        justify-items: center;
+        gap: 5px;
+        padding: 4px 18px 6px;
+        background: radial-gradient(closest-side, #0e0c0dcc, transparent);
+      }
+      .foe b {
+        font: 600 var(--fw-size-md) / 1 var(--fw-font-title);
+        letter-spacing: 0.14em;
+        color: var(--fw-spirit);
+      }
+      .dmg {
+        font: 900 var(--fw-size-2xl) / 1 var(--fw-font-title);
+        color: var(--fw-text);
+        -webkit-text-stroke: 1px #0e0c0d;
+        text-shadow:
+          0 0 14px #e8762c99,
+          0 2px 0 #0e0c0d;
+      }
+
+      /* Boss bar: only while Ash Guardian or the Daimyo fights. */
+      .boss {
+        left: 50%;
+        bottom: max(10px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 6px var(--fw-space-3);
+        align-items: center;
+        width: min(500px, 38vw);
+        padding: 6px var(--fw-space-5);
+        background: radial-gradient(closest-side, #0e0c0dd9 55%, transparent);
+      }
+      .boss .nm {
+        font: 600 var(--fw-size-md) / 1 var(--fw-font-title);
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+      .boss .pips {
+        justify-self: end;
+      }
+      .boss .bar {
+        grid-column: 1 / -1;
+        height: 8px;
+      }
+
+      /* Bottom left: only the movement keys, so nothing covers them. */
+      .move {
+        left: max(var(--edge), env(safe-area-inset-left));
+        bottom: max(var(--edge), env(safe-area-inset-bottom));
+        display: flex;
+        align-items: center;
+        gap: var(--fw-space-2);
+        padding: 6px var(--fw-space-3);
+        background: #0e0c0db3;
+        color: #d9d0c6;
+      }
+
+      /* Bottom right: three skill slots over the attack keys. */
+      .actions {
+        right: max(var(--edge), env(safe-area-inset-right));
+        bottom: max(var(--edge), env(safe-area-inset-bottom));
+        display: grid;
+        gap: var(--fw-space-3);
+        justify-items: end;
+      }
+      .slots {
+        display: flex;
+        gap: var(--fw-space-4);
+      }
+      .slot {
+        position: relative;
+        display: grid;
+        justify-items: center;
+        gap: 6px;
+        width: 72px;
+      }
+      .slot .face {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 60px;
+        height: 60px;
+        background: #0e0c0de6;
+        box-shadow: inset 0 0 0 1px #4a3c3a;
+      }
+      .slot .face svg.i {
+        width: 28px;
+        height: 28px;
+      }
+      .slot .face .key {
+        position: absolute;
+        z-index: 1;
+        right: -8px;
+        bottom: -8px;
+        min-width: 26px;
+        height: 24px;
+      }
+      .slot .what {
+        font-size: var(--v2-label);
+        color: #d9d0c6;
+        white-space: nowrap;
+      }
+      .slot.fire .face {
+        color: var(--fw-action);
+      }
+      .slot.echo .face {
+        color: var(--fw-spirit);
+      }
+      /* Cooldown: a dark sweep over the slot with the seconds left. */
+      .slot.echo .face::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: conic-gradient(#0e0c0de0 0 38%, transparent 0);
+      }
+      .slot.food .face {
+        color: var(--fw-gold);
+      }
+      .keys {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 6px var(--fw-space-4);
+        padding: 6px var(--fw-space-3);
+        background: #0e0c0db3;
+        color: #d9d0c6;
+      }
+      .keys span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      /* Touch controls: phones only. */
+      .touch {
+        display: none;
+      }
+      @media (max-width: 600px) {
+        .hud {
+          --edge: 12px;
+        }
+        .status {
+          grid-template-columns: 40px minmax(0, 1fr);
+          width: 236px;
+          padding: var(--fw-space-2) var(--fw-space-4) var(--fw-space-2) 2px;
+        }
+        .lv {
+          width: 32px;
+          height: 32px;
+        }
+        .lv b,
+        .who .nm {
+          font-size: var(--fw-size-md);
+        }
+        .hpline .bar {
+          height: 10px;
+        }
+        .hpline .num {
+          min-width: 52px;
+          font-size: var(--fw-size-xs);
+        }
+        .stline .bar {
+          margin-right: 60px;
+        }
+        .goal {
+          font-size: var(--fw-size-xs);
+        }
+        .goal .long {
+          display: none;
+        }
+        .goal .short {
+          display: inline;
+        }
+        .area,
+        .move,
+        .actions,
+        .nav .eye {
+          display: none;
+        }
+        .minimap {
+          width: 96px;
+          height: 96px;
+          padding: 4px;
+        }
+        .icons .k {
+          display: none;
+        }
+        .boss {
+          top: 172px;
+          bottom: auto;
+          width: calc(100% - 2 * var(--edge));
+          padding: var(--fw-space-2) var(--fw-space-3);
+        }
+        .boss .nm {
+          font-size: var(--fw-size-sm);
+        }
+        .dmg {
+          font-size: var(--fw-size-xl);
+        }
+        .touch {
+          display: block;
+          left: 0;
+          right: 0;
+          bottom: max(var(--fw-space-4), env(safe-area-inset-bottom));
+          height: 210px;
+        }
+        .stick {
+          position: absolute;
+          left: 16px;
+          bottom: 8px;
+          display: grid;
+          place-items: center;
+          width: 124px;
+          height: 124px;
+          border: 1px solid #f2ede64d;
+          border-radius: 50%;
+          background: radial-gradient(closest-side, #0e0c0d33, #0e0c0d99);
+          pointer-events: auto;
+        }
+        .stick::after {
+          content: "";
+          width: 52px;
+          height: 52px;
+          border-radius: 50%;
+          background: #f2ede6d9;
+          box-shadow: 0 2px 8px #000;
+        }
+        .pad {
+          position: absolute;
+          right: 12px;
+          bottom: 0;
+          width: 214px;
+          height: 210px;
+        }
+        .round {
+          position: absolute;
+          display: grid;
+          place-items: center;
+          align-content: center;
+          gap: 1px;
+          width: 58px;
+          height: 58px;
+          padding: 0;
+          border: 1px solid #4a3c3a;
+          border-radius: 50%;
+          background: #0e0c0de0;
+          font: 600 var(--fw-size-xs) / 1.1 var(--fw-font-mono);
+          text-align: center;
+          cursor: pointer;
+        }
+        .round svg.i {
+          width: 20px;
+          height: 20px;
+        }
+        .round.light {
+          right: 0;
+          bottom: 4px;
+          width: 84px;
+          height: 84px;
+          border: 2px solid var(--fw-action);
+          color: var(--fw-action);
+          font-size: var(--fw-size-sm);
+        }
+        .round.heavy {
+          right: 96px;
+          bottom: 4px;
+        }
+        .round.dodge {
+          right: 14px;
+          bottom: 100px;
+        }
+        .round.echo {
+          right: 84px;
+          bottom: 78px;
+          width: 52px;
+          height: 52px;
+          border-color: var(--fw-spirit);
+          color: var(--fw-spirit);
+          background: conic-gradient(#0e0c0de0 0 38%, #1a2a33e0 0);
+        }
+        .round.food {
+          right: 156px;
+          bottom: 72px;
+          width: 50px;
+          height: 50px;
+          border-color: var(--fw-gold);
+          color: var(--fw-gold);
+        }
+        .round.fire {
+          right: 148px;
+          bottom: 132px;
+          width: 50px;
+          height: 50px;
+          color: var(--fw-action);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <img
+      class="scene"
+      data-scene="main"
+      data-scene-phone="ponsel-main"
+      alt="Ronin menebas roh di depan gerbang torii"
+    />
+    <div class="hud">
+      <section class="status" data-zone="status" aria-label="Keadaan Ronin">
+        <span class="lv" aria-label="Level 4"><b>4</b></span>
+        <div class="who">
+          <b class="nm">Ronin</b>
+          <span class="souls num"
+            ><svg class="i"><use href="icons.svg#spirit" /></svg>812</span
+          >
+        </div>
+        <div class="hpline">
+          <div
+            class="bar"
+            role="meter"
+            aria-label="HP"
+            aria-valuenow="72"
+            aria-valuemax="100"
+          >
+            <b style="width: 80%"></b><i class="hp" style="width: 72%"></i>
+          </div>
+          <span class="num">72/100</span>
+        </div>
+        <div class="stline">
+          <div
+            class="bar"
+            role="meter"
+            aria-label="Stamina"
+            aria-valuenow="54"
+            aria-valuemax="100"
+          >
+            <i class="st" style="width: 54%"></i>
+          </div>
+        </div>
+        <p class="goal">
+          <span class="long">Bebaskan roh</span><span class="short">Roh</span>
+          <b class="num">3/5</b> · lentera 24 m
+        </p>
+      </section>
+
+      <div class="area" data-zone="wilayah">
+        <span class="label">Lembah Terkutuk</span><b>Gerbang Roh</b>
+      </div>
+
+      <section class="nav" data-zone="peta">
+        <div class="minimap framed" aria-label="Peta mini">
+          <span class="n" aria-label="Utara">U</span>
+          <svg viewBox="0 0 120 120">
+            <defs>
+              <pattern
+                id="g"
+                width="6"
+                height="6"
+                patternUnits="userSpaceOnUse"
+              >
+                <path d="M0 6 6 0" stroke="#4a3c3a" stroke-width=".6" />
+              </pattern>
+            </defs>
+            <rect width="120" height="120" fill="url(#g)" opacity=".5" />
+            <path
+              d="M60 120 C57 96 66 78 58 58 S48 24 63 0"
+              stroke="#6b5a52"
+              stroke-width="8"
+              fill="none"
+              stroke-linecap="round"
+            />
+            <path
+              d="M8 88 C28 78 40 92 58 84 S92 70 116 78"
+              stroke="#2f5566"
+              stroke-width="5"
+              fill="none"
+              stroke-linecap="round"
+            />
+            <path
+              d="M48 40h24M51 36v10M69 36v10"
+              stroke="#c02b2b"
+              stroke-width="2.5"
+            />
+            <rect
+              x="68"
+              y="50"
+              width="5"
+              height="5"
+              transform="rotate(45 70.5 52.5)"
+              fill="#e0b567"
+            />
+            <circle cx="30" cy="40" r="3.4" fill="#c02b2b" />
+            <circle cx="92" cy="34" r="3.4" fill="#c02b2b" />
+            <circle cx="61" cy="54" r="3.4" fill="#9fd8ff" />
+            <path d="M60 70 l-6 11 h12 z" fill="#f2ede6" stroke="#0e0c0d" />
+          </svg>
+        </div>
+        <div class="icons">
+          <button class="btn icon eye" aria-label="Mode Lihat">
+            <svg class="i"><use href="icons.svg#eye" /></svg
+            ><span class="k">V</span>
+          </button>
+          <button class="btn icon" aria-label="Ganti tampilan">
+            <svg class="i"><use href="icons.svg#layers" /></svg
+            ><span class="k">T</span>
+          </button>
+          <button class="btn icon" aria-label="Jeda">
+            <svg class="i"><use href="icons.svg#pause" /></svg
+            ><span class="k">Esc</span>
+          </button>
+        </div>
+      </section>
+
+      <div class="foe" style="left: 50%; top: 53%" data-phone-pos>
+        <b>Yūrei</b>
+        <div class="pips spirit" aria-label="2 dari 3 serangan lagi">
+          <span class="on"></span><span class="on"></span><span></span>
+        </div>
+      </div>
+      <span class="dmg num" style="left: 55.5%; top: 44%">30</span>
+
+      <section class="boss" data-zone="bos" aria-label="Ash Guardian">
+        <span class="nm">Ash Guardian</span>
+        <div class="pips" aria-label="Fase 2 dari 3">
+          <span class="on"></span><span class="on"></span><span></span>
+        </div>
+        <div
+          class="bar"
+          role="meter"
+          aria-label="HP Ash Guardian"
+          aria-valuenow="61"
+          aria-valuemax="100"
+        >
+          <b style="width: 68%"></b><i class="hp" style="width: 61%"></i>
+        </div>
+      </section>
+
+      <p class="move" data-zone="gerak">
+        <span class="key">WASD</span>gerak <span class="key">Shift</span>lari
+      </p>
+
+      <section class="actions" data-zone="aksi">
+        <div class="slots">
+          <div class="slot fire">
+            <span class="face framed"
+              ><svg class="i"><use href="icons.svg#flame" /></svg
+              ><span class="key">1–4</span></span
+            >
+            <span class="what">Api</span>
+          </div>
+          <div class="slot echo">
+            <span class="face framed"
+              ><svg class="i"><use href="icons.svg#spirit" /></svg
+              ><span class="key">Q</span></span
+            >
+            <span class="what">Gema <b class="num">7 d</b></span>
+          </div>
+          <div class="slot food">
+            <span class="face framed"
+              ><svg class="i"><use href="icons.svg#rice" /></svg
+              ><span class="key">E</span></span
+            >
+            <span class="what">Ransum <b class="gold num">3</b></span>
+          </div>
+        </div>
+        <p class="keys">
+          <span><span class="key">J</span>Ringan</span
+          ><span><span class="key">K</span>Berat</span
+          ><span><span class="key">Spasi</span>Hindar</span
+          ><span><span class="key">F</span>Lentera</span>
+        </p>
+      </section>
+
+      <section class="touch" aria-label="Kontrol sentuh">
+        <span class="stick" data-zone="joystick" aria-label="Joystick"></span>
+        <div class="pad" data-zone="tombol">
+          <button class="round light">Ringan</button>
+          <button class="round heavy">Berat</button>
+          <button class="round dodge">Hindar</button>
+          <button class="round echo" aria-label="Gema, 7 detik lagi">
+            <svg class="i"><use href="icons.svg#spirit" /></svg>7
+          </button>
+          <button class="round food" aria-label="Makan ransum, 3 tersisa">
+            <svg class="i"><use href="icons.svg#rice" /></svg>3
+          </button>
+          <button class="round fire" aria-label="Elemen berikutnya: Api">
+            <svg class="i"><use href="icons.svg#flame" /></svg>
+          </button>
+        </div>
+      </section>
+    </div>
+    <script src="v2.js"></script>
+    <script>
+      // The foe's marker follows the spirit in the phone picture too.
+      const phone = matchMedia("(max-width: 600px)");
+      const place = () => {
+        const [foe, dmg] = document.querySelectorAll(".foe, .dmg");
+        Object.assign(
+          foe.style,
+          phone.matches
+            ? { left: "55%", top: "59%" }
+            : { left: "50%", top: "53%" },
+        );
+        Object.assign(
+          dmg.style,
+          phone.matches
+            ? { left: "63%", top: "52%" }
+            : { left: "55.5%", top: "44%" },
+        );
+      };
+      phone.addEventListener("change", place);
+      place();
+    </script>
+  </body>
+</html>
