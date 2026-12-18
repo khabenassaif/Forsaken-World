@@ -1,0 +1,52 @@
+// Run after npm run build. Keep the showcase separate from the Glyph release.
+import { build } from "esbuild";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const read = (path) => readFileSync(join("dist", path));
+const data = (file, mime) =>
+  "data:" + mime + ";base64," + read(file).toString("base64");
+const assets = {};
+for (const file of readdirSync("dist/assets3d", { recursive: true })) {
+  if (!/\.(glb|webp)$/.test(file)) continue;
+  const path = "assets3d/" + file.replaceAll("\\", "/");
+  assets[path] = data(
+    path,
+    file.endsWith(".glb") ? "model/gltf-binary" : "image/webp",
+  );
+}
+
+// All model and texture loaders share Three's URL resolver. Intercept only
+// local asset paths, leaving embedded glTF buffers and blob URLs untouched.
+const { outputFiles } = await build({
+  stdin: {
+    contents: `import { DefaultLoadingManager } from "three";
+      const media = ${JSON.stringify(assets)};
+      DefaultLoadingManager.setURLModifier(url => media[url] ?? url);
+      require("./src/view3d/showcase.ts");`,
+    resolveDir: process.cwd(),
+  },
+  write: false,
+  bundle: true,
+  format: "iife",
+  target: "es2022",
+  minify: true,
+  legalComments: "eof",
+});
+const notices = readdirSync("dist/licenses")
+  .map((name) => read("licenses/" + name).toString())
+  .join("\n")
+  .replace(/<\/script/gi, "<\\/script");
+const script = outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
+const template = read("showcase3d.html").toString();
+const entry = '<script src="showcase3d.js"></script>';
+if (!template.includes(entry)) throw new Error("Missing showcase entry");
+let html = template.replace(
+  entry,
+  () =>
+    `<script type="text/plain" id="licenses">${notices}</script><script>${script}</script>`,
+);
+for (const font of ["cinzel.woff2", "ibm-plex-mono.woff2"]) {
+  html = html.replaceAll(font, data(font, "font/woff2"));
+}
+writeFileSync("dist/Gerbang-Roh.html", html);

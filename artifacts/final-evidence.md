@@ -477,3 +477,33 @@ nyata, punya tangkapan main, dan punya diagnostik renderer.
 - Daun momiji gaya kit terlihat kotak dari dekat.
 - Aturan main dan simpanan game Glyph tidak disentuh. Mode 3D belum
   tersambung ke simulasi game.
+
+## 18 Desember 2026 · Lingkungan Gerbang Roh
+
+[Perbandingan kamera utama](gerbang-roh-3d.webp) menempatkan 0142571 di atas
+dan perubahan lingkungan di bawah, keduanya pada detik 0. Lihat juga
+[kamera wide dan vista](gerbang-roh-wide.webp) pada detik 2 dan
+[3D serta ASCII](gerbang-roh-modes.webp) pada awal perubahan lingkungan.
+Setiap gambar sumber berukuran 1280×720.
+
+| Kamera, mode | Draw call | Segitiga | Tinggi Ronin |
+| --- | ---: | ---: | ---: |
+| main 1280×720, 3D awal | 119 | 293.428 | 38,1% |
+| main 1280×720, 3D baru | 129 | 293.268 | 32,5% |
+| main 1280×720, ASCII | 126 | 284.306 | 32,5% |
+| main 390×844, 3D detik 2 | 124 | 288.419 | 25,3% |
+| wide 1280×720, 3D detik 2 | 129 | 293.268 | 25,9% |
+| vista 1280×720, 3D detik 2 | 128 | 291.508 | 35,6% |
+
+Di Chromium dengan SwiftShader, 13 tangkapan berisi gambar, termasuk kedua
+mode pada 1280×720, 1366×768, 1920×1080 dan 390×844. Kamera utama 3D pada
+1280×720 menghasilkan entropi 6,94 bit, kepadatan tepi 0,542 dan selisih
+luminans persentil 95 dan 5 sebesar 90,6. Uji berkas luring mematikan
+jaringan, menjalankan gerak dan tebasan, mengganti mode enam kali, mengubah
+ukuran dan membuka kualitas rendah tanpa galat konsol. Klip 7,2 detik
+berasal dari 108 bingkai adegan berskrip. Kecepatan putar klip tidak
+mengukur kinerja GPU. Pengujian ponsel fisik dan persetujuan masih terbuka.
+
+Pemeriksaan TypeScript, build dan 123 tes lulus, termasuk tiga tes baru di
+`tests/approach.test.ts`. Verifikasi arsip Glyph juga lulus dengan peringatan
+duplikasi berkas lisensi dua font. Demo luring dibuat terpisah.

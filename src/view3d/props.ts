@@ -56,20 +56,19 @@ const lathe = (profile: [number, number][], sides: number) =>
  */
 export function torii(tex: Textures) {
   const group = new T.Group(),
-    // Vermilion lacquer: the wood's grain and wear come through its normal
-    // and roughness maps; its dark albedo would turn the red to brown.
+    // Keep the grain in the normal map. A matte finish controls moon glare.
     lacquer = new T.MeshStandardMaterial({
       name: "Lacquer",
       normalMap: tex("lacquered_cherry_wood", [1, 3]).normalMap,
-      roughnessMap: tex("lacquered_cherry_wood", [1, 3]).roughnessMap,
       color: 0xc8341f,
-      roughness: 0.6,
+      roughness: 0.86,
     }),
     ink = new T.MeshStandardMaterial({
       name: "Lacquer_Ink",
       ...tex("lacquered_cherry_wood", [3, 1]),
+      roughnessMap: null,
       color: 0x231b18,
-      roughness: 0.6,
+      roughness: 0.86,
     }),
     stone = new T.MeshStandardMaterial({
       name: "Stone_Torii",
@@ -125,7 +124,7 @@ export function torii(tex: Textures) {
     base.position.y = -0.22;
     pillar.add(base, shaft, sleeve);
     pillar.position.x = side * span;
-    pillar.rotation.z = -side * lean;
+    pillar.rotation.z = side * lean;
     group.add(pillar);
   }
   // Tie beam (nuki), through the pillars and out past them.
@@ -183,12 +182,42 @@ export function torii(tex: Textures) {
   const plaque = new T.Mesh(
     beam(
       rounded(0.46, 0.08, 0.03),
-      [new T.Vector3(0, 3.24, 0.09), new T.Vector3(0, 3.86, 0.09)],
+      [new T.Vector3(0, 3.24, 0), new T.Vector3(0, 3.86, 0)],
       1,
     ),
     ink,
   );
+  // The extruded vertical section has its wide axis along Z.
+  strut.rotation.y = plaque.rotation.y = Math.PI / 2;
+  plaque.position.z = 0.105;
+  // A round brass moon and three folded peaks in relief on the tablet.
+  const brass = new T.MeshStandardMaterial({
+    color: 0xe7aa51,
+    emissive: 0x613410,
+    metalness: 0.42,
+    roughness: 0.5,
+  });
+  const ring = new T.Mesh(new T.TorusGeometry(0.155, 0.014, 5, 28), brass);
+  ring.position.set(0, 3.56, 0.15);
+  group.add(ring);
+  const peaks = new T.Shape();
+  peaks.moveTo(-0.136, -0.052);
+  for (const [x, y] of [
+    [-0.06, 0.028],
+    [-0.036, 0.002],
+    [0.021, 0.079],
+    [0.116, -0.052],
+    [0.015, 0.022],
+    [-0.035, -0.05],
+    [-0.065, -0.02],
+  ])
+    peaks.lineTo(x, y);
+  peaks.closePath();
+  const crest = new T.Mesh(new T.ShapeGeometry(peaks), brass);
+  crest.position.copy(ring.position);
+  group.add(crest);
   group.add(nuki, shimaki, kasagi, strut, plaque);
+  shimenawa(group, tex);
   group.traverse((o) => {
     o.castShadow = o.receiveShadow = true;
   });
@@ -362,4 +391,77 @@ export function ishidoro(tex: Textures) {
   light.castShadow = false;
   group.add(light);
   return { group, light };
+}
+
+/** Shimenawa with a twisted rice-straw cord, four folded shide and
+ * tassels. Local to the gate, so bake() batches these details by finish. */
+function shimenawa(group: T.Group, tex: Textures) {
+  const straw = new T.MeshStandardMaterial({
+    name: "Bark_Straw",
+    color: 0xd6a462,
+    roughness: 0.92,
+    normalMap: tex("tatami_mat", [4, 1]).normalMap,
+  });
+  const paper = new T.MeshLambertMaterial({
+    name: "Shide",
+    color: 0xffefd3,
+    side: T.DoubleSide,
+  });
+  const cordY = (x: number) => 2.53 + 0.075 * x * x;
+  for (const sign of [-1, 1]) {
+    const path = Array.from({ length: 121 }, (_, i) => {
+      const x = 4.62 * (i / 120 - 0.5),
+        a = (i * Math.PI) / 3;
+      return new T.Vector3(
+        x,
+        cordY(x) + sign * 0.022 * Math.cos(a),
+        0.11 + sign * 0.022 * Math.sin(a),
+      );
+    });
+    group.add(
+      new T.Mesh(
+        new T.TubeGeometry(new T.CatmullRomCurve3(path), 120, 0.036, 5),
+        straw,
+      ),
+    );
+  }
+  for (const x of [-1.56, -0.54, 0.54, 1.56]) {
+    const folded = new T.BufferGeometry(),
+      pos: number[] = [],
+      idx: number[] = [];
+    for (const [offset, drop, depth] of [
+      [0, 0, 0],
+      [0, 0.11, 0.044],
+      [-0.09, 0.15, 0.01],
+      [-0.09, 0.26, 0.056],
+      [-0.18, 0.3, 0.02],
+      [-0.18, 0.41, 0.065],
+    ]) {
+      const n = pos.length / 3;
+      for (const dx of [-0.055, 0.055])
+        pos.push(x + offset + dx, cordY(x) - drop, 0.135 + depth);
+      if (n) idx.push(n - 2, n, n - 1, n, n + 1, n - 1);
+    }
+    folded.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    folded.setIndex(idx);
+    folded.computeVertexNormals();
+    group.add(new T.Mesh(folded, paper));
+  }
+  for (const x of [-1.96, -1.04, 0, 1.04, 1.96]) {
+    const knot = new T.Mesh(
+      lathe(
+        [
+          [0.07, 0],
+          [0.038, 0.21],
+          [0.055, 0.235],
+          [0.055, 0.28],
+          [0.03, 0.31],
+        ],
+        8,
+      ),
+      straw,
+    );
+    knot.position.set(x, cordY(x) - 0.31, 0.12);
+    group.add(knot);
+  }
 }

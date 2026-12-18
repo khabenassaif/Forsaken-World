@@ -418,9 +418,15 @@ cadangan. Yang ada baru contoh untuk disetujui, belum masuk ke permainan:
     dan jalan setapak di bawah bulan.
   - Kendali: WASD untuk gerak, Shift untuk lari, J, Spasi, atau klik untuk
     menebas.
-  - `?demo` memutar adegan berskrip.
+  - Tekan V untuk Mode Lihat. Gunakan roda tetikus untuk memperbesar dan
+    seret untuk menggeser pandangan. Tekan V lagi untuk kembali.
+  - `?demo` memutar adegan berskrip. Coba `?demo&v=vista` untuk melihat
+    bulan dan jalur lentera di balik torii.
   - `?still&t=3.84&v=duel` menahan satu momen. Kamera yang tersedia: `main`,
-    `wide`, `hero`, `duel`.
+    `wide`, `hero`, `duel`, `vista`.
+  - Untuk satu berkas luring, jalankan `node showcase-offline.mjs` sesudah
+    `npm run build`. Buka `dist/Gerbang-Roh.html` di peramban dengan WebGL 2.
+    Tambahkan `?q=low` pada alamat jika diperlukan.
   - Tahap 1B, Mode ASCII: tekan T atau tombol "3D | ASCII" di kanan bawah,
     atau buka dengan `?mode=ascii`. Adegannya sama; hanya material dan pass
     akhir yang berganti (`src/view3d/ascii.ts`). Huruf menempel di

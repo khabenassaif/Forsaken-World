@@ -571,7 +571,7 @@ export class ViewPass extends Pass {
   }
 }
 
-const WIND = /* glsl */ `
+export const WIND = /* glsl */ `
 uniform float uTime;
 vec4 windy(vec4 wp, float lift, float seed){
   float s = lift * lift;

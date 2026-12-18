@@ -181,3 +181,22 @@ Next actions:
 
 1. Wait for approval of 1A.
 2. If approved: 1B UI pass, then wiring Mode 3D into the game proper.
+
+## 2026-12-18 · Gerbang Roh, environment pass
+
+Scope: the playable showcase on main at 0142571. Keep the shared 3D/ASCII
+scene, collisions and simulation. The separate UI mockup stays untouched.
+First frame: clipped crossbeam, open horizon in the side view, grass in
+isolated tufts, path ending before the gate. Plan: frame the duel, extend
+the path, shape the banks and treeline, dress the gate and light the route.
+Compare at fixed times, check portrait and low quality, then re-test combat.
+
+- Used Vercel find-skills (`skills find threejs`) and the scene, object,
+  camera and lighting guides in full-stack-skills/threejs-skills (b5e42f3).
+  The Three.js game director, AAA graphics and QA guides (def2d5b) informed
+  scope, composition and the visual checks below.
+- Added terrain-fitted paving, one batch of grass with a shared wind shader,
+  200 distant cedar silhouettes, lit votives, a shimenawa and a crest.
+  Added the vista camera and reframed the chase view in portrait.
+- Verified the build and offline demo. Kept gameplay, saves and the main
+  branch intact. Device GPU measurements and visual approval remain open.
