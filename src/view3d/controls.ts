@@ -136,10 +136,10 @@ export function controls(
       ? "Seret untuk memutar · Roda untuk zoom"
       : wide
         ? "Seret untuk geser · Roda untuk zoom · V kembali"
-        : "WASD gerak · Shift lari · J tebas · V kamera";
+        : "WASD gerak · Shift lari · J tebas · K jurus · Spasi hindar · V kamera";
     hud.querySelector(".touch")!.textContent = lake
       ? "Seret untuk memutar kamera"
-      : "Geser kiri untuk bergerak · Ketuk kanan untuk menebas";
+      : "Geser kiri untuk bergerak · Ketuk kanan untuk menebas · M sanggar";
     buttons.forEach((b, i) =>
       b.setAttribute("aria-pressed", String(choices[i] === selected)),
     );

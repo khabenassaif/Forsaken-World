@@ -49,6 +49,7 @@ let html = template.replace(
 for (const font of ["cinzel.woff2", "ibm-plex-mono.woff2"]) {
   html = html.replaceAll(font, data(font, "font/woff2"));
 }
+const martial = process.argv.includes("--martial");
 const preview = process.argv.includes("--preview");
 const ascii = preview || process.argv.includes("--ascii");
 if (preview)
@@ -62,12 +63,21 @@ if (preview)
       "<body>",
       '<body><div id="loading" role="status" style="position:fixed;inset:0;z-index:10;display:grid;place-content:center;text-align:center;background:#070b11;color:#edd4a6;font:20px Georgia,serif;letter-spacing:.14em">FORSAKEN WORLD<small style="font:13px monospace;letter-spacing:.04em;margin-top:13px">Memuat Telaga Gema…</small></div>',
     );
+if (martial)
+  html = html
+    .replace("<html ", '<html data-place="dojo" ')
+    .replace(
+      /<title>.*?<\/title>/,
+      "<title>Forsaken World · Sanggar Roh</title>",
+    );
 if (ascii) html = html.replace("<html ", '<html data-view="ascii" ');
 writeFileSync(
-  preview
-    ? "dist/Forsaken-World-Dua-Mode.html"
-    : ascii
-      ? "dist/Gerbang-Roh-ASCII.html"
-      : "dist/Gerbang-Roh.html",
+  martial
+    ? "dist/Forsaken-World-Sanggar-Roh.html"
+    : preview
+      ? "dist/Forsaken-World-Dua-Mode.html"
+      : ascii
+        ? "dist/Gerbang-Roh-ASCII.html"
+        : "dist/Gerbang-Roh.html",
   html,
 );

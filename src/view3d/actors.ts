@@ -18,6 +18,8 @@ import {
   trouser,
 } from "./garb";
 import type { Textures } from "./props";
+import { martialRig } from "./martialRig";
+import type { MartialPose } from "./martial";
 
 /**
  * The two figures of the 3D showcase, on CC0 Quaternius mannequins with
@@ -34,6 +36,8 @@ export interface Actor {
    * gone (0..1) dissolves the whole figure.
    */
   tick(t: number, flash?: number, gone?: number): void;
+  martial?: (p: MartialPose) => void;
+  training?: (on: boolean) => void;
   /** 0 calm (sword sheathed), 1 on guard (Ronin only). */
   stance?: (w: number) => void;
   /** Blade tip and guard in world space (Ronin only). */
@@ -311,6 +315,7 @@ export async function makeRonin(
   loader: GLTFLoader,
   tex: Textures,
   texLoader: T.TextureLoader,
+  partner = false,
 ): Promise<Actor> {
   const [gltf, sword] = await Promise.all([
       load(loader, "assets3d/chars/ronin.glb"),
@@ -346,8 +351,20 @@ export async function makeRonin(
     b.frustumCulled = false;
   }
   // Indigo cotton kimono, charcoal wool hakama, crimson obi, gold cords.
-  const kimono = cloth(tex, "denim_fabric", 0x45526f, {}, 0.2),
-    hakama = cloth(tex, "poly_wool_herringbone", 0x6d635c, {}, 0.16),
+  const kimono = cloth(
+      tex,
+      "denim_fabric",
+      partner ? 0x86443e : 0x45526f,
+      {},
+      0.2,
+    ),
+    hakama = cloth(
+      tex,
+      "poly_wool_herringbone",
+      partner ? 0x7b514e : 0x6d635c,
+      {},
+      0.16,
+    ),
     obi = cloth(tex, "crepe_satin", 0x9e1c1e, { roughness: 0.55 }),
     gold = cloth(tex, "crepe_satin", 0xd9b062, {
       roughness: 0.45,
@@ -409,6 +426,44 @@ export async function makeRonin(
     rig.wear(sleeve(rig, MALE, side), silk);
   rig.wear(skirt(rig, festival, 18, 0.06), silk);
   rig.wear(band(rig, 1.108, 0.996, 0.19, 0.161, 0.005), sash);
+  // Close-fitting training robes share the same rig and make knee and
+  // elbow silhouettes readable during the martial arts exhibition.
+  const fittedTop = cloth(
+      tex,
+      "denim_fabric",
+      partner ? 0x91453c : 0x405b7d,
+      {},
+      0.2,
+    ),
+    fittedPants = cloth(
+      tex,
+      "poly_wool_herringbone",
+      partner ? 0x63504e : 0x414652,
+      {},
+      0.16,
+    );
+  const fitted: Fit = {
+    ...MALE,
+    sleeve: MALE.sleeve.map(([d, r]) => [d, Math.min(r, 0.094), 0.008]),
+    skirt: MALE.skirt.filter(([y]) => y >= 0.9),
+  };
+  fitted.skirt = [...fitted.skirt, [0.855, 0.192, 0.151, 0, 0.004]];
+  rig.wear(kimonoBody(rig, fitted), fittedTop);
+  for (const side of ["L", "R"] as const) {
+    rig.wear(sleeve(rig, fitted, side), fittedTop);
+    rig.wear(
+      trouser(
+        rig,
+        [
+          [0.9, 0.089, 0.126, 0.002],
+          ...LEGS.map(([y, x, r, d]) => [y, x, Math.min(r, 0.117), d * 0.45]),
+        ],
+        side,
+      ),
+      fittedPants,
+    );
+  }
+  rig.wear(skirt(rig, fitted, 12), fittedTop);
   rig.wear(kimonoBody(rig, MALE), kimono);
   rig.wear(sleeve(rig, MALE, "L"), kimono);
   rig.wear(sleeve(rig, MALE, "R"), kimono);
@@ -579,6 +634,8 @@ export async function makeRonin(
   const ritual = [silk, sash, midnight, halo, inlay].flatMap(
     (m) => worn.get(m)!,
   );
+  const trainingClothes = [...worn.get(fittedTop)!, ...worn.get(fittedPants)!];
+  for (const m of trainingClothes) m.visible = false;
   const ceremonial = (on: boolean) => {
     for (const m of travel) m.visible = !on;
     for (const m of ritual) m.visible = on;
@@ -591,7 +648,9 @@ export async function makeRonin(
   const headJoint = rig.skeleton.bones[head],
     leftJoint = rig.skeleton.bones[rig.i("hand.L")];
   // 0 = calm (sword sheathed, hands loose), 1 = on guard (sword drawn).
-  let combat = 1;
+  let combat = 1,
+    training = false;
+  const martial = martialRig(root, rig);
 
   const clips = gltf.animations.map(
       (c) =>
@@ -605,14 +664,39 @@ export async function makeRonin(
       // Loose fingers: the free hand always, the sword hand when calm.
       for (const [b, q] of leftHand) b.quaternion.slerp(q, 0.55);
       for (const [b, q] of rightHand) b.quaternion.slerp(q, 0.6 * (1 - combat));
-      for (const mesh of drawn) mesh.visible = combat >= 0.5;
-      for (const mesh of held) mesh.visible = combat < 0.5;
+      for (const mesh of drawn) mesh.visible = !training && combat >= 0.5;
+      for (const mesh of held) mesh.visible = !training && combat < 0.5;
     }),
     m = new T.Matrix4();
   return {
     root,
     clips: map,
-    pose,
+    pose: (parts) => {
+      martial.finish();
+      pose(parts);
+    },
+    martial: (p) => {
+      martial.apply(p);
+    },
+    training: (on) => {
+      training = on;
+      for (const m of trainingClothes) m.visible = on;
+      for (const m of [...worn.get(kimono)!, ...worn.get(hakama)!])
+        m.visible = !on;
+      for (const m of [
+        ...drawn,
+        ...held,
+        ...worn.get(lacquer)!,
+        ...worn.get(brass)!,
+      ])
+        m.visible = !on;
+      for (const m of worn.get(straw)!) m.visible = true;
+      if (!on) {
+        martial.finish();
+        for (const mesh of drawn) mesh.visible = combat >= 0.5;
+        for (const mesh of held) mesh.visible = combat < 0.5;
+      }
+    },
     tick: () => {},
     ceremonial,
     anchors: (brim, left, right) => {

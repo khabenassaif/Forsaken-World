@@ -43,6 +43,8 @@ import { echoes } from "./echoes";
 import { telaga, MIRROR, framing } from "./telaga";
 import { elementFx, elementOf, elements } from "./elementFx";
 import { controls } from "./controls";
+import { routines, routineById, sampleRoutine, crossedImpact } from "./martial";
+import { martialControls } from "./martialControls";
 import { textures } from "./textures";
 
 /**
@@ -520,6 +522,7 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
   const actorsP = Promise.all([
     makeRonin(gl, tex, texLoader),
     makeYurei(gl, tex),
+    makeRonin(gl, tex, texLoader, true),
   ]);
   await Promise.all(
     names.map(async (n) => {
@@ -961,7 +964,7 @@ void main(){
   };
 
   // ---- figures
-  const [ronin, yurei] = await actorsP;
+  const [ronin, yurei, partner] = await actorsP;
   // Local contact shade remains under the sandals when the moon shadow
   // is off. Both receivers have world-space geometry and identity transforms.
   for (const mat of [lane.material, groundMat]) {
@@ -1159,7 +1162,14 @@ void main(){
     syncMode();
   };
   addEventListener("keydown", (e) => {
-    if (e.code === "KeyT" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey)
+    if (
+      e.code === "KeyT" &&
+      !(e.target instanceof HTMLSelectElement) &&
+      !e.repeat &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey
+    )
       setMode(!ascii);
   });
 
@@ -1176,7 +1186,17 @@ void main(){
     shades = echoes(LOW, atlas);
   // Capture the natural reed material before ASCII swaps the grass shader.
   setMode((q.get("mode") ?? document.documentElement.dataset.view) === "ascii");
-  scene.add(shrine, pond.root, spirit.root, shades.root);
+  scene.add(shrine, pond.root, spirit.root, shades.root, partner.root);
+  markFigure(partner.root);
+  partner.root.visible = false;
+  partner.training!(true);
+  partner.stance!(0);
+  // A little light on the training pair to read palm and leg silhouettes.
+  const trainingLight = new T.PointLight(0xffddaf, 14, 8, 1.5);
+  trainingLight.position.set(0, 3.2, 2.2);
+  trainingLight.visible = false;
+  trainingLight.layers.enableAll();
+  scene.add(trainingLight);
   const pondGate = gate.clone();
   pondGate.position.set(0.32, -0.06, -4.9);
   pondGate.scale.setScalar(0.66);
@@ -1207,6 +1227,26 @@ void main(){
     elevation = 0,
     magnify = 1;
   let refresh = () => {};
+  let dojo = false,
+    dojoTime = 0,
+    dojoPaused = false,
+    dojoSlow = false,
+    chosen = 28,
+    activeTechnique = 28,
+    resumeLake = false,
+    dojoYaw = 0,
+    dojoGap = 0;
+  let dojoSync = () => {};
+  const phaseOf = () => Math.min(1, dojoTime / routineById(chosen).seconds);
+  const pickRoutine = (id: number) => {
+    chosen = routineById(id).id;
+    dojoTime = 0;
+    dojoPaused = false;
+    dojoSync();
+  };
+  const nextRoutine = (delta: number) =>
+    pickRoutine(((chosen - 1 + delta + routines.length) % routines.length) + 1);
+
   const stopTour = () => {
     if (tourStart === null) return;
     tourStart = null;
@@ -1599,11 +1639,29 @@ void main(){
     KeyJ: "cut",
     Space: "cut",
   };
-  let queued = false;
+  let queued = false,
+    queuedRoll = false,
+    queuedTechnique = false;
   addEventListener("keydown", (e) => {
     const k = keymap[e.code];
     if (e.code === "Space" && e.target instanceof HTMLButtonElement) return;
-    if (lake) return;
+    if (
+      lake ||
+      dojo ||
+      e.target instanceof HTMLSelectElement ||
+      e.target instanceof HTMLInputElement
+    )
+      return;
+    if (e.code === "Space") {
+      if (!e.repeat) queuedRoll = true;
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "KeyK") {
+      if (!e.repeat) queuedTechnique = true;
+      e.preventDefault();
+      return;
+    }
     if (k) {
       held[k] = true;
       if (k === "cut") queued = true;
@@ -1620,13 +1678,18 @@ void main(){
     drag: [number, number] | null = null;
   const pan = new T.Vector3();
   addEventListener("keydown", (e) => {
-    if (lake || e.code !== "KeyV" || e.repeat) return;
+    if (lake || dojo || e.code !== "KeyV" || e.repeat) return;
     wide = !wide;
     if (!wide) pan.set(0, 0, 0);
   });
   renderer.domElement.addEventListener(
     "wheel",
     (e) => {
+      if (dojo) {
+        dojoGap = T.MathUtils.clamp(dojoGap + e.deltaY * 0.003, -0.7, 2);
+        e.preventDefault();
+        return;
+      }
       if (lake) {
         magnify = T.MathUtils.clamp(
           magnify * Math.exp(e.deltaY * 0.00084),
@@ -1644,7 +1707,7 @@ void main(){
   );
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (lake) stopTour();
-    if (lake || wide) {
+    if (dojo || lake || wide) {
       renderer.domElement.setPointerCapture(e.pointerId);
       drag = [e.clientX, e.clientY];
     } else if (e.pointerType === "touch" && e.clientX < innerWidth * 0.52) {
@@ -1666,7 +1729,7 @@ void main(){
   function clearInput() {
     drag = null;
     stick = null;
-    queued = false;
+    queued = queuedRoll = queuedTechnique = false;
     for (const k of Object.keys(held) as (keyof Input)[]) held[k] = false;
   }
   addEventListener("blur", clearInput);
@@ -1681,6 +1744,11 @@ void main(){
       held.run = Math.hypot(dx, dy) > 55;
     }
     if (!drag) return;
+    if (dojo) {
+      dojoYaw += (e.clientX - drag[0]) * 0.006;
+      drag = [e.clientX, e.clientY];
+      return;
+    }
     if (lake) {
       angle = T.MathUtils.clamp(
         angle - (e.clientX - drag[0]) * 0.006,
@@ -1702,7 +1770,8 @@ void main(){
   });
   const attackLen = ronin.clips.get("Sword_Attack")!.duration,
     hitLen = ronin.clips.get("Hit_Chest")!.duration,
-    idleLen = ronin.clips.get("Idle_Loop")!.duration;
+    idleLen = ronin.clips.get("Idle_Loop")!.duration,
+    rollLen = ronin.clips.get("Roll")!.duration;
   type Parts = [string, number, number][];
   const P = {
     x: -0.18,
@@ -1717,6 +1786,10 @@ void main(){
     // 0 calm (Idle_Loop, sword sheathed), 1 on guard (Sword_Idle, drawn)
     combat: 0,
     hitT: -1,
+    rollT: -1,
+    martialT: -1,
+    martialId: 28,
+    martialFace: 0,
   };
   const F = {
     x: 0.15,
@@ -1790,7 +1863,27 @@ void main(){
       dir = right
         .multiplyScalar(+held.right - +held.left)
         .addScaledVector(fwd, +held.up - +held.down);
-    if (queued && P.cutT < 0 && P.hitT < 0) {
+    const free = P.cutT < 0 && P.hitT < 0 && P.rollT < 0 && P.martialT < 0;
+    if (queuedRoll && free) {
+      P.rollT = 0;
+      if (dir.lengthSq() > 0.01) P.face = Math.atan2(dir.x, dir.z);
+      queuedRoll = false;
+      queued = false;
+      queuedTechnique = false;
+    } else if (queuedTechnique && free) {
+      P.martialT = 0;
+      P.martialId = activeTechnique;
+      if (F.mode !== "gone" && Math.hypot(F.x - P.x, F.z - P.z) < 3.5)
+        P.face = Math.atan2(F.x - P.x, F.z - P.z);
+      P.martialFace = P.face;
+      queuedTechnique = false;
+      queued = false;
+    }
+    if (!free) {
+      queuedRoll = false;
+      queuedTechnique = false;
+    }
+    if (queued && free && P.rollT < 0 && P.martialT < 0) {
       P.cutT = 0;
       P.struck = false;
       queued = false;
@@ -1802,7 +1895,44 @@ void main(){
     if (P.cutT >= 0 && P.cutT < 0.3 && F.mode !== "gone" && reach < 3)
       P.face +=
         wrap(Math.atan2(F.x - P.x, F.z - P.z) - P.face) * Math.min(1, da * 14);
-    if (P.cutT >= 0) {
+    if (P.rollT >= 0) {
+      P.rollT += da * 1.35;
+      const v = 4.4 * Math.sin(Math.PI * Math.min(1, P.rollT / rollLen));
+      P.x += Math.sin(P.face) * v * da;
+      P.z += Math.cos(P.face) * v * da;
+      if (P.rollT >= rollLen) P.rollT = -1;
+      P.speed = 0;
+    } else if (P.martialT >= 0) {
+      const r = routineById(P.martialId),
+        from = P.martialT / r.seconds;
+      P.martialT += da;
+      const to = Math.min(1, P.martialT / r.seconds),
+        a = sampleRoutine(r, from)[0],
+        b = sampleRoutine(r, to)[0],
+        dv = b.forward - a.forward;
+      P.x += Math.sin(P.martialFace) * dv;
+      P.z += Math.cos(P.martialFace) * dv;
+      if (crossedImpact(r, from, to)) {
+        const dx = F.x - P.x,
+          dz = F.z - P.z,
+          d = Math.hypot(dx, dz);
+        if (
+          F.mode !== "gone" &&
+          d < 1.55 &&
+          (Math.sin(P.martialFace) * dx + Math.cos(P.martialFace) * dz) /
+            (d || 1) >
+            0.3
+        ) {
+          F.hits = Math.min(3, F.hits + 1);
+          F.flashAt = hitAt = clock;
+          liveContact.set(F.x, height(F.x, F.z) + 1.14, F.z);
+          stopUntil = clock + 0.045;
+          foeMode("hit");
+        }
+      }
+      if (to >= 1) P.martialT = -1;
+      P.speed = 0;
+    } else if (P.cutT >= 0) {
       P.cutT += da;
       if (P.cutT > 0.22 && P.cutT < 0.46) {
         P.x += Math.sin(P.face) * 2.3 * da;
@@ -1866,6 +1996,8 @@ void main(){
       toP < 1.7 &&
       P.cutT < 0 &&
       P.hitT < 0 &&
+      P.rollT < 0 &&
+      P.martialT < 0 &&
       (Math.sin(F.face) * (P.x - F.x) + Math.cos(F.face) * (P.z - F.z)) /
         (toP || 1) >
         0.5
@@ -1931,8 +2063,26 @@ void main(){
     }
     ronin.root.position.set(P.x, height(P.x, P.z), P.z);
     ronin.root.rotation.y = P.face;
-    ronin.stance!(P.combat);
+    ronin.stance!(P.martialT >= 0 || P.rollT >= 0 ? 0 : P.combat);
+    if (P.rollT >= 0) {
+      const w = Math.min(
+        smooth(0, 0.12, P.rollT),
+        1 - smooth(rollLen - 0.14, rollLen, P.rollT),
+      );
+      parts = [
+        ["Roll", P.rollT, w],
+        ...move.map(
+          ([n, t, m]) => [n, t, m * (1 - w)] as [string, number, number],
+        ),
+      ];
+    }
     ronin.pose(parts);
+    if (P.martialT >= 0) {
+      const r = routineById(P.martialId),
+        a = sampleRoutine(r, P.martialT / r.seconds)[0];
+      ronin.root.rotation.y = P.martialFace + (a.turn * Math.PI) / 180;
+      ronin.martial!(a);
+    }
     ronin.blade!(tip, guard);
     if (advance) {
       const r0 = ring.shift()!;
@@ -2007,7 +2157,7 @@ void main(){
       ronin.root.position,
       guard,
       tip,
-      P.combat >= 0.5,
+      P.combat >= 0.5 && P.martialT < 0 && P.rollT < 0,
       reduced.matches,
     );
     charge(clock, clock - arenaEcho);
@@ -2037,6 +2187,106 @@ void main(){
     hudSync();
   };
 
+  const dojoContact = new T.Vector3();
+  function dojoFrame() {
+    const r = routineById(chosen),
+      phase = phaseOf(),
+      [a, b] = sampleRoutine(r, phase),
+      midZ = -0.6,
+      solo = !r.paired;
+    const put = (actor: Actor, p: typeof a, partnerSide: boolean) => {
+      const sign = partnerSide ? -1 : 1,
+        base = solo ? 0 : (-sign * r.gap) / 2;
+      const x = base + sign * p.forward,
+        z = midZ - sign * p.lateral;
+      actor.root.position.set(x, height(x, z), z);
+      actor.root.rotation.y = (sign * Math.PI) / 2 + (p.turn * Math.PI) / 180;
+      actor.martial!(p);
+    };
+    partner.root.visible = !solo;
+    put(ronin, a, false);
+    if (!solo) put(partner, b, true);
+    warn.visible = false;
+    spirit.root.visible = false;
+    shades.root.visible = false;
+    drawTrail(
+      ring.map((v) => v.tip),
+      ring.map((v) => v.guard),
+      ring.map(() => 0),
+      0,
+    );
+    const t = r.impacts.filter((v) => v <= phase).at(-1);
+    dojoContact.set(
+      (ronin.root.position.x +
+        (solo ? ronin.root.position.x : partner.root.position.x)) *
+        0.5,
+      1.18,
+      midZ,
+    );
+    ambient(dojoTime, t === undefined ? -99 : t * r.seconds, dojoContact);
+    bladeFx.draw(
+      dojoTime,
+      99,
+      dojoContact,
+      ronin.root.position,
+      guard,
+      tip,
+      false,
+      true,
+    );
+    // Mid-side camera allows both a clear full-body silhouette and a view of the shrine.
+    const portrait = innerWidth / innerHeight < 0.85;
+    const distance =
+      (portrait ? 7.3 : innerHeight < 510 ? 6.2 : 5.45) + dojoGap;
+    camera.fov = portrait ? 43 : 38;
+    camera.updateProjectionMatrix();
+    camera.position.set(
+      Math.sin(dojoYaw + 0.14) * distance,
+      2.45 + (portrait ? 0.25 : 0),
+      midZ + Math.cos(dojoYaw + 0.14) * distance,
+    );
+    camera.lookAt(
+      0,
+      (portrait ? 0.53 : innerHeight < 510 ? 0.18 : 0.38) +
+        0.24 * Math.max(a.lift, b.lift),
+      midZ,
+    );
+    dojoSync();
+  }
+  function setDojo(on: boolean) {
+    if (dojo === on) return;
+    clearInput();
+    if (on) {
+      resumeLake = lake;
+      enter(false);
+      stopTour();
+      dojo = true;
+      ronin.ceremonial!(false);
+      ronin.training!(true);
+      yurei.root.visible = false;
+      trainingLight.visible = true;
+      dojoTime = 0;
+      dojoPaused = false;
+      dojoGap = 0;
+      dojoYaw = 0;
+      dojoFrame();
+    } else {
+      dojo = false;
+      partner.root.visible = false;
+      trainingLight.visible = false;
+      ronin.training!(false);
+      yurei.root.visible = true;
+      if (resumeLake) {
+        enter(true);
+        atWater(lakeTime, lakeTime - echoAt);
+      } else {
+        poseArena(false);
+        liveFrame();
+      }
+    }
+    refresh();
+    dojoSync();
+  }
   const render = () => {
     renderer.info.reset();
     const t0 = performance.now();
@@ -2058,6 +2308,12 @@ void main(){
     element: select,
     state: () => ({
       lake,
+      dojo,
+      chosen,
+      activeTechnique,
+      dojoPhase: phaseOf(),
+      roll: P.rollT,
+      technique: P.martialT,
       element,
       ascii,
       lakeTime,
@@ -2069,7 +2325,21 @@ void main(){
       tour: tourStart !== null,
       release: lakeTime - releaseAt,
     }),
+    practice: (id: number, phase: number) => {
+      setDojo(true);
+      pickRoutine(id);
+      dojoPaused = true;
+      dojoTime = Math.max(0, Math.min(1, phase)) * routineById(chosen).seconds;
+      dojoFrame();
+      frameMs = render();
+      return {
+        id: chosen,
+        phase: phaseOf(),
+        paired: routineById(chosen).paired,
+      };
+    },
     set: (t: number, v?: string) => {
+      if (dojo) setDojo(false);
       if (v) view = v;
       live = false;
       set(t);
@@ -2107,6 +2377,7 @@ void main(){
     },
     /** Steps live play by n frames of 1/60 s with these keys held. */
     play: (n: number, keys: Partial<Input> = {}, cut = false) => {
+      if (dojo) setDojo(false);
       enter(false);
       live = true;
       Object.assign(
@@ -2260,11 +2531,15 @@ void main(){
     composer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight;
     CHASE.x = chaseX();
-    if (view === "main" || live) camera.fov = chaseFov();
+    if (!dojo && (view === "main" || live)) camera.fov = chaseFov();
     fitLetters();
     camera.updateProjectionMatrix();
   });
   const togglePlace = () => {
+    if (dojo) {
+      setDojo(false);
+      return;
+    }
     clearInput();
     enter(!lake);
     if (lake) atWater(lakeTime, lakeTime - echoAt);
@@ -2307,7 +2582,23 @@ void main(){
     } else arenaEcho = clock;
   };
   addEventListener("keydown", (e) => {
-    if (e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (
+      e.repeat ||
+      e.altKey ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.target instanceof HTMLSelectElement ||
+      e.target instanceof HTMLInputElement
+    )
+      return;
+    if (e.code === "KeyM") {
+      setDojo(!dojo);
+      return;
+    }
+    if (dojo) {
+      if (e.code === "Escape") setDojo(false);
+      return;
+    }
     if (e.code === "KeyP") togglePlace();
     if (e.code === "KeyE") cast();
     if (e.code === "KeyJ") releaseSpirit();
@@ -2360,7 +2651,39 @@ void main(){
       releaseSpirit,
       toggleTour,
     );
-    refresh = () => panel(lake, element, wide, tourStart !== null);
+    const practicePanel = martialControls(hud, {
+      toggle: () => setDojo(!dojo),
+      choose: pickRoutine,
+      previous: () => nextRoutine(-1),
+      next: () => nextRoutine(1),
+      pause: () => {
+        dojoPaused = !dojoPaused;
+        if (!dojoPaused && phaseOf() >= 1) dojoTime = 0;
+        dojoSync();
+      },
+      slow: () => {
+        dojoSlow = !dojoSlow;
+        dojoSync();
+      },
+      seek: (p) => {
+        dojoPaused = true;
+        dojoTime = p * routineById(chosen).seconds;
+        dojoFrame();
+      },
+      duel: () => {
+        if (routineById(chosen).duel) {
+          activeTechnique = chosen;
+          resumeLake = false;
+          setDojo(false);
+        }
+      },
+    });
+    dojoSync = () =>
+      practicePanel(dojo, routineById(chosen), phaseOf(), dojoPaused, dojoSlow);
+    refresh = () => {
+      panel(lake, element, wide, tourStart !== null);
+      dojoSync();
+    };
     refresh();
     syncMode();
     for (const pip of pips)
@@ -2410,6 +2733,9 @@ void main(){
     enter(true);
     if (q.has("tour") && !q.has("still")) toggleTour();
   }
+  const startDojo =
+    (q.get("place") ?? document.documentElement.dataset.place) === "dojo";
+  if (startDojo && !q.has("demo")) setDojo(true);
   // Play by default; ?demo loops the scripted exchange; ?still waits
   // for a capture script to drive the clock.
   if (q.has("demo")) {
@@ -2426,6 +2752,17 @@ void main(){
       frameGap = T.MathUtils.clamp((now - last) / 1000, 0, 0.1);
       acc = Math.min(acc + frameGap, 0.1);
       last = now;
+      if (dojo) {
+        if (!dojoPaused) {
+          dojoTime += frameGap * (dojoSlow ? 0.5 : 1);
+          const limit = routineById(chosen).seconds;
+          if (dojoTime > limit + 0.65) dojoTime = 0;
+        }
+        dojoFrame();
+        acc = 0;
+        render();
+        return;
+      }
       if (lake) {
         lakeTime += frameGap;
         atWater(lakeTime, lakeTime - echoAt);
@@ -2443,7 +2780,8 @@ void main(){
   }
   // Let textures arrive before the first frame counts as ready.
   await new Promise((r) => setTimeout(r, 400));
-  if (live && lake) atWater(lakeTime, lakeTime - echoAt);
+  if (dojo) dojoFrame();
+  else if (live && lake) atWater(lakeTime, lakeTime - echoAt);
   else if (live) liveFrame();
   else set(+(q.get("t") ?? 2));
   render();

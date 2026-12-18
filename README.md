@@ -549,3 +549,26 @@ Belum ada atau belum terverifikasi:
 
 Three.js (MIT), Rapier (Apache-2.0), Cinzel dan IBM Plex Mono (OFL) — salinan
 lisensinya ada di `licenses/` dan ikut disalin ke `dist/`.
+
+## Sanggar Roh — pustaka gerakan bela diri
+
+Tekan **M** dari Telaga Gema atau Gerbang Roh untuk membuka sanggar.
+Pilih 1 dari 30 koreografi 3D, putar dalam kecepatan normal atau separuh,
+jeda, geser waktu animasi, putar sudut kamera dengan seretan dan ubah zoom
+dengan roda tetikus. Tekan **T** untuk membandingkan 3D dan ASCII pada saat
+yang sama. Klik **Pakai duel** pada jurus yang didukung, lalu tekan **K**
+untuk menggunakannya di Gerbang Roh. Tekan **Spasi** untuk berguling
+dan **J** untuk menebas. Tombol **M** mengembalikan lokasi sebelumnya.
+
+Sanggar menggunakan animasi keyframe orisinal yang disusun untuk rig
+Ronin dari 18 sketsa pose dan daftar 12 gerakan tambahan. Koreografinya
+adalah pendekatan visual untuk game fantasi, bukan rekonstruksi video
+atau ekstraksi motion capture. Gerakan berpasangan dalam sanggar berjalan
+dengan urutan pose yang diselaraskan; belum memakai simulasi grappling
+fisik atau collision antartulang. Gerakan pertunjukan yang memerlukan
+tali ring diinterpretasikan sebagai gerakan roh. Kampanye Glyph tetap
+menggunakan sistem pertarungannya sendiri.
+
+Buat edisi yang langsung membuka Sanggar Roh dengan `npm run build`
+lalu `node showcase-offline.mjs --martial`.
+Buka `dist/Forsaken-World-Sanggar-Roh.html` secara luring.
