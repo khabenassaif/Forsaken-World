@@ -66,14 +66,14 @@ export function markFigure(root: T.Object3D) {
 /**
  * Letters each kind may use, so materials read apart: grain strokes on
  * wood, round and blocky shapes on stone, leafy marks on plants, soft
- * specks on the forest floor. Figures and the rest keep the full set.
+ * chevrons on the path and denser vertical strokes on woven garments.
  */
 const KIND_GLYPHS: Record<Kind, string | null> = {
-  figure: null,
+  figure: "+znsZmwN",
   plant: ".'`,\"^vVyYwW*%&xX",
   wood: ".'`:!|lI1ijJ/\\()[]{}H#",
-  stone: ".:uncoO0Q()[]{}=8B$&%#@",
-  ground: ".,'`-_~:;=+*#%",
+  stone: ".:;=<>csoO0Q[]{}8B$&%#@",
+  ground: ".,'`-_~:;=<>+csr*#%",
   other: null,
 };
 
@@ -289,8 +289,10 @@ vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fi
   vec3 col = litAt(k.c, cellH, own);
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
   float v = smoothstep(0.12, 0.86, pow(aces(lum * uExposure), 0.4545));
-  // Figures never sink into the floor: lifted to mid grey, shading kept.
-  v = mix(v, 0.3 + 0.7 * v, fig);
+  // Crosses in deep shadow, then narrow lowercase letters and solid
+  // capitals where the light catches a fold of the robe.
+  float shadow = axis == 1. ? .21 : .40;
+  v = mix(v, mix(shadow, 1., smoothstep(.30, .80, v)), fig);
   vec2 id = floor(k.g);
   // Fog turns far surfaces into a scatter of faint letters: the far layer
   // reads as fogged text (A-8) instead of sinking into black, and as
@@ -301,7 +303,10 @@ vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fi
   float run = hash(vec2(id.x, floor((id.y + 8.0 * column) / 6.0)));
   float mistInk = 0.12 + 0.28 * smoothstep(.24,.92,run) * (.32 + .68*column);
   v = mix(v, mistInk, haze);
-  float variant = floor(hash(id + axis * 37.0 + uSeed) * ${VARIANTS}.0);
+  // Repeat the thread for a few stitches. Lighting still selects the
+  // density of each individual letter, including across a crease.
+  vec2 weave = fig > 0.5 ? floor(id / vec2(6., 2.)) : id;
+  float variant = floor(hash(weave + axis * 37.0 + uSeed) * ${VARIANTS}.0);
   float row = kind * ${VARIANTS}.0 + variant;
   // Hysteresis: a cell keeps last frame's level until its light moves most
   // of a step away, so tiny changes in what the screen shows do not flip
@@ -311,15 +316,25 @@ vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fi
   if (prev >= 0.0 && abs(stepF - prev) < 0.85) level = prev;
   float gi = floor(texture(tRamp, vec2((level + 0.5) / ${STEPS}.0, (row + 0.5) / ${VARIANTS * KINDS}.0)).r * 255.0 + 0.5);
   vec2 cell = vec2(mod(gi, uGrid.x), floor(gi / uGrid.x)), f = fract(k.g);
+  // Remove most of the atlas padding on the figure only. Apply the same
+  // scale to the gradients so small letters keep their strokes in motion.
+  vec2 pad = mix(vec2(1.), vec2(.70, .68), fig);
+  f = (f - 0.5) * pad + vec2(.5, .5 + .035 * fig);
   vec2 auv = vec2((cell.x + f.x) / uGrid.x, (uGrid.y - 1.0 - cell.y + f.y) / uGrid.y);
-  float cov = textureGrad(tAtlas, auv, gdx / uGrid, gdy / uGrid).a;
+  float cov = textureGrad(tAtlas, auv, gdx * pad / uGrid, gdy * pad / uGrid).a;
   float m = max(max(col.r, col.g), max(col.b, 1e-4));
   vec3 tint = mix(mix(vec3(1.0), col / m, uSat), uHaze, haze);
-  // Lift only the player and warm varnish. Leave dark stone gaps intact.
-  tint *= mix(1.,1.38,fig);
-  if (kind == 2.) tint *= 1.26;
+  float light = mix(0.14, 0.6, v);
+  if (kind == 2.) light *= 1.26;
+  if (kind == 3. || kind == 4.) light *= .56;
+  if (fig > 0.5) {
+    // Pale silk has much more range than the path, with a cool penumbra
+    // and near-white, fully lit shoulders. Preserve the gaps between rows.
+    tint = mix(vec3(.91,.95,1.), tint, .25);
+    light = mix(axis == 1. ? .085 : .27, 1.05, v * v * v * v);
+  }
   glyph = gi;
-  return vec4(tint * mix(0.14, 0.6, v), cov);
+  return vec4(tint * light, cov);
 }
 
 void main(){
@@ -346,15 +361,18 @@ void main(){
   // Fog in front of this surface: none over the play area, most on the
   // ridges, eased in with the scene's exp2 fog.
   float haze = smoothstep(13., 28., dist) * (1.0 - exp(-pow(1.65*uFog*dist, 2.0)));
-  float h0 = uCell * exp2(floor(L)), h1 = h0 * 2.0;
+  // A finer weave on the figure. Spacing rows further apart on horizontal
+  // stone and ground offsets foreshortening at the chase camera's low angle.
+  bool path = axis == 1. && (kind == 3. || kind == 4.);
+  float h0 = uCell * exp2(floor(L)) * (kind == 0. ? .61 : 1.), h1 = h0 * 2.0;
+  vec2 size = vec2(h0 * uAspect, h0) * (path ? vec2(.83, 1.32) : vec2(1.));
   vec2 wp = planeOf(P, N, axis);
-  Cell k0 = cellAt(P, N, axis, wp, vec2(h0 * uAspect, h0));
-  Cell k1 = cellAt(P, N, axis, wp, vec2(h1 * uAspect, h1));
-  // Glyph mip from the plane's own rate of change, which stays smooth where
-  // the cell size steps up an octave; capped at one cell a pixel so a
-  // triplanar seam does not smear its letters.
-  vec2 gdx = clamp(dFdx(wp) / vec2(h0 * uAspect, h0), -1.0, 1.0);
-  vec2 gdy = clamp(dFdy(wp) / vec2(h0 * uAspect, h0), -1.0, 1.0);
+  Cell k0 = cellAt(P, N, axis, wp, size);
+  Cell k1 = cellAt(P, N, axis, wp, size * 2.);
+  // Project the two nearest depth neighbours onto this pixel's plane.
+  // Differencing across two planes would blur the ink on narrow folds.
+  vec2 gdx = clamp(planeOf(mat3(uViewInv) * dx, N, axis) / size, -1.0, 1.0);
+  vec2 gdy = clamp(planeOf(mat3(uViewInv) * dy, N, axis) / size, -1.0, 1.0);
   float w = smoothstep(0.7, 1.0, fract(L));
   vec3 soft = textureLod(tColor, vUv, log2(max(h0 * uFocal / max(-c.z, 0.05), 1.0))).rgb;
   // The cell that shows most here, and what it showed last frame (only if
@@ -362,7 +380,9 @@ void main(){
   // size; a cell index is kept modulo 256, enough for a frame's motion).
   bool up = w > 0.5;
   vec2 domId = floor(up ? k1.g : k0.g);
-  float domKey = axis + 3.0 * (floor(L) + (up ? 2.0 : 1.0));
+  // Keep the three grid sizes distinct in the history buffer.
+  float gridKey = kind == 0. ? 72. : path ? 36. : 0.;
+  float domKey = gridKey + axis + 3.0 * (floor(L) + (up ? 2.0 : 1.0));
   vec3 key = vec3(mod(domId, 256.0), domKey) / 255.0;
   // Look it up at the cell's centre, so every pixel of the cell reads the
   // same memory, well inside the cell.
@@ -383,17 +403,14 @@ void main(){
     outColor = sky > 0.5 ? vec4(-1.0) : vec4(domId, domKey, up ? g1 : g0);
     return;
   }
-  vec3 o = own * 0.045 + mix(i0.rgb * i0.a, i1.rgb * i1.a, w);
+  vec3 o = own * mix(.045, .012, fig) + mix(i0.rgb * i0.a, i1.rgb * i1.a, w);
   float behind = smoothstep(10., 18., dist);
   o = o * (1. - .32*behind - .2*haze) + vec3(.002,.006,.014) * haze;
   // A figure's silhouette: its edge pixels, beside something much farther,
   // get a rim line. Scenery keeps no outline; its letters draw its shape.
-  float e = 0.0;
-  if (fig > 0.01) for (int i = 0; i < 4; i++) {
-    vec2 off = (i == 0 ? vec2(2.0, 0.0) : i == 1 ? vec2(-2.0, 0.0) : i == 2 ? vec2(0.0, 2.0) : vec2(0.0, -2.0)) * px;
-    e = max(e, smoothstep(0.08, 0.2, (c.z - viewAt(vUv + off).z) / max(-c.z, 0.5)));
-  }
-  o = mix(o, uRim, e * 0.85 * fig);
+  float farZ = min(min(l.z,r.z), min(b.z,t.z));
+  float e = smoothstep(0.08, 0.2, (c.z - farZ) / max(-c.z, 0.5));
+  o = max(o, uRim * e * .64 * fig);
   outColor = vec4(mix(o, own * 0.3, sky), 1.0);
 }`;
 
@@ -567,7 +584,7 @@ export class ViewPass extends Pass {
     this.scene.remove(this.backdrop);
     cam.layers.enableAll();
   }
-  /** The last probe: x, y, axis + 3 x level, glyph per pixel (-1: sky). */
+  /** Probe: x, y, grid offset + axis + 3 x level, glyph per pixel (-1 for sky). */
   readProbe(renderer: T.WebGLRenderer) {
     const t = this.probeTarget!,
       px = new Float32Array(t.width * t.height * 4);
@@ -601,7 +618,7 @@ export function grassStrokes(uTime: { value: number }) {
     // Soft edges through the multisampled target instead of a hard cut-off,
     // so thin strokes do not shimmer as the camera moves.
     alphaToCoverage: true,
-    uniforms: { uTime, uColour: { value: new T.Color(0.3, 0.44, 0.95) } },
+    uniforms: { uTime, uColour: { value: new T.Color(0.19, 0.34, 0.5) } },
     vertexShader: `${WIND}
 varying float vT; varying float vSeed; varying float vDist;
 void main(){

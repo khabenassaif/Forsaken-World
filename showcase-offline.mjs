@@ -49,9 +49,25 @@ let html = template.replace(
 for (const font of ["cinzel.woff2", "ibm-plex-mono.woff2"]) {
   html = html.replaceAll(font, data(font, "font/woff2"));
 }
-const ascii = process.argv.includes("--ascii");
+const preview = process.argv.includes("--preview");
+const ascii = preview || process.argv.includes("--ascii");
+if (preview)
+  html = html
+    .replace("<html ", '<html data-place="pond" data-element="api" ')
+    .replace(
+      /<title>.*?<\/title>/,
+      "<title>Forsaken World · Telaga Gema</title>",
+    )
+    .replace(
+      "<body>",
+      '<body><div id="loading" role="status" style="position:fixed;inset:0;z-index:10;display:grid;place-content:center;text-align:center;background:#070b11;color:#edd4a6;font:20px Georgia,serif;letter-spacing:.14em">FORSAKEN WORLD<small style="font:13px monospace;letter-spacing:.04em;margin-top:13px">Memuat Telaga Gema…</small></div>',
+    );
 if (ascii) html = html.replace("<html ", '<html data-view="ascii" ');
 writeFileSync(
-  ascii ? "dist/Gerbang-Roh-ASCII.html" : "dist/Gerbang-Roh.html",
+  preview
+    ? "dist/Forsaken-World-Dua-Mode.html"
+    : ascii
+      ? "dist/Gerbang-Roh-ASCII.html"
+      : "dist/Gerbang-Roh.html",
   html,
 );

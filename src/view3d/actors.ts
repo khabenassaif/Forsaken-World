@@ -38,6 +38,9 @@ export interface Actor {
   stance?: (w: number) => void;
   /** Blade tip and guard in world space (Ronin only). */
   blade?: (tip: T.Vector3, guard: T.Vector3) => void;
+  /** The same skinned actor in ceremonial dress or combat clothes. */
+  ceremonial?: (on: boolean) => void;
+  anchors?: (hat: T.Vector3, left: T.Vector3, right: T.Vector3) => void;
   /** Point light that travels with the figure, if any. */
   light?: T.PointLight;
 }
@@ -353,6 +356,59 @@ export async function makeRonin(
     black = cloth(tex, "crepe_satin", 0x141314, { roughness: 0.5 }),
     white = cloth(tex, "crepe_satin", 0xe6e0d2, { roughness: 0.6 }),
     wrap = cloth(tex, "poly_wool_herringbone", 0x2c2a2b);
+  const silk = cloth(tex, "crepe_satin", 0xd7dedb, { roughness: 0.67 }, 0.24);
+  // Indigo seigaiha waves and gold piping in bind coordinates. The weave
+  // deforms with the fabric instead of sliding along the world-space grid.
+  const baseSilk = silk.onBeforeCompile.bind(silk);
+  silk.onBeforeCompile = (sh, renderer) => {
+    baseSilk(sh, renderer);
+    sh.vertexShader =
+      "varying vec3 vRest;\n" +
+      sh.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n vRest=position;",
+      );
+    sh.fragmentShader =
+      "varying vec3 vRest;\n" +
+      sh.fragmentShader.replace(
+        "#include <color_fragment>",
+        `
+     #include <color_fragment>
+     float hem=vRest.y-.104;
+     float cuff=.745-abs(vRest.x);
+     float h=abs(vRest.x)>.29 && vRest.y>1.05?cuff:hem;
+     vec2 clothP=(abs(vRest.x)>.29 && vRest.y>1.05?vec2(vRest.y+vRest.z*.37,h):vec2(atan(vRest.x,vRest.z)*.305,h))*8.;
+     float row=floor(clothP.y*2.);
+     vec2 cell=vec2(fract(clothP.x+.5*row)-.5,fract(clothP.y*2.)*.5);
+     float rad=length(cell);
+     float threads=.5+.5*cos(rad*62.832);
+     float fade=1.-smoothstep(.11,.36,h);
+     float dark=1.-smoothstep(.025,.03,h);
+     float gold=1.-smoothstep(.001,.003,min(abs(h-.016),abs(h-.043)));
+     vec3 tint=mix(vec3(1.),vec3(.09,.19,.29),fade*(.32+.64*threads)*(1.-smoothstep(.48,.51,rad)));
+     tint=mix(tint,vec3(.013,.02,.042),dark);
+     tint=mix(tint,vec3(.95,.5,.093),gold);
+     diffuseColor.rgb*=tint;
+    `,
+      );
+  };
+  silk.customProgramCacheKey = () => "ceremonial-waves";
+  const sash = cloth(tex, "crepe_satin", 0x30232a, { roughness: 0.5 });
+  const festival: Fit = {
+    ...MALE,
+    skirt: [
+      ...MALE.skirt,
+      [0.51, 0.275, 0.212, 0.015, 0.033],
+      [0.27, 0.293, 0.227, 0.01, 0.035],
+      [0.129, 0.318, 0.24, 0.003, 0.032],
+      [0.104, 0.316, 0.24, 0.003, 0.018],
+    ],
+  };
+  rig.wear(kimonoBody(rig, MALE), silk);
+  for (const side of ["L", "R"] as const)
+    rig.wear(sleeve(rig, MALE, side), silk);
+  rig.wear(skirt(rig, festival, 18, 0.06), silk);
+  rig.wear(band(rig, 1.108, 0.996, 0.19, 0.161, 0.005), sash);
   rig.wear(kimonoBody(rig, MALE), kimono);
   rig.wear(sleeve(rig, MALE, "L"), kimono);
   rig.wear(sleeve(rig, MALE, "R"), kimono);
@@ -377,6 +433,43 @@ export async function makeRonin(
     side: T.DoubleSide,
   });
   rig.wear(rigid(hat, head), straw);
+  const midnight = new T.MeshStandardMaterial({
+    ...tex("tatami_mat", [7, 2]),
+    color: 0x29242a,
+    side: T.DoubleSide,
+  });
+  const inlay = new T.MeshStandardMaterial({
+    color: 0xb99b66,
+    metalness: 0.48,
+    roughness: 0.46,
+  });
+  for (const r of [0.071, 0.275, 0.284]) {
+    const h = 1.877 - 0.113 * Math.pow(r / 0.323, 0.88) - (0.012 * r) / 0.323;
+    rig.wear(
+      rigid(
+        new T.TorusGeometry(r, 0.0028, 4, 64)
+          .rotateX(Math.PI / 2)
+          .translate(0, h, 0.006),
+        head,
+      ),
+      inlay,
+    );
+  }
+  const halo = new T.MeshBasicMaterial({ color: new T.Color(1.4, 2, 2.7) });
+  rig.wear(
+    rigid(kasa(0.323, 0.113).translate(0, 1.857, 0.006), head),
+    midnight,
+  );
+  rig.wear(
+    rigid(
+      new T.TorusGeometry(0.325, 0.008, 5, 64)
+        .rotateX(Math.PI / 2)
+        .translate(0, 1.746, 0.006),
+      head,
+    ),
+    halo,
+  );
+
   for (const s of [1, -1])
     rig.wear(
       tube(
@@ -482,6 +575,21 @@ export async function makeRonin(
     held = worn.get(sheathed)!,
     leftHand = rig.rested(/^DEF-(f_|thumb).*L$/),
     rightHand = rig.rested(/^DEF-(f_|thumb).*R$/);
+  const travel = [kimono, hakama, obi, straw].flatMap((m) => worn.get(m)!);
+  const ritual = [silk, sash, midnight, halo, inlay].flatMap(
+    (m) => worn.get(m)!,
+  );
+  const ceremonial = (on: boolean) => {
+    for (const m of travel) m.visible = !on;
+    for (const m of ritual) m.visible = on;
+  };
+  for (const m of worn.get(halo)!) {
+    m.castShadow = false;
+    m.layers.set(1);
+  }
+  ceremonial(false);
+  const headJoint = rig.skeleton.bones[head],
+    leftJoint = rig.skeleton.bones[rig.i("hand.L")];
   // 0 = calm (sword sheathed, hands loose), 1 = on guard (sword drawn).
   let combat = 1;
 
@@ -506,6 +614,16 @@ export async function makeRonin(
     clips: map,
     pose,
     tick: () => {},
+    ceremonial,
+    anchors: (brim, left, right) => {
+      m.multiplyMatrices(
+        headJoint.matrixWorld,
+        rig.skeleton.boneInverses[head],
+      ).multiply(bodyBind);
+      brim.set(0, 1.746, 0.006).applyMatrix4(m);
+      left.setFromMatrixPosition(leftJoint.matrixWorld);
+      right.setFromMatrixPosition(hand.matrixWorld);
+    },
     stance: (w) => {
       combat = w;
     },

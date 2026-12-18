@@ -37,6 +37,11 @@ import {
 import { mulberry } from "./garb";
 import { ishidoro, torii } from "./props";
 import { supports3d } from "./support";
+import { aura } from "./aura";
+import { echoes } from "./echoes";
+import { telaga, MIRROR, framing } from "./telaga";
+import { elementFx, elementOf, elements } from "./elementFx";
+import { controls } from "./controls";
 import { textures } from "./textures";
 
 /**
@@ -170,15 +175,8 @@ const HUD_CSS = `
 .hud .pips i.crack{animation:crack .45s ease-out}
 @keyframes crack{0%{transform:rotate(45deg) scale(1.9);background:#fff;box-shadow:0 0 18px #fff}100%{transform:rotate(45deg) scale(1)}}
 .hud .note{font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:#b9aea3}
-.hud .keys{position:absolute;left:max(20px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));font-size:15px;letter-spacing:.06em;opacity:.85}
-.hud .view{position:absolute;right:max(20px,env(safe-area-inset-right));top:max(18px,env(safe-area-inset-top));padding-right:12px;border-right:2px solid #e0b567;font-size:14px;letter-spacing:.24em;text-transform:uppercase;color:#e0b567;opacity:0;transition:opacity .3s}
-.hud .view.on{opacity:1}
 .hud .mode{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));pointer-events:auto;display:flex;padding:0;border:1px solid #4a3c3a;background:rgba(14,12,13,.72);color:inherit;font:inherit;font-size:14px;letter-spacing:.16em;cursor:pointer}
-.hud .mode span{min-width:64px;min-height:44px;display:grid;place-items:center;padding:0 12px;color:#b9aea3;transition:background .2s,color .2s}
-.hud .mode span.on{color:#14100f;background:#e0b567;text-shadow:none}
-.hud .mode:focus-visible{outline:2px solid #e0b567;outline-offset:3px}
 @media (max-width:600px){.hud .small,.hud .note{font-size:12px}.hud .label{font-size:17px}.hud .name{font-size:22px}.hud .foe{left:auto;right:max(12px,env(safe-area-inset-right));align-items:flex-end;padding:8px 12px 10px;transform:translateY(-6px)}.hud .foe.on{transform:none}}
-@media (pointer:coarse),(max-width:600px){.hud .keys,.hud .view{display:none}}
 @media (prefers-reduced-motion: reduce){.hud .foe,.hud .pips i{transition:none}.hud .pips i.crack{animation:none}}
 `;
 
@@ -880,22 +878,28 @@ void main(){
   trailGeo.setAttribute("uv", new T.BufferAttribute(trailUv, 2));
   trailGeo.setAttribute("aFade", new T.BufferAttribute(trailFade, 1));
   trailGeo.setIndex(trailIdx);
+  const bladeFx = elementFx(LOW);
+  scene.add(bladeFx.mesh);
+  let element = elementOf(
+    q.get("element") ?? document.documentElement.dataset.element ?? null,
+  );
+  bladeFx.choose(element);
   const trailMat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: T.DoubleSide,
     blending: T.AdditiveBlending,
-    uniforms: { uGain: { value: 0 } },
+    uniforms: { uGain: { value: 0 }, uEdge: bladeFx.edge, uCore: bladeFx.core },
     vertexShader: `attribute float aFade; varying vec2 vUv; varying float vFade; void main(){ vUv = uv; vFade = aFade; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform float uGain; varying vec2 vUv; varying float vFade;
+    fragmentShader: `uniform vec3 uEdge,uCore; uniform float uGain; varying vec2 vUv; varying float vFade;
 void main(){
  float age = 1.0 - vUv.x;           // 0 at the blade, 1 at the tail
  float edge = pow(max(0.0001, vUv.y), 2.6);  // hot at the cutting edge
  float body = (1.0 - smoothstep(0.0,1.0,age)) * vFade;
  float bevel = 1.0 - smoothstep(0.0, 0.024 + fwidth(vUv.y), abs(vUv.y - .96));
  float thread = 1.0 - smoothstep(.0, .012 + fwidth(vUv.y), abs(vUv.y - .79 + .1*age));
- vec3 c = vec3(.09,.47,.92) * (.045 + .82*edge*edge);
- c += vec3(.84,1.65,2.0) * (bevel + .28*thread);
+ vec3 c = uEdge * (.045 + .82*edge*edge);
+ c += uCore * (bevel + .28*thread);
  gl_FragColor = vec4(c * body * uGain, 1.0);
 }`,
   });
@@ -1038,11 +1042,20 @@ void main(){
   composer.addPass(bloom);
   bloom.enabled = !LOW && q.get("bloom") !== "0";
   const grade = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 } },
+    uniforms: {
+      tDiffuse: { value: null },
+      uTime: { value: 0 },
+      uTear: { value: 0 },
+    },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime,uTear; varying vec2 vUv;
 void main(){
- vec4 c = texture2D(tDiffuse, vUv);
+ vec2 uv=vUv;
+ if(uTear>0.){
+   float h=fract(sin(dot(vec2(floor(uv.y*45.),floor(uTime*21.)),vec2(19.9,61.3)))*12513.);
+   uv.x+=uTear*.056*(h-.5)*step(.75,h);
+ }
+ vec4 c = texture2D(tDiffuse, uv);
  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
  c.rgb = mix(c.rgb * vec3(0.9, 0.97, 1.12), c.rgb * vec3(1.08, 1.0, 0.9), smoothstep(0.04, 0.7, l));
  vec2 d = vUv - 0.5; d.x *= 1.3;
@@ -1144,11 +1157,105 @@ void main(){
     document.documentElement.dataset.view = on ? "ascii" : "3d";
     syncMode();
   };
-  setMode((q.get("mode") ?? document.documentElement.dataset.view) === "ascii");
   addEventListener("keydown", (e) => {
-    if (e.code === "KeyT" && !e.repeat) setMode(!ascii);
+    if (e.code === "KeyT" && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey)
+      setMode(!ascii);
   });
 
+  // Two locations share the rig, light rig, lettering and output passes.
+  // Only the actor and its aura are visible to the water's reflection camera.
+  const shrine = new T.Group();
+  for (const obj of [...scene.children]) {
+    if (obj === ronin.root || obj === moon.target || (obj as T.Light).isLight)
+      continue;
+    shrine.add(obj);
+  }
+  const pond = telaga(LOW, tex, kit, grass[0], uWind),
+    spirit = aura(LOW, atlas),
+    shades = echoes(LOW, atlas);
+  // Capture the natural reed material before ASCII swaps the grass shader.
+  setMode((q.get("mode") ?? document.documentElement.dataset.view) === "ascii");
+  scene.add(shrine, pond.root, spirit.root, shades.root);
+  const pondGate = gate.clone();
+  pondGate.position.set(0.32, -0.06, -4.9);
+  pondGate.scale.setScalar(0.66);
+  pond.root.add(pondGate);
+  const lantern = lamp.group.clone();
+  lantern.position.set(-1.94, -0.08, -2.31);
+  lantern.scale.setScalar(0.88);
+  lantern.traverse((o) => {
+    if ((o as T.PointLight).isPointLight) (o as T.PointLight).intensity = 3.9;
+  });
+  pond.root.add(lantern);
+  for (const root of [ronin.root, spirit.root, shades.root])
+    root.traverse((o) => o.layers.enable(MIRROR));
+  const brim = new T.Vector3(),
+    palmL = new T.Vector3(),
+    palmR = new T.Vector3();
+  let lake = false,
+    lakeTime = 0,
+    echoAt = -99,
+    arenaEcho = -99,
+    angle = 0.14,
+    elevation = 0,
+    magnify = 1;
+  let refresh = () => {};
+  const select = (v: string | null) => {
+    element = elementOf(v);
+    bladeFx.choose(element);
+    refresh();
+    return element;
+  };
+  pond.root.visible = false;
+  const enter = (on: boolean) => {
+    if (lake === on) return;
+    lake = on;
+    shrine.visible = !on;
+    pond.root.visible = on;
+    ronin.ceremonial!(on);
+    grade.uniforms.uTear.value = 0;
+    if (!on) poseArena(false);
+    refresh();
+  };
+  const charge = (t: number, age: number) => {
+    ronin.anchors!(brim, palmL, palmR);
+    spirit.root.visible = lake || element !== null;
+    if (spirit.root.visible)
+      spirit.draw(t, element, brim, palmL, palmR, ascii, reduced.matches);
+    shades.draw(
+      t,
+      age,
+      ronin.root.position,
+      ronin.root.rotation.y,
+      ascii,
+      reduced.matches,
+    );
+  };
+  function atWater(t: number, age: number) {
+    enter(true);
+    lakeTime = t;
+    const motion = reduced.matches ? 0 : t,
+      cam = framing(age, reduced.matches);
+    ronin.stance!(0);
+    ronin.root.position.set(0, 0, 0);
+    ronin.root.rotation.y = 0.16;
+    ronin.pose([["Idle_Loop", motion % idleLen, 1]]);
+    charge(t, age);
+    pond.update(motion, element, ascii);
+    focus(0, 0);
+    const r = cam.distance * magnify,
+      tilt = cam.pitch + elevation;
+    camera.position.set(
+      r * Math.sin(angle) * Math.cos(tilt),
+      cam.lift + r * Math.sin(tilt),
+      cam.targetZ + r * Math.cos(angle) * Math.cos(tilt),
+    );
+    camera.lookAt(0, cam.lift, cam.targetZ);
+    camera.fov = 38 + Math.max(0, 0.55 - camera.aspect) * 29;
+    camera.updateProjectionMatrix();
+    grade.uniforms.uTime.value = motion;
+    grade.uniforms.uTear.value = cam.glitch;
+  }
   // ---- cameras
   // Main is a chase camera close behind the Ronin (at least a fifth of the
   // screen high); the wide framing is only for Mode Lihat (1A+ fix 1).
@@ -1345,6 +1452,12 @@ void main(){
 
   // ---- scripted exchange (?still captures, ?demo plays it)
   const set = (t: number) => {
+    if (view === "pond" || view === "echo") {
+      atWater(t, view === "echo" ? t : Infinity);
+      return;
+    }
+    enter(false);
+    ronin.root.rotation.y = Math.PI;
     t = ((t % LOOP) + LOOP) % LOOP;
     ronin.stance!(1);
     const ta = warp(t),
@@ -1384,6 +1497,18 @@ void main(){
     ronin.root.position.set(-0.18, height(-0.18, roninZ(ta)), roninZ(ta));
     ronin.root.rotation.y = Math.PI;
     ronin.pose(roninAt(ta));
+    ronin.blade!(tip, guard);
+    bladeFx.draw(
+      t,
+      t - HIT,
+      scriptContact,
+      ronin.root.position,
+      guard,
+      tip,
+      true,
+      reduced.matches,
+    );
+    charge(t, Infinity);
     setView(view, t);
   };
 
@@ -1417,6 +1542,8 @@ void main(){
   let queued = false;
   addEventListener("keydown", (e) => {
     const k = keymap[e.code];
+    if (e.code === "Space" && e.target instanceof HTMLButtonElement) return;
+    if (lake) return;
     if (k) {
       held[k] = true;
       if (k === "cut") queued = true;
@@ -1433,13 +1560,22 @@ void main(){
     drag: [number, number] | null = null;
   const pan = new T.Vector3();
   addEventListener("keydown", (e) => {
-    if (e.code !== "KeyV" || e.repeat) return;
+    if (lake || e.code !== "KeyV" || e.repeat) return;
     wide = !wide;
     if (!wide) pan.set(0, 0, 0);
   });
   renderer.domElement.addEventListener(
     "wheel",
     (e) => {
+      if (lake) {
+        magnify = T.MathUtils.clamp(
+          magnify * Math.exp(e.deltaY * 0.00084),
+          0.82,
+          1.48,
+        );
+        e.preventDefault();
+        return;
+      }
       if (!wide) return;
       zoom = T.MathUtils.clamp(zoom * Math.exp(e.deltaY * 0.001), 0.7, 1.8);
       e.preventDefault();
@@ -1447,12 +1583,57 @@ void main(){
     { passive: false },
   );
   renderer.domElement.addEventListener("pointerdown", (e) => {
-    if (wide) drag = [e.clientX, e.clientY];
-    else queued = true;
+    if (lake || wide) {
+      renderer.domElement.setPointerCapture(e.pointerId);
+      drag = [e.clientX, e.clientY];
+    } else if (e.pointerType === "touch" && e.clientX < innerWidth * 0.52) {
+      stick = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      renderer.domElement.setPointerCapture(e.pointerId);
+    } else queued = true;
   });
-  addEventListener("pointerup", () => (drag = null));
+  renderer.domElement.style.touchAction = "none";
+  let stick: { x: number; y: number; id: number } | null = null;
+  const release = (e: PointerEvent) => {
+    drag = null;
+    if (stick?.id === e.pointerId) {
+      stick = null;
+      held.up = held.down = held.right = held.left = held.run = false;
+    }
+  };
+  addEventListener("pointerup", release);
+  addEventListener("pointercancel", release);
+  function clearInput() {
+    drag = null;
+    stick = null;
+    queued = false;
+    for (const k of Object.keys(held) as (keyof Input)[]) held[k] = false;
+  }
+  addEventListener("blur", clearInput);
   renderer.domElement.addEventListener("pointermove", (e) => {
+    if (stick?.id === e.pointerId) {
+      const dx = e.clientX - stick.x,
+        dy = e.clientY - stick.y;
+      held.up = dy < -13;
+      held.down = dy > 13;
+      held.left = dx < -13;
+      held.right = dx > 13;
+      held.run = Math.hypot(dx, dy) > 55;
+    }
     if (!drag) return;
+    if (lake) {
+      angle = T.MathUtils.clamp(
+        angle - (e.clientX - drag[0]) * 0.006,
+        -1.34,
+        1.34,
+      );
+      elevation = T.MathUtils.clamp(
+        elevation + (e.clientY - drag[1]) * 0.004,
+        -0.21,
+        0.44,
+      );
+      drag = [e.clientX, e.clientY];
+      return;
+    }
     const k = 0.012 * zoom;
     pan.x = T.MathUtils.clamp(pan.x - (e.clientX - drag[0]) * k, -6, 6);
     pan.z = T.MathUtils.clamp(pan.z - (e.clientY - drag[1]) * k, -6, 6);
@@ -1649,7 +1830,11 @@ void main(){
     const want = (F.mode !== "gone" && toP < 5.5) || P.cutT >= 0 ? 1 : 0;
     P.combat += (want - P.combat) * Math.min(1, da * 4);
 
-    // Pose both and remember the blade for the trail.
+    poseArena(true);
+  };
+  // Re-enter the arena at the saved pose without taking an extra combat
+  // step or advancing the sword trail in the middle of a swing.
+  function poseArena(advance: boolean) {
     const wWalk = smooth(0.1, 1.2, P.speed),
       wJog = smooth(2.0, 3.4, P.speed),
       move: Parts = [
@@ -1688,11 +1873,13 @@ void main(){
     ronin.stance!(P.combat);
     ronin.pose(parts);
     ronin.blade!(tip, guard);
-    const r0 = ring.shift()!;
-    r0.tip.copy(tip);
-    r0.guard.copy(guard);
-    r0.fade = P.cutT >= 0 ? strike(P.cutT) : 0;
-    ring.push(r0);
+    if (advance) {
+      const r0 = ring.shift()!;
+      r0.tip.copy(tip);
+      r0.guard.copy(guard);
+      r0.fade = P.cutT >= 0 ? strike(P.cutT) : 0;
+      ring.push(r0);
+    }
 
     const now: Parts =
       F.mode === "walk"
@@ -1733,7 +1920,7 @@ void main(){
     yurei.root.rotation.y = F.face;
     yurei.pose(foeParts);
     warnAt(F.x, F.z, F.face, F.mode === "scratch" ? F.modeT : -1);
-  };
+  }
   const liveFrame = () => {
     const flash = clock > F.flashAt ? Math.exp(-(clock - F.flashAt) * 6) : 0,
       gone =
@@ -1751,6 +1938,18 @@ void main(){
       0.5 * (P.cutT >= 0 ? 1 : 0),
     );
     ambient(clock, hitAt, liveContact);
+    ronin.blade!(tip, guard);
+    bladeFx.draw(
+      clock,
+      clock - hitAt,
+      liveContact,
+      ronin.root.position,
+      guard,
+      tip,
+      P.combat >= 0.5,
+      reduced.matches,
+    );
+    charge(clock, clock - arenaEcho);
     // Chase camera close behind the Ronin; Mode Lihat pulls back to the
     // wide framing. Eased by time, so frame rate does not change the feel.
     aimTo.set(P.x + aimX(), height(P.x, P.z) + 1.39, P.z - 2.0);
@@ -1780,12 +1979,33 @@ void main(){
   const render = () => {
     renderer.info.reset();
     const t0 = performance.now();
+    if (lake)
+      pond.reflect(
+        renderer,
+        scene,
+        camera,
+        reduced.matches ? 0 : lakeTime,
+        ascii,
+        grade.uniforms.uTear.value,
+      );
     composer.render();
     return performance.now() - t0;
   };
   let frameMs = 0;
   const api = {
     ready: false,
+    element: select,
+    state: () => ({
+      lake,
+      element,
+      ascii,
+      lakeTime,
+      clock,
+      x: P.x,
+      z: P.z,
+      hits: F.hits,
+      echo: lake ? lakeTime - echoAt : clock - arenaEcho,
+    }),
     set: (t: number, v?: string) => {
       if (v) view = v;
       live = false;
@@ -1824,6 +2044,7 @@ void main(){
     },
     /** Steps live play by n frames of 1/60 s with these keys held. */
     play: (n: number, keys: Partial<Input> = {}, cut = false) => {
+      enter(false);
       live = true;
       Object.assign(
         held,
@@ -1980,6 +2201,27 @@ void main(){
     fitLetters();
     camera.updateProjectionMatrix();
   });
+  const togglePlace = () => {
+    clearInput();
+    enter(!lake);
+    if (lake) atWater(lakeTime, lakeTime - echoAt);
+    else liveFrame();
+  };
+  const cast = () => {
+    if (lake) {
+      angle = 0.14;
+      elevation = 0;
+      magnify = 1;
+      echoAt = lakeTime;
+    } else arenaEcho = clock;
+  };
+  addEventListener("keydown", (e) => {
+    if (e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.code === "KeyP") togglePlace();
+    if (e.code === "KeyE") cast();
+    if (/^Digit[0-4]$/.test(e.code))
+      select(elements[Number(e.code.slice(5)) - 1] ?? null);
+  });
   // Play HUD (and for play captures with ?hint): where you are, the
   // yurei's remaining cuts, the controls. Only real state is shown.
   if (!q.has("demo") && (!q.has("still") || q.has("hint"))) {
@@ -1991,26 +2233,35 @@ void main(){
     hud.innerHTML =
       '<div class="where"><span class="small">Lembah Ronin</span><span class="name">Gerbang Roh</span></div>' +
       '<div class="foe" role="status" aria-live="polite"><span class="label">Yūrei</span><span class="pips"><i></i><i></i><i></i></span><span class="note"></span></div>' +
-      '<div class="keys"></div><div class="view">Mode Lihat</div>' +
-      '<button class="mode" type="button" title="Ganti tampilan (T)"><span>3D</span><span>ASCII</span></button>';
+      '<div class="mode" role="group" aria-label="Tampilan (T)"><button type="button" title="3D (T)">3D</button><button type="button" title="ASCII (T)">ASCII</button></div>';
     document.body.append(hud);
     const plate = hud.querySelector(".foe")!,
       pips = [...hud.querySelectorAll<HTMLElement>(".pips i")],
       note = hud.querySelector(".note")!,
-      keys = hud.querySelector(".keys")!,
-      tag = hud.querySelector(".view")!,
-      modeBtn = hud.querySelector<HTMLButtonElement>(".mode")!;
-    // Temporary until the settings screen (Tahap 1B): 3D and ASCII side by side.
-    modeBtn.addEventListener("click", () => setMode(!ascii));
+      modeBtn = hud.querySelector<HTMLElement>(".mode")!;
+    Array.from(modeBtn.children).forEach((button, index) =>
+      button.addEventListener("click", () => setMode(index === 1)),
+    );
     syncMode = () => {
-      modeBtn.setAttribute("aria-pressed", String(ascii));
-      modeBtn.setAttribute(
-        "aria-label",
-        `Tampilan ${ascii ? "ASCII" : "3D"}; tekan untuk ganti`,
-      );
-      modeBtn.children[0].classList.toggle("on", !ascii);
-      modeBtn.children[1].classList.toggle("on", ascii);
+      Array.from(modeBtn.children).forEach((button, index) => {
+        const on = index === Number(ascii);
+        button.classList.toggle("on", on);
+        button.setAttribute("aria-pressed", String(on));
+      });
     };
+    addEventListener("keydown", (e) => {
+      if (
+        e.code === "KeyH" &&
+        !e.repeat &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      )
+        hud.hidden = !hud.hidden;
+    });
+    const panel = controls(hud, select, togglePlace, cast);
+    refresh = () => panel(lake, element, wide);
+    refresh();
     syncMode();
     for (const pip of pips)
       pip.addEventListener("animationend", () => pip.classList.remove("crack"));
@@ -2035,12 +2286,15 @@ void main(){
       if (text !== said) note.textContent = said = text;
       if (wide !== looking) {
         looking = wide;
-        tag.classList.toggle("on", wide);
-        keys.textContent = wide
-          ? "Roda zoom · seret geser · V kembali"
-          : "WASD gerak · Shift lari · J / Spasi / klik tebas · V lihat · T tampilan";
+        refresh();
       }
     };
+  }
+  const startLake =
+    (q.get("place") ?? document.documentElement.dataset.place) === "pond";
+  if (startLake && !q.has("demo")) {
+    view = "pond";
+    enter(true);
   }
   // Play by default; ?demo loops the scripted exchange; ?still waits
   // for a capture script to drive the clock.
@@ -2055,9 +2309,16 @@ void main(){
     let last = performance.now(),
       acc = 0;
     renderer.setAnimationLoop((now: number) => {
-      frameGap = Math.min((now - last) / 1000, 0.1);
+      frameGap = T.MathUtils.clamp((now - last) / 1000, 0, 0.1);
       acc = Math.min(acc + frameGap, 0.1);
       last = now;
+      if (lake) {
+        lakeTime += frameGap;
+        atWater(lakeTime, lakeTime - echoAt);
+        acc = 0;
+        render();
+        return;
+      }
       while (acc >= 1 / 60) {
         step(1 / 60);
         acc -= 1 / 60;
@@ -2068,14 +2329,23 @@ void main(){
   }
   // Let textures arrive before the first frame counts as ready.
   await new Promise((r) => setTimeout(r, 400));
-  if (live) liveFrame();
+  if (live && lake) atWater(lakeTime, lakeTime - echoAt);
+  else if (live) liveFrame();
   else set(+(q.get("t") ?? 2));
   render();
+  document.getElementById("loading")?.remove();
   api.ready = true;
 }
 
 export type { Actor };
 
-if (!supports3d(document.createElement("canvas")))
-  document.body.textContent = "Mode 3D butuh WebGL 2.";
-else build();
+if (!supports3d(document.createElement("canvas"))) {
+  document.body.style.color = "#fff";
+  document.body.textContent = "Aktifkan WebGL 2 untuk membuka Forsaken World.";
+} else
+  build().catch((error: unknown) => {
+    console.error(error);
+    document.body.style.color = "#fff";
+    document.body.textContent =
+      "Adegan gagal dimuat. Buka versi HTML lengkap dengan WebGL 2 aktif, kemudian muat ulang.";
+  });

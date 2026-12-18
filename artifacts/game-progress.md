@@ -1,6 +1,37 @@
 # Game progress — Forsaken World, PRD v3
 
-## Tahap 1B (PRD v3 revised, current)
+## 18 Desember 2026 · Telaga Gema dan Gerbang Roh
+
+Target putaran ini mengikuti dua rekaman milik pemilik proyek. Dua sosok
+merah memudar menjadi huruf, kamera mendekat dan tepi caping tetap terang.
+Di tepi air, gerak jubah dan efek di kedua tangan harus tampak juga pada
+pantulannya. [Rencana dan pengujian](../docs/superpowers/plans/2026-12-18-telaga-gema.md)
+dan [hasil akhir](final-evidence.md#telaga-gema) mencatat batas pekerjaan.
+
+### Jejak panduan
+
+Pencarian `skills find threejs` memakai `find-skills` dari vercel-labs/skills.
+Panduan yang ditinjau berasal dari tiga koleksi. Nama dalam tabel memakai
+awalan `threejs-` di masing-masing koleksi.
+
+| Sumber | Panduan | Penerapan dan bukti |
+| --- | --- | --- |
+| majidmanzarpour/threejs-game-skills · def2d5b | game-director, aaa-graphics-builder | Rencana, evaluasi sepuluh kategori, perbandingan dua kamera yang diselaraskan |
+| sama | aaa-vfx-builder, gameplay-systems | Efek bilah saat ancang-ancang, benturan dan pemulihan. Kurva kamera E dan jeda duel saat P |
+| sama | game-ui-designer | [Antarmuka desktop dan potret](telaga-gema.webp), ikon berlabel, pilihan aktif dan fokus papan ketik |
+| sama | qa-release, debug-profiler | Pemeriksaan piksel dan hitungan renderer di laporan, penurunan beban rumput telaga |
+| cloudai-x/threejs-skills · 0e18186 | fundamentals, animation, interaction | Satu kerangka dengan dua tampilan, titik acuan tangan dan caping, input sentuh dan kamera |
+| sama | loaders, asset-pipeline, materials, textures, lighting | Pemuatan GLB lokal dan kemasan luring, motif kain, batu dan cahaya elemen |
+| sama | geometry, shaders, postprocessing, performance | Geometri garis air, pantulan, huruf, gangguan saat Gema bubar dan instancing |
+| full-stack-skills/threejs-skills · b5e42f3 | dev-setup, scenes, objects, math, geometries, camera, controls, helpers | Pengelompokan lokasi, pemantulan posisi kamera, uji bentuk tepi air dan tinggi tokoh |
+| sama | animation, lights, materials, textures, loaders, renderers, postprocessing | Pencahayaan satu bulan, tekstur bersama, animasi, lapis pantulan, composer dan HTML |
+| sama | audio, node-tsl, webxr | Ditinjau untuk kompatibilitas. Proyek ini tetap memakai GLSL WebGL 2 dan kontrol layar biasa |
+
+Panduan React Three Fiber ditinjau untuk menentukan kecocokan dengan proyek
+TypeScript ini. Tiga generator berbasis kredit dikecualikan sesuai PRD.
+Tidak ada kunci API, biaya aset, atau dependensi runtime baru.
+
+## Tahap 1B (riwayat awal)
 
 Intent: Mode ASCII (A-1 to A-6) in the same Gerbang Roh scene, with a
 temporary mode switch, then stop at the gate: 3D and ASCII side by side from

@@ -8,6 +8,36 @@ dicat sendiri oleh kode — tidak ada aset gambar yang wajib ada.
 
 Game bisa dimainkan dari awal sampai tamat: lembah, lalu benteng.
 
+## Telaga Gema dan Gerbang Roh
+
+![Dua mode di telaga dan dua bayangan merah](artifacts/telaga-gema.webp)
+
+Jalankan `npm install`, `npm run build`, lalu `node showcase-offline.mjs --preview`.
+Buka `dist/Forsaken-World-Dua-Mode.html` di peramban dengan WebGL 2. Berkas
+ini sudah memuat model, tekstur, font dan lisensi. Tampilannya dimulai di
+Telaga Gema dalam mode ASCII dengan elemen Api. Lewat server lokal, buka
+`/showcase3d.html?place=pond&mode=ascii&element=api`. Tambahkan `&q=low`
+untuk mengurangi beban gambar.
+
+| Tombol | Tindakan |
+| --- | --- |
+| T | Beralih antara 3D dan ASCII pada kamera yang sama |
+| P | Berpindah antara telaga dan duel. Simulasi duel berhenti sementara di telaga |
+| E | Memanggil dua Gema merah yang memudar. Di telaga kamera ikut mendekat |
+| 1 / 2 / 3 / 4 | Memilih Api, Petir, Es atau Cahaya |
+| 0 | Mengembalikan aura Roh di telaga dan menonaktifkan elemen pedang di arena |
+| H | Menyembunyikan atau menampilkan antarmuka |
+| WASD / Shift / J | Bergerak, berlari atau menebas di Gerbang Roh |
+| V | Mengubah sudut kamera di Gerbang Roh |
+
+Seret di telaga untuk memutar kamera. Gunakan roda tetikus untuk memperbesar
+atau memperkecil. Di layar sentuh, gunakan tombol pada layar. Saat duel,
+geser di sisi kiri untuk bergerak dan ketuk sisi kanan untuk menebas.
+
+Telaga adalah tempat melihat pakaian, pantulan dan efek dari dekat. Duel
+berlangsung di Gerbang Roh. Gema dan elemen pada versi ini hanya memengaruhi
+tampilan. Kampanye Glyph, progres dan berkas simpan tetap terpisah.
+
 ## Menjalankan
 
 Butuh Node.js 20 atau lebih baru.
@@ -24,7 +54,7 @@ Buka alamat yang ditampilkan server. Membuka `dist/index.html` langsung lewat
 | Perintah        | Kegunaan                                             |
 | --------------- | ---------------------------------------------------- |
 | `npm run build` | Bundel game ke `dist/`, plus build uji `stage-1..3/` |
-| `npm test`      | 103 tes simulasi tanpa browser                       |
+| `npm test`      | Tes simulasi dan visual tanpa browser                       |
 | `npm run check` | Typecheck TypeScript                                 |
 
 ## Kontrol
@@ -427,7 +457,7 @@ cadangan. Yang ada baru contoh untuk disetujui, belum masuk ke permainan:
   - Untuk satu berkas luring, jalankan `node showcase-offline.mjs` sesudah
     `npm run build`. Buka `dist/Gerbang-Roh.html` di peramban dengan WebGL 2.
     Tambahkan `?q=low` pada alamat jika diperlukan.
-  - Tahap 1B, Mode ASCII: tekan T atau tombol "3D | ASCII" di kanan bawah,
+  - Tahap 1B, Mode ASCII: tekan T atau tombol "3D | ASCII" di kanan atas,
     atau buka dengan `?mode=ascii`. Adegannya sama; hanya material dan pass
     akhir yang berganti (`src/view3d/ascii.ts`). Huruf menempel di
     permukaan dunia, sedangkan roh, lentera, tebasan, dan tanda cakar di

@@ -1,4 +1,85 @@
-# Bukti akhir — Tahap 1B, Mode ASCII (PRD v3)
+# Forsaken World · Bukti pengujian visual
+
+## Telaga Gema
+
+**18 Desember 2026 · Pratinjau visual** · [Tampilan desktop dan ponsel](telaga-gema.webp)
+
+Di dalam pratinjau, gunakan P untuk berpindah lokasi, T untuk beralih
+tampilan, 0 untuk Roh, 1–4 untuk empat elemen, E untuk memanggil Gema dan H
+untuk menyembunyikan antarmuka. Tombol 3D dan ASCII ada di kanan atas.
+Jalankan `npm run build` lalu `node showcase-offline.mjs --preview` untuk
+membuka versi luring dari `dist/Forsaken-World-Dua-Mode.html`.
+
+### Perbandingan dengan rekaman
+
+- Rekaman 7 Desember, sekitar detik 5–11. Dua sosok merah di depan ronin
+  terlihat dari atas. Pada detik 1,50 sejak E ditekan, keduanya pecah
+  menjadi partikel huruf. Kamera merapat ke caping dan kembali pada detik
+  4,44. Untuk mengulang pada sudut yang sama, buka
+  `showcase3d.html?still&v=echo&t=1&mode=ascii&hint` lalu gunakan
+  `__fw.set(1.6,"echo")` dan `__fw.set(2.8,"echo")`.
+- Rekaman 15 Desember, sekitar detik 3–16. Gelombang pada ujung jubah
+  berwarna terang, lingkar caping, sulur api, garis petir, kristal es dan
+  garis cahaya bergerak bersama pose. Kamera kedua merender pantulan
+  karakter, Gema dan aura. Latar hutan tidak dirender ulang ke air.
+- Karakter tetap menggunakan kerangka yang ada. Di telaga ia berdiri
+  dalam animasi diam dan dapat dilihat dari berbagai sudut. Duel berjalan di
+  Gerbang Roh. Kedua bayangan adalah efek visual. Pilihan elemen tidak
+  mengubah hitungan tebasan atau berkas simpan kampanye.
+
+### Hasil pengujian
+
+Chromium WebGL 2 dengan SwiftShader. Hitungan per bingkai mencakup pantulan
+dan pass akhir. Kolom terakhir menunjukkan persentase tinggi layar yang
+ditempati ronin. Semua pasangan diambil pada sudut dan waktu yang sama.
+
+| Adegan | Resolusi | Draw call 3D / ASCII | Segitiga 3D / ASCII | Tinggi |
+| --- | --- | --- | --- | --- |
+| Api | 1280×720 | 84 / 85 | 250.387 / 250.294 | 45,3% |
+| Petir | 390×844 | 85 / 86 | 250.597 / 250.564 | 42,2% |
+| Es | 1366×768 | 84 / 85 | 250.175 / 250.142 | 45,3% |
+| Cahaya | 1920×1080 | 84 / 85 | 250.147 / 250.114 | 45,3% |
+| Dua Gema | 390×844 | 86 / 87 | 254.883 / 254.830 | 24,0% |
+| Duel, detik 3,84 | 1280×720 | 130 / 126 | 291.936 / 282.382 | 31,6% |
+
+- Kedua belas tangkapan layar dengan HUD lolos uji piksel berisi gambar.
+  Pemeriksaan memakai fungsi metrik yang diambil dari
+  `inspect-threejs-canvas.mjs`. Pada 1280×720 di telaga, entropi warna,
+  kepadatan tepi dan selisih luminans p95–p5 adalah 5,98 bit, 0,565 dan
+  108,7 di 3D serta 3,46 bit, 0,487 dan 91,1 di ASCII.
+- HTML lengkap diuji dengan jaringan dimatikan. Tidak ada permintaan HTTP
+  atau galat konsol. Memulai dari ASCII, memilih tombol 3D lalu T, memilih
+  kelima aura, memutar kamera, memanggil Gema, bergerak dan menebas di
+  duel, serta kembali ke telaga mempertahankan posisi dan waktu duel
+  selama jeda. Tombol berada dalam layar dan tidak bertumpuk pada ukuran
+  780×536, 390×844, 844×390 dan 320×568 dengan emulasi sentuh.
+- Kualitas rendah dan pengurangan gerak di 390×844, Es dalam 3D, memakai
+  48 draw call dan 147.353 segitiga. Saat dua Gema muncul, angkanya 50 dan
+  152.177. Kamera tetap di tempat. Angka ini tidak mengukur fps GPU.
+- TypeScript, build dan 134 tes lulus. Tujuh tes tambahan mencakup batas
+  air, kurva kamera, kepadatan partikel, gerak terbatas, kemunculan Gema,
+  transisi dan pengulangan efek. Uji ponsel fisik dan persetujuan visual
+  masih terbuka.
+
+### Penilaian visual internal
+
+Skor 0–3 bersifat subjektif. Kolom awal mengacu pada rapor ASCII Tahap 1B
+di bawah dan [contoh Gerbang Roh](gerbang-roh-modes.webp).
+
+| Kategori | Awal | Kini | Dasar penilaian |
+| --- | --- | --- | --- |
+| Arah seni | 2,5 | 2,5 | Siluet dan kontras dua mode terjaga |
+| Ronin | 2,5 | 2,5 | Jubah dan tepi caping terbaca, wajah tetap sederhana |
+| Musuh | 2,5 | 2,5 | Yūrei asli dipertahankan, Gema dekoratif |
+| Interaksi | 2 | 2,5 | Ganti lokasi dan efek langsung dengan sentuhan atau papan ketik |
+| Dunia | 2,5 | 2,5 | Tepian air, rumput dan lentera, area jelajah terbatas |
+| Material | 2,5 | 2,5 | Motif kain, huruf dan pantulan figur |
+| Cahaya | 2,5 | 2,5 | Satu bayangan bulan, sorot elemen, lentera hangat |
+| VFX dan gerak | 2,5 | 2,5 | Aura melekat di tangan dan caping, pecahan huruf memudar |
+| UI/HUD | 2 | 2,5 | Dua pilihan eksplisit dan lima ikon dengan nama |
+| Bukti performa | 2 | 2 | Beban render tercatat, belum ada pengukuran GPU fisik |
+
+## Riwayat Tahap 1B · Mode ASCII
 
 Tahap 1B menambahkan Mode ASCII ke sudut pamer Gerbang Roh. Adegan, model,
 cahaya, dan simulasinya sama dengan Mode 3D; yang berganti hanya material dan
@@ -15,7 +96,7 @@ jadi angka waktu di sini hanya perbandingan, bukan fps.
 
 - `npm run build`, sajikan `dist/` lewat server lokal, lalu buka
   `showcase3d.html`.
-- Ganti mode dengan tombol T, tombol "3D | ASCII" di kanan bawah, atau
+- Ganti mode dengan tombol T, tombol "3D | ASCII" di kanan atas, atau
   `?mode=ascii` di alamat. Dari konsol: `__fw.mode("ascii")`.
 - `?still&t=3.86&v=main&mode=ascii` menahan satu momen di Mode ASCII. Kamera
   yang tersedia tetap `main`, `wide`, `hero`, dan `duel`.
