@@ -10,7 +10,12 @@ Game bisa dimainkan dari awal sampai tamat: lembah, lalu benteng.
 
 ## Telaga Gema dan Gerbang Roh
 
-![Dua mode di telaga dan dua bayangan merah](artifacts/telaga-gema.webp)
+![Lintasan roh di telaga dalam mode 3D dan ASCII](artifacts/lepas-roh.webp)
+
+Pilih **Putar demo** atau tekan **C** untuk melihat dua Gema, empat
+elemen dan pelepasan roh biru dalam satu putaran 14 detik. Tekan **T**
+kapan pun untuk membandingkan gerakan yang sama di 3D dan ASCII.
+Tekan **C** lagi untuk berhenti. [Lihat perbandingan dua Gema](artifacts/telaga-gema.webp).
 
 Jalankan `npm install`, `npm run build`, lalu `node showcase-offline.mjs --preview`.
 Buka `dist/Forsaken-World-Dua-Mode.html` di peramban dengan WebGL 2. Berkas
@@ -23,6 +28,8 @@ untuk mengurangi beban gambar.
 | --- | --- |
 | T | Beralih antara 3D dan ASCII pada kamera yang sama |
 | P | Berpindah antara telaga dan duel. Simulasi duel berhenti sementara di telaga |
+| C | Memulai atau menghentikan demo telaga. Tambahkan `&tour` pada URL telaga untuk memutarnya sejak awal |
+| J di telaga | Melepas roh biru dari tangan menuju gerbang |
 | E | Memanggil dua Gema merah yang memudar. Di telaga kamera ikut mendekat |
 | 1 / 2 / 3 / 4 | Memilih Api, Petir, Es atau Cahaya |
 | 0 | Mengembalikan aura Roh di telaga dan menonaktifkan elemen pedang di arena |
@@ -37,6 +44,14 @@ geser di sisi kiri untuk bergerak dan ketuk sisi kanan untuk menebas.
 Telaga adalah tempat melihat pakaian, pantulan dan efek dari dekat. Duel
 berlangsung di Gerbang Roh. Gema dan elemen pada versi ini hanya memengaruhi
 tampilan. Kampanye Glyph, progres dan berkas simpan tetap terpisah.
+
+### Uji luring pratinjau
+
+Setelah membuat berkas HTML, jalankan `python scripts/smoke-showcase.py`
+dengan Python Playwright dan Chromium yang sudah tersedia. Opsi
+`--chromium` memilih executable lokal. Opsi `--captures dist/captures`
+menyimpan tangkapan kedua mode. Peramban uji bekerja tanpa jaringan.
+Skrip ini opsional dan tidak dibutuhkan untuk memainkan demo.
 
 ## Menjalankan
 

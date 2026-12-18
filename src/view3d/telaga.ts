@@ -35,7 +35,8 @@ function pool(low: boolean) {
   const proj = { value: new T.Matrix4() },
     time = { value: 0 },
     ink = { value: false },
-    pulse = { value: 0 };
+    pulse = { value: 0 },
+    castAge = { value: -1 };
   // Subdivide only at the curved waterline. Each radius is fitted to the
   // same signed field used for the reeds and rocks.
   const vertices = [0, 0, 2.55],
@@ -66,12 +67,13 @@ function pool(low: boolean) {
         uTime: time,
         uInk: ink,
         uPulse: pulse,
+        uCastAge: castAge,
       },
       vertexShader: `varying vec3 vWorld;
   void main(){vWorld=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
   uniform sampler2D uMirror;uniform mat4 uProjection;
-  uniform float uTime,uPulse;uniform bool uInk;varying vec3 vWorld;
+  uniform float uTime,uPulse,uCastAge;uniform bool uInk;varying vec3 vWorld;
   float ring(vec2 p,float offset){
     float t=mod(uTime+offset,3.9),r=length(p)-t*.44;
     return sin(79.*r)*exp(-36.*abs(r))*(1.-smoothstep(.45,3.75,t));
@@ -80,6 +82,10 @@ function pool(low: boolean) {
    vec2 p=vWorld.xz; vec3 eye=normalize(cameraPosition-vWorld);
    float fresnel=pow(1.-clamp(eye.y,0.,1.),3.);
    float rip=ring(p-vec2(.43,1.39),.2)+ring(p-vec2(-.37,.6),2.2)+ring(p-vec2(-1.29,2.53),1.);
+   float radius=length(p-vec2(.03,.18));
+   float wake=radius-1.55*uCastAge;
+   float front=step(0.,uCastAge)*(1.-smoothstep(1.,2.28,uCastAge))*exp(-4.6*abs(wake))*sin(wake*36.);
+   rip+=front;
    vec2 v=p;
    if(uInk) v=(floor(p/vec2(.023,.033))+.5)*vec2(.023,.033);
    float r=.54*sin(38.*v.y+2.9*v.x+uTime*1.2)+.39*sin(133.*v.y+9.*v.x-uTime*.83)+.23*cos(98.*v.y+uTime*.4);
@@ -93,6 +99,7 @@ function pool(low: boolean) {
    vec3 glint=vec3(.16,.38,.55)*(pow(max(0.,rip),3.)*.35+max(0.,r-1.)*.12);
    float wave=sin(length(p)*20.-uTime*6.);
    glint+=vec3(.6,.12,.08)*uPulse*pow(max(0.,wave),16.);
+   glint+=vec3(.014,.16,.42)*pow(max(0.,front),2.);
    vec3 col=night+glint+reflected*vec3(.26,.37,.45);
    if(uInk){
      vec2 grid=fract(p/vec2(.023,.033))-.5;
@@ -139,7 +146,7 @@ function pool(low: boolean) {
     renderer.render(scene, mirror);
     renderer.setRenderTarget(target);
   }
-  return { surface, reflect };
+  return { surface, reflect, castAge };
 }
 
 export function telaga(
@@ -277,10 +284,21 @@ export function telaga(
   light.position.set(-0.37, 1.85, 0.45);
   light.layers.enableAll();
   root.add(light);
-  function update(t: number, e: Element | null, ascii: boolean) {
+  function update(
+    t: number,
+    e: Element | null,
+    ascii: boolean,
+    pulse: number,
+    head: T.Vector3,
+    age: number,
+  ) {
+    water.castAge.value = age;
+    light.position.set(-0.37, 1.85, 0.45);
+    if (age >= 0 && pulse > 0) light.position.lerp(head, pulse);
+
     wind.value = t;
     light.color.set(e ? hues[e] : "#79cfff");
-    light.intensity = 2.1 + 0.27 * Math.cos(4.6 * t);
+    light.intensity = 2.1 + 0.27 * Math.cos(4.6 * t) + pulse * 3.1;
     strokes.uniforms.uColour.value.setRGB(
       0.106 + 0.046 * light.color.r,
       0.176 + 0.046 * light.color.g,

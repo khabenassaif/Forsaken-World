@@ -1,3 +1,4 @@
+import { releasePose, tourCue, spiritFlight } from "./spiritFlight";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -1189,17 +1190,29 @@ void main(){
   pond.root.add(lantern);
   for (const root of [ronin.root, spirit.root, shades.root])
     root.traverse((o) => o.layers.enable(MIRROR));
+  const flight = spiritFlight(LOW, atlas);
+  flight.mesh.layers.enable(MIRROR);
+  pond.root.add(flight.mesh);
+  const releaseOrigin = new T.Vector3();
   const brim = new T.Vector3(),
     palmL = new T.Vector3(),
     palmR = new T.Vector3();
   let lake = false,
     lakeTime = 0,
     echoAt = -99,
+    releaseAt = -99,
+    tourStart: number | null = null,
     arenaEcho = -99,
     angle = 0.14,
     elevation = 0,
     magnify = 1;
   let refresh = () => {};
+  const stopTour = () => {
+    if (tourStart === null) return;
+    tourStart = null;
+    echoAt = releaseAt = -99;
+    refresh();
+  };
   const select = (v: string | null) => {
     element = elementOf(v);
     bladeFx.choose(element);
@@ -1209,6 +1222,7 @@ void main(){
   pond.root.visible = false;
   const enter = (on: boolean) => {
     if (lake === on) return;
+    stopTour();
     lake = on;
     shrine.visible = !on;
     pond.root.visible = on;
@@ -1217,11 +1231,19 @@ void main(){
     if (!on) poseArena(false);
     refresh();
   };
-  const charge = (t: number, age: number) => {
+  const charge = (t: number, age: number, blue = false) => {
     ronin.anchors!(brim, palmL, palmR);
     spirit.root.visible = lake || element !== null;
     if (spirit.root.visible)
-      spirit.draw(t, element, brim, palmL, palmR, ascii, reduced.matches);
+      spirit.draw(
+        t,
+        blue ? null : element,
+        brim,
+        palmL,
+        palmR,
+        ascii,
+        reduced.matches,
+      );
     shades.draw(
       t,
       age,
@@ -1231,24 +1253,58 @@ void main(){
       reduced.matches,
     );
   };
-  function atWater(t: number, age: number) {
+  function atWater(
+    t: number,
+    age: number,
+    release = t - releaseAt,
+    tour: number | null = tourStart === null ? null : t - tourStart,
+  ) {
     enter(true);
     lakeTime = t;
+    let orbit = 0;
+    if (tour !== null) {
+      const cue = tourCue(tour);
+      age = cue.echo;
+      release = cue.flight;
+      if (element !== cue.element) select(cue.element);
+      if (!reduced.matches) orbit = cue.orbit;
+    }
     const motion = reduced.matches ? 0 : t,
-      cam = framing(age, reduced.matches);
+      cam = framing(age, reduced.matches),
+      action = releasePose(release, reduced.matches);
     ronin.stance!(0);
     ronin.root.position.set(0, 0, 0);
-    ronin.root.rotation.y = 0.16;
-    ronin.pose([["Idle_Loop", motion % idleLen, 1]]);
-    charge(t, age);
-    pond.update(motion, element, ascii);
+    ronin.root.rotation.y = action.rotation;
+    ronin.pose([
+      ["Idle_Loop", motion % idleLen, 1 - action.weight],
+      ["Sword_Attack", action.clip, action.weight],
+    ]);
+    const casting = action.glow > 0;
+    charge(t, age, casting);
+    flight.draw(
+      release,
+      release < 0.5 ? palmR : releaseOrigin,
+      ascii,
+      reduced.matches,
+    );
+    pond.update(
+      motion,
+      casting ? null : element,
+      ascii,
+      action.glow,
+      flight.head,
+      reduced.matches ? -1 : release,
+    );
     focus(0, 0);
-    const r = cam.distance * magnify,
-      tilt = cam.pitch + elevation;
+    const r = (cam.distance + action.pull * 1.4) * magnify,
+      azimuth = angle + orbit - action.pull * 0.11,
+      tilt = cam.pitch + elevation + action.pull * 0.065;
+    cam.targetZ -= action.pull * 1.07;
+    cam.lift += action.pull * 0.15;
     camera.position.set(
-      r * Math.sin(angle) * Math.cos(tilt),
+      r * Math.sin(azimuth) * Math.cos(tilt),
       cam.lift + r * Math.sin(tilt),
-      cam.targetZ + r * Math.cos(angle) * Math.cos(tilt),
+      cam.targetZ + r * Math.cos(azimuth) * Math.cos(tilt),
     );
     camera.lookAt(0, cam.lift, cam.targetZ);
     camera.fov = 38 + Math.max(0, 0.55 - camera.aspect) * 29;
@@ -1452,6 +1508,10 @@ void main(){
 
   // ---- scripted exchange (?still captures, ?demo plays it)
   const set = (t: number) => {
+    if (view === "release" || view === "tour") {
+      atWater(t, -1, view === "release" ? t : -1, view === "tour" ? t : null);
+      return;
+    }
     if (view === "pond" || view === "echo") {
       atWater(t, view === "echo" ? t : Infinity);
       return;
@@ -1583,6 +1643,7 @@ void main(){
     { passive: false },
   );
   renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (lake) stopTour();
     if (lake || wide) {
       renderer.domElement.setPointerCapture(e.pointerId);
       drag = [e.clientX, e.clientY];
@@ -2005,6 +2066,8 @@ void main(){
       z: P.z,
       hits: F.hits,
       echo: lake ? lakeTime - echoAt : clock - arenaEcho,
+      tour: tourStart !== null,
+      release: lakeTime - releaseAt,
     }),
     set: (t: number, v?: string) => {
       if (v) view = v;
@@ -2207,7 +2270,35 @@ void main(){
     if (lake) atWater(lakeTime, lakeTime - echoAt);
     else liveFrame();
   };
+  const releaseSpirit = () => {
+    if (!lake) return;
+    stopTour();
+    echoAt = -99;
+    releaseAt = lakeTime;
+    angle = 0.14;
+    elevation = 0;
+    magnify = 1;
+  };
+  const toggleTour = () => {
+    if (!lake) return;
+    if (tourStart !== null) {
+      stopTour();
+      return;
+    }
+    angle = 0.14;
+    elevation = 0;
+    magnify = 1;
+    echoAt = releaseAt = -99;
+    tourStart = lakeTime;
+    refresh();
+  };
+  const manualSelect = (e: string | null) => {
+    stopTour();
+    select(e);
+  };
   const cast = () => {
+    stopTour();
+    releaseAt = -99;
     if (lake) {
       angle = 0.14;
       elevation = 0;
@@ -2219,8 +2310,10 @@ void main(){
     if (e.repeat || e.altKey || e.metaKey || e.ctrlKey) return;
     if (e.code === "KeyP") togglePlace();
     if (e.code === "KeyE") cast();
+    if (e.code === "KeyJ") releaseSpirit();
+    if (e.code === "KeyC") toggleTour();
     if (/^Digit[0-4]$/.test(e.code))
-      select(elements[Number(e.code.slice(5)) - 1] ?? null);
+      manualSelect(elements[Number(e.code.slice(5)) - 1] ?? null);
   });
   // Play HUD (and for play captures with ?hint): where you are, the
   // yurei's remaining cuts, the controls. Only real state is shown.
@@ -2259,8 +2352,15 @@ void main(){
       )
         hud.hidden = !hud.hidden;
     });
-    const panel = controls(hud, select, togglePlace, cast);
-    refresh = () => panel(lake, element, wide);
+    const panel = controls(
+      hud,
+      manualSelect,
+      togglePlace,
+      cast,
+      releaseSpirit,
+      toggleTour,
+    );
+    refresh = () => panel(lake, element, wide, tourStart !== null);
     refresh();
     syncMode();
     for (const pip of pips)
@@ -2290,11 +2390,25 @@ void main(){
       }
     };
   }
+  // Sample the exact launch joint once. A slow frame or a seek must never
+  // move the starting point of the spirit's path beyond the release frame.
+  const launch = releasePose(0.5, false);
+  const prev = ronin.root.position.clone(),
+    prevYaw = ronin.root.rotation.y;
+  ronin.root.rotation.y = launch.rotation;
+  ronin.root.position.set(0, 0, 0);
+  ronin.stance!(0);
+  ronin.pose([["Sword_Attack", launch.clip, 1]]);
+  ronin.anchors!(brim, palmL, releaseOrigin);
+  ronin.root.position.copy(prev);
+  ronin.root.rotation.y = prevYaw;
+  poseArena(false);
   const startLake =
     (q.get("place") ?? document.documentElement.dataset.place) === "pond";
   if (startLake && !q.has("demo")) {
     view = "pond";
     enter(true);
+    if (q.has("tour") && !q.has("still")) toggleTour();
   }
   // Play by default; ?demo loops the scripted exchange; ?still waits
   // for a capture script to drive the clock.

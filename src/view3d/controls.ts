@@ -53,6 +53,14 @@ const style = `
 .hud .actions{bottom:var(--floor);left:auto;right:var(--pad);transform:none;width:auto}.hud .actions button{font-size:12px;padding:0 10px;min-width:50px}.hud kbd,.hud .affinities sup{display:none}
 .hud .affinities{width:auto;left:var(--pad);transform:none;gap:3px}.hud .affinities button{height:46px;min-width:47px;font-size:10px;gap:1px}.hud .affinities svg{height:19px}}
 @media(max-width:525px) and (max-height:525px){.hud .actions{bottom:calc(var(--floor) + 53px)}}
+.hud .tour{display:flex;align-items:center;justify-content:center;gap:8px;position:absolute;top:calc(max(22px,env(safe-area-inset-top)) + 53px);right:var(--pad);padding:0 14px;font-size:12px}
+.hud .tour[aria-pressed=true]{color:#bce8ff;border-color:#aadaff}
+.hud:not(.lake) .tour,.hud:not(.lake) .release{display:none}
+.hud .actions .release{color:#b5e5ff;border-color:#8fd2f799}
+@media(max-width:880px){.hud .actions button{padding:0 9px}.hud .actions kbd{display:none}.hud .actions .place{flex:.7}}
+@media(max-width:720px){.hud .tour{top:calc(max(16px,env(safe-area-inset-top)) + 51px);padding:0 10px;font-size:11px}.hud .actions button{padding:0 2px}.hud .actions{gap:4px}}
+@media(max-height:525px){.hud .actions button{padding:0 7px;font-size:11px}.hud .tour{top:calc(max(10px,env(safe-area-inset-top)) + 50px)}}
+@media(max-width:569px) and (max-height:525px){.hud .actions{bottom:calc(var(--floor) + 53px)}}
 `;
 
 export function controls(
@@ -60,6 +68,8 @@ export function controls(
   select: (v: string | null) => void,
   toggle: () => void,
   cast: () => void,
+  release: () => void,
+  tour: () => void,
 ) {
   const css = document.createElement("style");
   css.textContent = style;
@@ -90,23 +100,35 @@ export function controls(
   hud.append(panel);
   hud.insertAdjacentHTML(
     "beforeend",
-    '<div class="guide"></div><div class="guide touch"></div><div class="actions"><button class="cast" title="Panggil dua bayangan (E)"><kbd>E</kbd>Panggil Gema</button><button class="place"><kbd>P</kbd><span></span></button></div>',
+    '<div class="guide"></div><div class="guide touch"></div><button class="tour" title="Putar atau hentikan demo (C)"><kbd>C</kbd><span></span></button><div class="actions"><button class="release" title="Lepas Roh (J)"><kbd>J</kbd>Lepas Roh</button><button class="cast" title="Panggil dua bayangan (E)"><kbd>E</kbd>Panggil Gema</button><button class="place"><kbd>P</kbd><span></span></button></div>',
   );
   const place = hud.querySelector<HTMLButtonElement>(".place")!;
   place.onclick = toggle;
+  hud.querySelector<HTMLButtonElement>(".release")!.onclick = release;
+  const auto = hud.querySelector<HTMLButtonElement>(".tour")!;
+  auto.onclick = tour;
   hud.querySelector<HTMLButtonElement>(".cast")!.onclick = cast;
   hud.addEventListener("click", (event) => {
     if (event.detail > 0 && document.activeElement instanceof HTMLButtonElement)
       document.activeElement.blur();
   });
   hud.querySelector(".small")!.textContent = "Forsaken World";
-  return (lake: boolean, selected: Element | null, wide: boolean) => {
+  return (
+    lake: boolean,
+    selected: Element | null,
+    wide: boolean,
+    playing: boolean,
+  ) => {
+    auto.setAttribute("aria-pressed", String(playing));
+    auto.querySelector("span")!.textContent = playing
+      ? "Hentikan"
+      : "Putar demo";
     hud.classList.toggle("lake", lake);
     hud.querySelector(".name")!.textContent = lake
       ? "Telaga Gema"
       : "Gerbang Roh";
-    place.querySelector("span")!.textContent = lake
-      ? "Masuk duel →"
+    hud.querySelector(".place span")!.textContent = lake
+      ? "Duel →"
       : "← Ke telaga";
     place.title =
       (lake ? "Duel di Gerbang Roh" : "Kembali ke Telaga Gema") + " (P)";

@@ -1,5 +1,41 @@
 # Forsaken World · Bukti pengujian visual
 
+## Lepas Roh
+
+**19 Desember 2026** · [Bandingkan gerak dan jejak biru dalam dua mode](lepas-roh.webp).
+
+Pilih **Putar demo** atau buka
+`showcase3d.html?place=pond&tour&mode=ascii`. Kamera memperlihatkan dua
+Gema dan sisa huruf selama 4,6 detik, kemudian memperlihatkan setiap elemen
+selama 1,6 detik. Tiga detik terakhir memperlihatkan Lepas Roh. Demo
+berulang setiap 14 detik. Tombol T mempertahankan putaran. Pilihan elemen
+manual, E, J, P dan seretan kamera mengembalikan kendali kepada pemain.
+
+Pada rekaman 15 Desember, detik 16–18 memperlihatkan tokoh berputar dan
+jejak biru di atas rumput. Gerak tangan di sini memakai klip serangan
+ronin dengan katana tersarung. Posisi tangan saat pelepasan dihitung pada
+detik 0,5. Lintasan berakhir di torii, dengan sorot biru yang berpindah dan
+riak yang menyebar di air. Sudut kamera dikoreksi agar ujung lintasan
+tidak tertutup tombol demo pada layar 390×844. Gerak ini bersifat visual.
+
+### Reproduksi dan anggaran
+
+- Buka `showcase3d.html?still&hint&v=release&t=1.1&mode=ascii`.
+  Gunakan `__fw.mode("3d")` dan `__fw.set(1.1,"release")` untuk membandingkan
+  pose yang sama, atau `__fw.set(7.2,"tour")` untuk memeriksa Petir.
+- Pada 1280×720, detik 1,1, 3D mencatat 87 draw call dan 253.457 segitiga,
+  ASCII 88 dan 253.408. Tinggi ronin 36,3% layar. Entropi warna masing-masing
+  6,11 dan 3,53 bit. Kepadatan tepi 0,607 dan 0,528. Rentang p95–p5
+  luminans 112,4 dan 89,8.
+- Delapan tangkapan 3D dan ASCII berisi gambar di 390×844, 1280×720,
+  1366×768 dan 1920×1080. Pada potret, tangkapan 3D menunjukkan detik
+  1,45 dan ASCII menunjukkan detik 1,1. Pada desktop, waktunya sama.
+- Berkas luring lolos tes tombol C, J, T, pilihan manual, jeda duel,
+  interaksi sentuh dan kualitas rendah tanpa permintaan HTTP atau galat
+  konsol. TypeScript, build, format berkas yang diubah dan 136 tes lulus.
+  Semua pengukuran dilakukan dengan SwiftShader. Kecepatan perangkat fisik
+  dan penilaian pemilik proyek masih terbuka.
+
 ## Telaga Gema
 
 **18 Desember 2026 · Pratinjau visual** · [Tampilan desktop dan ponsel](telaga-gema.webp)

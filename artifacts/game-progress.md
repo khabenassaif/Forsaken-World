@@ -1,5 +1,24 @@
 # Game progress — Forsaken World, PRD v3
 
+## 19 Desember 2026 · Gerakan Lepas Roh
+
+Tujuan putaran ini adalah mengulang gerak dan lintasan cahaya dalam rekaman
+15 Desember di detik 16–18. Tekan J di telaga atau gunakan C untuk melihat
+seluruh urutan. T mempertahankan waktu putaran. Masuk ke duel menghentikan
+demo dan mengembalikan kendali karakter ke pemain.
+
+- `spiritFlight.ts` memakai posisi persendian saat roh terlepas, satu
+  kumpulan partikel, penyebaran di gerbang, serta jalur yang sama pada
+  kamera utama dan kamera pantulan. Huruf mengikuti partikel. Setelan
+  kurangi gerak mempertahankan isyarat biru dan mematikan lintasan,
+  putaran tubuh, riak tambahan, serta gerakan kamera otomatis.
+- `tests/spiritFlight.test.ts` memeriksa urutan dan pengulangan, posisi
+  asal, arah gerak, pemakaian kembali geometri dan akhir efek. Uji
+  komponen browser ada di `scripts/smoke-showcase.py`.
+- [Tangkapan hasil](lepas-roh.webp) dan [catatan uji](final-evidence.md#lepas-roh)
+  melengkapi bukti visual putaran sebelumnya. Tidak ada perubahan aturan
+  pertarungan atau data simpan.
+
 ## 18 Desember 2026 · Telaga Gema dan Gerbang Roh
 
 Target putaran ini mengikuti dua rekaman milik pemilik proyek. Dua sosok
