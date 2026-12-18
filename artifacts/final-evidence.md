@@ -507,3 +507,22 @@ mengukur kinerja GPU. Pengujian ponsel fisik dan persetujuan masih terbuka.
 Pemeriksaan TypeScript, build dan 123 tes lulus, termasuk tiga tes baru di
 `tests/approach.test.ts`. Verifikasi arsip Glyph juga lulus dengan peringatan
 duplikasi berkas lisensi dua font. Demo luring dibuat terpisah.
+
+## 18 Desember 2026 · Huruf dan efek benturan
+
+[ASCII sebelum dan sesudah](gerbang-roh-ascii.webp) serta
+[tebasan dan peringatan serangan](gerbang-roh-fx.webp) memakai kamera
+`main` pada detik 0 dan 6,5 serta `duel` pada detik 3,9.
+
+- Pada 1280×720, mode ASCII memakai 125 draw call dan 283.746 segitiga
+  di awal, 112 dan 268.547 saat kontak, 125 dan 282.026 saat peringatan.
+  Di 390×844, angkanya 120 dan 278.897 pada detik 2.
+- Uji gerak di 960×540 menahan animasi di detik nol. Dari sel yang cocok
+  antarbingkai dengan sedikitnya delapan sampel dan 75% suara seragam,
+  0,21% berganti huruf saat kamera digeser 2 cm per langkah dan 0,45% saat
+  diputar 0,15° per langkah. Masing-masing lima langkah. Pengacakan ulang
+  sebagai kontrol mengubah 46,53%. Sebelum perubahan ASCII, angka gerak
+  masing-masing 0,29% dan 0,46% dengan metode yang sama.
+- Uji luring dengan jaringan dimatikan mencakup tombol T, klik tombol,
+  enam pergantian, ukuran tegak dan kualitas rendah dengan pengurangan
+  gerak. Tidak ada galat konsol. 127 tes lulus. Waktu GPU belum diukur.

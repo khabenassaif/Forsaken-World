@@ -49,4 +49,9 @@ let html = template.replace(
 for (const font of ["cinzel.woff2", "ibm-plex-mono.woff2"]) {
   html = html.replaceAll(font, data(font, "font/woff2"));
 }
-writeFileSync("dist/Gerbang-Roh.html", html);
+const ascii = process.argv.includes("--ascii");
+if (ascii) html = html.replace("<html ", '<html data-view="ascii" ');
+writeFileSync(
+  ascii ? "dist/Gerbang-Roh-ASCII.html" : "dist/Gerbang-Roh.html",
+  html,
+);

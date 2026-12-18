@@ -26,6 +26,14 @@ import {
   shrineLights,
   silverGrass,
 } from "./approach";
+import {
+  AMBIENT,
+  FIREFLIES,
+  SPIRITS,
+  letterSize,
+  particles,
+  pulse,
+} from "./glyphFx";
 import { mulberry } from "./garb";
 import { ishidoro, torii } from "./props";
 import { supports3d } from "./support";
@@ -837,28 +845,16 @@ void main(){
   }
 
   // ---- motes: fireflies, spirit sparks, lantern embers
-  const MOTES = 120,
-    moteGeo = new T.BufferGeometry(),
-    motePos = new Float32Array(MOTES * 3),
-    moteCol = new Float32Array(MOTES * 3),
-    moteSeed = Array.from({ length: MOTES }, () => [
-      rand(),
-      rand(),
-      rand(),
-      rand(),
-    ]);
-  moteGeo.setAttribute("position", new T.BufferAttribute(motePos, 3));
-  moteGeo.setAttribute("color", new T.BufferAttribute(moteCol, 3));
-  const moteMat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-    vertexColors: true,
-    uniforms: { uScale: { value: innerHeight * 0.5 } },
-    vertexShader: `varying vec3 vC; uniform float uScale; void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = clamp(0.05 * uScale / -mv.z, 1.5, 14.0); gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, d); gl_FragColor = vec4(vC * a * a, 1.0); }`,
-  });
-  const motes = new T.Points(moteGeo, moteMat);
+  const atlas = await atlasP;
+  const fx = particles(atlas, FALL),
+    motes = fx.points;
+  const liveContact = new T.Vector3();
+  const moteSeed = Array.from({ length: AMBIENT }, () => [
+    rand(),
+    rand(),
+    rand(),
+    rand(),
+  ]);
   scene.add(motes);
 
   // ---- slash trail along the blade
@@ -895,8 +891,11 @@ void main(){
 void main(){
  float age = 1.0 - vUv.x;           // 0 at the blade, 1 at the tail
  float edge = pow(max(0.0001, vUv.y), 2.6);  // hot at the cutting edge
- float body = smoothstep(1.0, 0.0, age) * (0.06 + 0.94 * edge * edge) * vFade;
- vec3 c = mix(vec3(0.2, 0.42, 0.8), vec3(1.05, 1.2, 1.45), edge * (1.0 - age));
+ float body = (1.0 - smoothstep(0.0,1.0,age)) * vFade;
+ float bevel = 1.0 - smoothstep(0.0, 0.024 + fwidth(vUv.y), abs(vUv.y - .96));
+ float thread = 1.0 - smoothstep(.0, .012 + fwidth(vUv.y), abs(vUv.y - .79 + .1*age));
+ vec3 c = vec3(.09,.47,.92) * (.045 + .82*edge*edge);
+ c += vec3(.84,1.65,2.0) * (bevel + .28*thread);
  gl_FragColor = vec4(c * body * uGain, 1.0);
 }`,
   });
@@ -921,8 +920,16 @@ void main(){
 void main(){
  float r = length(vP) / ${WARN_R.toFixed(2)}, a = abs(atan(vP.x, vP.y));
  float rim = min(1.0, smoothstep(0.9, 0.95, r) + smoothstep(${(WARN_HALF - 0.07).toFixed(3)}, ${(WARN_HALF - 0.02).toFixed(3)}, a) * step(0.12, r));
- float fill = step(r, uFill) * (0.2 + 0.3 * smoothstep(uFill - 0.08, uFill, r));
- gl_FragColor = vec4(vec3(1.5, 0.16, 0.1) * (rim * 0.9 + fill) * uAlpha, 1.0);
+ float aa = max(.004,fwidth(r));
+ float fill = 1. - smoothstep(uFill-aa, uFill+aa, r);
+ float wave = 1. - smoothstep(.0, .032+aa, abs(uFill-r));
+ // Three tapering claw marks point along the attack direction.
+ float side = vP.x/${WARN_R.toFixed(2)} - .085*sin(r*3.14);
+ float lines = min(abs(side),abs(abs(side) - .15));
+ float cuts = (1. - smoothstep(.0,.024+aa,lines)) * smoothstep(.18,.48,r) * (1.-smoothstep(.68,.9,r));
+ vec3 red = vec3(1.45,.075,.032) * (.76*rim + .18*fill);
+ vec3 gold = vec3(1.25,.42,.105) * (wave*.75 + cuts*(.45+.65*fill));
+ gl_FragColor = vec4((red+gold)*uAlpha,1.);
 }`,
   });
   const warnGeo = new T.CircleGeometry(
@@ -1006,7 +1013,7 @@ void main(){
     0.05,
     400,
   );
-  const viewPass = new ViewPass(scene, camera, lettersMaterial(await atlasP));
+  const viewPass = new ViewPass(scene, camera, lettersMaterial(atlas));
   viewPass.letters.uniforms.uFog.value = (scene.fog as T.FogExp2).density;
   composer.addPass(viewPass);
   const bloom = new UnrealBloomPass(
@@ -1086,8 +1093,7 @@ void main(){
       o.layers.set(OVERLAY);
   });
   // Wind clock for the ASCII grass and leaf strokes (set in ambient).
-  const atlas = await atlasP,
-    strokes = grassStrokes(uWind),
+  const strokes = grassStrokes(uWind),
     grassMats = grass.map((g) => g.material),
     // Leaf cards: letters on the overlay; the layer-0 card turns invisible
     // but still casts its leaf-shaped shadow.
@@ -1113,10 +1119,20 @@ void main(){
       return twin;
     }),
     fogBase = fogColour.clone();
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const fitLetters = () => {
+    const h = letterSize(innerWidth, innerHeight, LOW);
+    viewPass.letters.uniforms.uCell.value = h;
+    for (const twin of leafTwins) twin.material.uniforms.uCell.value = h * 0.93;
+    motes.material.uniforms.uHeight.value = innerHeight;
+  };
+  fitLetters();
   let ascii = false,
     syncMode = () => {};
   const setMode = (on: boolean) => {
     ascii = viewPass.ascii = on;
+    fx.mode(on);
+    falling.visible = !on && !reduced.matches;
     grass.forEach((g, i) => (g.material = on ? strokes : grassMats[i]));
     leafCards.forEach((card, i) => {
       card.material = on ? leafShadow : maple;
@@ -1128,7 +1144,7 @@ void main(){
     document.documentElement.dataset.view = on ? "ascii" : "3d";
     syncMode();
   };
-  setMode(q.get("mode") === "ascii");
+  setMode((q.get("mode") ?? document.documentElement.dataset.view) === "ascii");
   addEventListener("keydown", (e) => {
     if (e.code === "KeyT" && !e.repeat) setMode(!ascii);
   });
@@ -1227,12 +1243,18 @@ void main(){
     ] as [string, number, number][];
   };
   // Leaves, motes, embers, mist and lamp flicker: a function of the clock.
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const ambient = (t: number, burstAt: number) => {
+  const scriptContact = new T.Vector3(
+    0.15,
+    height(0.15, spiritZ(HIT)) + 1.16,
+    spiritZ(HIT),
+  );
+  const ambient = (t: number, burstAt: number, contact: T.Vector3) => {
+    const age = t - burstAt;
+    const spread = reduced.matches ? 0 : pulse(age);
     uWind.value = reduced.matches ? 0 : t;
-    falling.visible = !reduced.matches;
+    falling.visible = !ascii && !reduced.matches;
     // Falling leaves: each drifts from the canopy on its own period.
-    for (let k = 0; falling.visible && k < FALL; k++) {
+    for (let k = 0; !reduced.matches && k < FALL; k++) {
       const [a, b, cc, d, e] = fallSeed[k],
         period = 6 + a * 5,
         f = ((t + b * period) % period) / period,
@@ -1252,35 +1274,34 @@ void main(){
         new T.Vector3(1, 1, 1).multiplyScalar(f > 0.98 ? 0 : 1),
       );
       falling.setMatrixAt(k, tmpM);
+      fx.leaf(k, x, y, zz, f);
     }
     falling.instanceMatrix.needsUpdate = true;
 
     // Motes: fireflies drift, spirit sparks circle her, burst on the hit.
     const sp = yurei.root.position,
       lp = lamp.group.position;
-    for (let k = 0; k < MOTES; k++) {
-      const [a, b, cc, d] = moteSeed[k],
-        i3 = k * 3;
+    for (let k = 0; k < AMBIENT; k++) {
+      const [a, b, cc, d] = moteSeed[k];
       let x: number, y: number, zz: number, r: number, g: number, bl: number;
-      if (k < 45) {
+      if (k < FIREFLIES) {
         // fireflies over the grass
         x = (a - 0.5) * 14 + Math.sin(t * 0.4 + d * 9) * 0.6;
         zz = (b - 0.5) * 12 - 2 + Math.cos(t * 0.33 + a * 9) * 0.6;
         y = height(x, zz) + 0.3 + cc * 1.4 + Math.sin(t * 0.9 + b * 7) * 0.15;
         const on = Math.max(0, Math.sin(t * (1.3 + d) + a * 20)) ** 3;
         [r, g, bl] = [1.6 * on, 2.2 * on, 0.7 * on];
-      } else if (k < 95) {
+      } else if (k < FIREFLIES + SPIRITS) {
         // spirit motes, flung outward at the hit
         const ang = a * 6.3 + t * (0.6 + b * 0.5),
-          burst =
-            t > burstAt
-              ? (1 - Math.exp(-(t - burstAt) * 3)) * (0.8 + cc * 1.6)
-              : 0,
+          burst = spread * (0.8 + cc * 1.6),
           rad = 0.35 + b * 0.5 + burst;
         x = sp.x + Math.cos(ang) * rad;
         zz = sp.z + Math.sin(ang) * rad;
         y = sp.y + 0.3 + cc * 1.5 + ((t * 0.35 + d) % 1) * 0.6;
-        const fade = 0.6 + 0.4 * Math.sin(t * 3 + a * 30);
+        const fade =
+          (0.6 + 0.4 * Math.sin(t * 3 + a * 30)) *
+          (1 - 0.7 * (1 - smooth(0, 0.22, Math.abs(y - sp.y - 1.55))));
         [r, g, bl] = [0.45 * fade, 0.95 * fade, 1.6 * fade];
       } else {
         // embers rising out of the lantern's windows
@@ -1291,12 +1312,10 @@ void main(){
         const glow = (1 - life) * 2.4;
         [r, g, bl] = [glow, glow * 0.45, glow * 0.12];
       }
-      motePos.set([x, y, zz], i3);
-      moteCol.set([r, g, bl], i3);
+      fx.pos.setXYZ(k, x, y, zz);
+      fx.colour.setXYZ(k, r, g, bl);
     }
-    moteGeo.attributes.position.needsUpdate = true;
-    moteGeo.attributes.color.needsUpdate = true;
-
+    fx.update(t, age, contact, reduced.matches);
     for (const m of mists) m.uniforms.uTime.value = t;
     haze.uniforms.uTime.value = t;
     (sky.material as T.ShaderMaterial).uniforms.uTime.value = t;
@@ -1360,7 +1379,7 @@ void main(){
     warnAt(0.15, z, yurei.root.rotation.y, ta - HIT - 0.83 - UP);
     yurei.tick(ta, flash);
     yurei.light!.intensity = 2.4 + 2 * flash + 0.5 * Math.sin(t * 5.3);
-    ambient(t, HIT);
+    ambient(t, HIT, scriptContact);
     focus(0, (roninZ(ta) + z) / 2);
     ronin.root.position.set(-0.18, height(-0.18, roninZ(ta)), roninZ(ta));
     ronin.root.rotation.y = Math.PI;
@@ -1556,6 +1575,7 @@ void main(){
         if (F.mode !== "gone" && d < 2.0 && ahead > 0.45) {
           F.hits++;
           F.flashAt = hitAt = clock;
+          liveContact.set(F.x, height(F.x, F.z) + 1.16, F.z);
           stopUntil = clock + 0.07;
           foeMode("hit");
         }
@@ -1730,7 +1750,7 @@ void main(){
       ring.map((r) => r.fade),
       0.5 * (P.cutT >= 0 ? 1 : 0),
     );
-    ambient(clock, hitAt);
+    ambient(clock, hitAt, liveContact);
     // Chase camera close behind the Ronin; Mode Lihat pulls back to the
     // wide framing. Eased by time, so frame rate does not change the feel.
     aimTo.set(P.x + aimX(), height(P.x, P.z) + 1.39, P.z - 2.0);
@@ -1957,7 +1977,7 @@ void main(){
     camera.aspect = innerWidth / innerHeight;
     CHASE.x = chaseX();
     if (view === "main" || live) camera.fov = chaseFov();
-    moteMat.uniforms.uScale.value = innerHeight * 0.5;
+    fitLetters();
     camera.updateProjectionMatrix();
   });
   // Play HUD (and for play captures with ?hint): where you are, the

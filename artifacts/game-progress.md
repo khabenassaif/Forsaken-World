@@ -200,3 +200,15 @@ Compare at fixed times, check portrait and low quality, then re-test combat.
   Added the vista camera and reframed the chase view in portrait.
 - Verified the build and offline demo. Kept gameplay, saves and the main
   branch intact. Device GPU measurements and visual approval remain open.
+
+### Mode ASCII and contact effects
+
+- Applied threejs-shaders from cloudai-x/threejs-skills (0e18186) to the
+  existing r180 WebGL2 pipeline. Reviewed the animation with the VFX guide
+  from threejs-game-skills. The preview keeps the existing HDR composer.
+- A-7 uses a single particle batch for glyphs that follow the same world
+  positions as 3D sparks, embers and falling leaves. A-8 groups distant
+  letters vertically. A-9 adjusts cell size on small screens and low quality.
+- The edge of the blade draws twin filaments. Contact scatters blue and
+  amber sparks. The claw sector has three curved marks and a moving edge.
+  Reduced motion suppresses the burst, camera shake and falling leaves.

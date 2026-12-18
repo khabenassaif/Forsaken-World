@@ -295,7 +295,12 @@ vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fi
   // Fog turns far surfaces into a scatter of faint letters: the far layer
   // reads as fogged text (A-8) instead of sinking into black, and as
   // speckle rather than rows of print.
-  v = mix(v, 0.16 * step(0.5, hash(id * 1.7 + 11.0 + axis)), haze);
+  // On distant silhouettes, vary groups of vertical cells as linked
+  // columns. The column phase depends on the surface, never on time.
+  float column = hash(vec2(id.x, axis + 3.0));
+  float run = hash(vec2(id.x, floor((id.y + 8.0 * column) / 6.0)));
+  float mistInk = 0.12 + 0.28 * smoothstep(.24,.92,run) * (.32 + .68*column);
+  v = mix(v, mistInk, haze);
   float variant = floor(hash(id + axis * 37.0 + uSeed) * ${VARIANTS}.0);
   float row = kind * ${VARIANTS}.0 + variant;
   // Hysteresis: a cell keeps last frame's level until its light moves most
@@ -310,6 +315,9 @@ vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fi
   float cov = textureGrad(tAtlas, auv, gdx / uGrid, gdy / uGrid).a;
   float m = max(max(col.r, col.g), max(col.b, 1e-4));
   vec3 tint = mix(mix(vec3(1.0), col / m, uSat), uHaze, haze);
+  // Lift only the player and warm varnish. Leave dark stone gaps intact.
+  tint *= mix(1.,1.38,fig);
+  if (kind == 2.) tint *= 1.26;
   glyph = gi;
   return vec4(tint * mix(0.14, 0.6, v), cov);
 }
@@ -337,7 +345,7 @@ void main(){
   float L = max(-1.0, log2(dist / uLod0));
   // Fog in front of this surface: none over the play area, most on the
   // ridges, eased in with the scene's exp2 fog.
-  float haze = 0.85 * smoothstep(16.0, 48.0, dist) * (1.0 - exp(-pow(uFog * dist, 2.0)));
+  float haze = smoothstep(13., 28., dist) * (1.0 - exp(-pow(1.65*uFog*dist, 2.0)));
   float h0 = uCell * exp2(floor(L)), h1 = h0 * 2.0;
   vec2 wp = planeOf(P, N, axis);
   Cell k0 = cellAt(P, N, axis, wp, vec2(h0 * uAspect, h0));
@@ -376,6 +384,8 @@ void main(){
     return;
   }
   vec3 o = own * 0.045 + mix(i0.rgb * i0.a, i1.rgb * i1.a, w);
+  float behind = smoothstep(10., 18., dist);
+  o = o * (1. - .32*behind - .2*haze) + vec3(.002,.006,.014) * haze;
   // A figure's silhouette: its edge pixels, beside something much farther,
   // get a rim line. Scenery keeps no outline; its letters draw its shape.
   float e = 0.0;
@@ -412,11 +422,11 @@ export function lettersMaterial(atlas: Atlas) {
       uAspect: { value: CELL_W / CELL_H },
       uGrid: { value: atlas.grid },
       uExposure: { value: 1.45 },
-      uSat: { value: 0.32 },
+      uSat: { value: 0.22 },
       uRim: { value: new T.Color(0.42, 0.47, 0.56) },
       // Scene fog density (set by the showcase) and the far letters' tint.
       uFog: { value: 0.04 },
-      uHaze: { value: new T.Color(0.52, 0.64, 1.0) },
+      uHaze: { value: new T.Color(0.37, 0.56, 0.91) },
       // Picks another glyph per cell; only the A-1 control capture uses it.
       uSeed: { value: 0 },
       uProbe: { value: 0 },
@@ -609,7 +619,7 @@ void main(){
   float dash = 1.0 - smoothstep(0.64, 0.76, fract(vT * (4.0 + vSeed * 2.0) + vSeed));
   if (dash < 0.02) discard;
   float b = (0.3 + 0.7 * vT) * (1.0 - 0.75 * smoothstep(8.0, 26.0, vDist));
-  gl_FragColor = vec4(uColour * b * 0.55, dash);
+  gl_FragColor = vec4(uColour * b * (0.16 + .16*vSeed), dash);
 }`,
   });
 }
@@ -678,7 +688,7 @@ void main(){
   vec3 red = leaf.rgb * vTint;
   float lum = dot(red, vec3(0.2126, 0.7152, 0.0722));
   vec3 col = mix(vec3(lum) * 1.8, red * 1.3, h > 0.55 ? 1.0 : 0.45);
-  gl_FragColor = vec4(col * (1.0 - 0.7 * smoothstep(12.0, 30.0, vDist)), a);
+  gl_FragColor = vec4(col * 0.67 * (1.0 - 0.7 * smoothstep(12.0, 30.0, vDist)), a);
 }`,
   });
 }
