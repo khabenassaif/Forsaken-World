@@ -49,6 +49,18 @@ let html = template.replace(
 for (const font of ["cinzel.woff2", "ibm-plex-mono.woff2"]) {
   html = html.replaceAll(font, data(font, "font/woff2"));
 }
+const storm = process.argv.includes("--storm");
+if (storm)
+  html = html
+    .replace("<html ", '<html data-place="storm" data-element="api" ')
+    .replace(
+      /<title>.*?<\/title>/,
+      "<title>Forsaken World · Hujan Bara</title>",
+    )
+    .replace(
+      "<body>",
+      '<body><div id="loading" role="status" style="position:fixed;inset:0;z-index:20;display:grid;place-content:center;text-align:center;background:#080f18;color:#efca92;font:22px Georgia,serif;letter-spacing:.14em">FORSAKEN WORLD<small style="font:13px monospace;letter-spacing:.05em;margin-top:14px">Memuat Hujan Bara…</small></div>',
+    );
 const martial = process.argv.includes("--martial");
 const preview = process.argv.includes("--preview");
 const ascii = preview || process.argv.includes("--ascii");
@@ -72,12 +84,16 @@ if (martial)
     );
 if (ascii) html = html.replace("<html ", '<html data-view="ascii" ');
 writeFileSync(
-  martial
-    ? "dist/Forsaken-World-Sanggar-Roh.html"
-    : preview
-      ? "dist/Forsaken-World-Dua-Mode.html"
-      : ascii
-        ? "dist/Gerbang-Roh-ASCII.html"
-        : "dist/Gerbang-Roh.html",
+  storm
+    ? ascii
+      ? "dist/Forsaken-World-Hujan-Bara-ASCII.html"
+      : "dist/Forsaken-World-Hujan-Bara-Interaktif.html"
+    : martial
+      ? "dist/Forsaken-World-Sanggar-Roh.html"
+      : preview
+        ? "dist/Forsaken-World-Dua-Mode.html"
+        : ascii
+          ? "dist/Gerbang-Roh-ASCII.html"
+          : "dist/Gerbang-Roh.html",
   html,
 );

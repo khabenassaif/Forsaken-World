@@ -1,3 +1,4 @@
+import { atmosphere, sampleInk } from "./veil";
 import * as T from "three";
 import {
   Pass,
@@ -5,17 +6,10 @@ import {
 } from "three/examples/jsm/postprocessing/Pass.js";
 
 /**
- * Mode ASCII (PRD v3, A-1 to A-6): the same 3D scene drawn as letters that
- * stick to surfaces in world space, in the manner of ztryfu. Not three's
- * AsciiEffect, which lays DOM text on a flat screen grid.
- *
- * The scene draws in two layers. Layer 0 is lettered: a full-screen pass
- * rebuilds each pixel's world position from depth, finds the letter cell it
- * falls in on the surface (triplanar, fixed size in metres), takes the lit
- * colour at that cell's centre and picks a glyph by its brightness. Layer 1
- * (OVERLAY) is never lettered: glowing things, grass and leaf strokes, and
- * ground marks draw over the letters afterwards, depth-tested against the
- * lettered scene.
+ * The opaque pass combines surface lettering on animated meshes with a
+ * depth-reconstructed world grid for static scenery. A second, depth-tested
+ * draw carries materials with their own atlas coordinates (wind, spray,
+ * water, rain), particles and translucent light.
  */
 export const OVERLAY = 1;
 
@@ -74,7 +68,7 @@ const KIND_GLYPHS: Record<Kind, string | null> = {
   wood: ".'`:!|lI1ijJ/\\()[]{}H#",
   stone: ".:;=<>csoO0Q[]{}8B$&%#@",
   ground: ".,'`-_~:;=<>+csr*#%",
-  other: null,
+  other: ".:`-=+|/<>*xo%#@",
 };
 
 // Glyph choices per brightness step: more variants, less visible repetition.
@@ -250,6 +244,7 @@ vec3 viewAt(vec2 uv){
   return v.xyz / v.w;
 }
 
+${atmosphere}
 struct Cell { vec2 g; vec3 c; };
 // A world point in metres on the plane its surface mostly faces (axis 0:
 // x, 1: y, 2: z), written so letters read upright and unmirrored.
@@ -281,7 +276,7 @@ vec3 litAt(vec3 C, float cellH, vec3 own){
   if (any(lessThan(s, vec2(0.002))) || any(greaterThan(s, vec2(0.998)))) return own;
   if (abs(viewAt(s).z - cz) > 0.05 * abs(cz) + 0.03) return own;
   float px = cellH * uFocal / max(-cz, 0.05);
-  return textureLod(tColor, s, log2(max(px, 1.0))).rgb;
+  return textureLod(tColor, s, log2(max(px*.46, 1.0))).rgb;
 }
 
 // One letter: colour from the cell's light, coverage from the atlas.
@@ -307,6 +302,7 @@ vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fi
   // density of each individual letter, including across a crease.
   vec2 weave = fig > 0.5 ? floor(id / vec2(6., 2.)) : id;
   float variant = floor(hash(weave + axis * 37.0 + uSeed) * ${VARIANTS}.0);
+  if(kind==2.)v=clamp(v+.24*(variant/7.-.5),.12,1.);
   float row = kind * ${VARIANTS}.0 + variant;
   // Hysteresis: a cell keeps last frame's level until its light moves most
   // of a step away, so tiny changes in what the screen shows do not flip
@@ -318,21 +314,16 @@ vec4 ink(Cell k, vec3 own, float cellH, vec2 gdx, vec2 gdy, float axis, float fi
   vec2 cell = vec2(mod(gi, uGrid.x), floor(gi / uGrid.x)), f = fract(k.g);
   // Remove most of the atlas padding on the figure only. Apply the same
   // scale to the gradients so small letters keep their strokes in motion.
-  vec2 pad = mix(vec2(1.), vec2(.70, .68), fig);
+  vec2 pad = vec2(.81,.79);
   f = (f - 0.5) * pad + vec2(.5, .5 + .035 * fig);
   vec2 auv = vec2((cell.x + f.x) / uGrid.x, (uGrid.y - 1.0 - cell.y + f.y) / uGrid.y);
-  float cov = textureGrad(tAtlas, auv, gdx * pad / uGrid, gdy * pad / uGrid).a;
+  float cov = textureGrad(tAtlas, auv, gdx * pad * .76 / uGrid, gdy * pad * .76 / uGrid).a;
   float m = max(max(col.r, col.g), max(col.b, 1e-4));
-  vec3 tint = mix(mix(vec3(1.0), col / m, uSat), uHaze, haze);
-  float light = mix(0.14, 0.6, v);
-  if (kind == 2.) light *= 1.26;
-  if (kind == 3. || kind == 4.) light *= .56;
-  if (fig > 0.5) {
-    // Pale silk has much more range than the path, with a cool penumbra
-    // and near-white, fully lit shoulders. Preserve the gaps between rows.
-    tint = mix(vec3(.91,.95,1.), tint, .25);
-    light = mix(axis == 1. ? .085 : .27, 1.05, v * v * v * v);
-  }
+  vec3 tint=mix(vec3(.63,.8,1.),col/m,uSat);
+  tint=mix(tint,uHaze,haze*.68);
+  float light=.035+.40*sqrt(m)+.21*v;
+  light*=kind==2.?.95:kind==3.?.54:kind==4.?.64:kind==5.?.67:1.;
+  cov=smoothstep(.045,.74,cov);
   glyph = gi;
   return vec4(tint * light, cov);
 }
@@ -357,7 +348,21 @@ void main(){
   vec3 an = abs(N);
   float axis = an.y >= max(an.x, an.z) ? 1.0 : an.x >= an.z ? 0.0 : 2.0;
   float dist = length(P - uCam);
-  float L = max(-1.0, log2(dist / uLod0));
+  float L = clamp(log2(max(-c.z,.01)/uLod0),-4.,7.);
+  if (sky>.5) {
+    outState=vec4(1.);
+    outColor=uProbe>.5?vec4(-1.):vec4(veil(own*.54,P),1.);
+    return;
+  }
+  float ao=occlusion(c,nv);
+  float farZ=min(min(l.z,r.z),min(b.z,t.z));
+  float edge=smoothstep(.014,.15,(c.z-farZ)/max(.5,-c.z));
+  // These meshes are already lettered by their bind-space shader.
+  if(fig>.98){
+    outState=vec4(1.);
+    outColor=uProbe>.5?vec4(-1.):vec4(veil(own*ao+uRim*edge*.52,P),1.);
+    return;
+  }
   // Fog in front of this surface: none over the play area, most on the
   // ridges, eased in with the scene's exp2 fog.
   float haze = smoothstep(13., 28., dist) * (1.0 - exp(-pow(1.65*uFog*dist, 2.0)));
@@ -365,24 +370,25 @@ void main(){
   // stone and ground offsets foreshortening at the chase camera's low angle.
   bool path = axis == 1. && (kind == 3. || kind == 4.);
   float h0 = uCell * exp2(floor(L)) * (kind == 0. ? .61 : 1.), h1 = h0 * 2.0;
-  vec2 size = vec2(h0 * uAspect, h0) * (path ? vec2(.83, 1.32) : vec2(1.));
+  vec2 size = vec2(h0 * uAspect, h0) * (path ? vec2(.94, 1.92) : vec2(1.));
   vec2 wp = planeOf(P, N, axis);
+  if(path)wp+=.013*vec2(sin(3.*wp.y+wp.x),cos(5.*wp.x+wp.y));
   Cell k0 = cellAt(P, N, axis, wp, size);
   Cell k1 = cellAt(P, N, axis, wp, size * 2.);
   // Project the two nearest depth neighbours onto this pixel's plane.
   // Differencing across two planes would blur the ink on narrow folds.
   vec2 gdx = clamp(planeOf(mat3(uViewInv) * dx, N, axis) / size, -1.0, 1.0);
   vec2 gdy = clamp(planeOf(mat3(uViewInv) * dy, N, axis) / size, -1.0, 1.0);
-  float w = smoothstep(0.7, 1.0, fract(L));
-  vec3 soft = textureLod(tColor, vUv, log2(max(h0 * uFocal / max(-c.z, 0.05), 1.0))).rgb;
+  float w = smoothstep(.40, .93, fract(L));
+  vec3 soft = textureLod(tColor, vUv, log2(max(.44*h0 * uFocal / max(-c.z, 0.05), 1.0))).rgb;
   // The cell that shows most here, and what it showed last frame (only if
   // the pixel there belonged to the same cell: same grid index, plane and
   // size; a cell index is kept modulo 256, enough for a frame's motion).
   bool up = w > 0.5;
   vec2 domId = floor(up ? k1.g : k0.g);
-  // Keep the three grid sizes distinct in the history buffer.
-  float gridKey = kind == 0. ? 72. : path ? 36. : 0.;
-  float domKey = gridKey + axis + 3.0 * (floor(L) + (up ? 2.0 : 1.0));
+  // Reserve separate keys for horizontal paving and vertical scenery.
+  float gridKey = path ? 48. : 0.;
+  float domKey = gridKey + axis + 3.0 * (floor(L) + (up ? 5.0 : 4.0));
   vec3 key = vec3(mod(domId, 256.0), domKey) / 255.0;
   // Look it up at the cell's centre, so every pixel of the cell reads the
   // same memory, well inside the cell.
@@ -403,15 +409,13 @@ void main(){
     outColor = sky > 0.5 ? vec4(-1.0) : vec4(domId, domKey, up ? g1 : g0);
     return;
   }
-  vec3 o = own * mix(.045, .012, fig) + mix(i0.rgb * i0.a, i1.rgb * i1.a, w);
-  float behind = smoothstep(10., 18., dist);
-  o = o * (1. - .32*behind - .2*haze) + vec3(.002,.006,.014) * haze;
-  // A figure's silhouette: its edge pixels, beside something much farther,
-  // get a rim line. Scenery keeps no outline; its letters draw its shape.
-  float farZ = min(min(l.z,r.z), min(b.z,t.z));
-  float e = smoothstep(0.08, 0.2, (c.z - farZ) / max(-c.z, 0.5));
-  o = max(o, uRim * e * .64 * fig);
-  outColor = vec4(mix(o, own * 0.3, sky), 1.0);
+  vec3 strokes=mix(i0.rgb*i0.a,i1.rgb*i1.a,w);
+  // Keep the original material response under the strokes. The smooth
+  // component carries contact shading and the wet flagstones' reflections.
+  vec3 o=own*(.39+.19*smoothstep(.15,1.,max(own.r,own.b)))+strokes;
+  o*=ao*(1.-.44*haze);
+  o+=edge*mix(vec3(.014,.024,.037),own*.25,.43)*(1.-haze);
+  outColor=vec4(veil(o,P),1.);
 }`;
 
 /** The lettering pass material: reads the scene colour and depth. */
@@ -433,13 +437,17 @@ export function lettersMaterial(atlas: Atlas) {
       uViewProj: { value: new T.Matrix4() },
       uCam: { value: new T.Vector3() },
       uFocal: { value: 1 },
-      // 15 cm letters 4.5..9 m away; halved closer, doubled per octave past.
-      uCell: { value: 0.15 },
-      uLod0: { value: 9 },
+      // Base spacing in metres, adjusted to the current viewport by fitLetters.
+      uCell: { value: 0.055 },
+      uLod0: { value: 4.9 },
       uAspect: { value: CELL_W / CELL_H },
       uGrid: { value: atlas.grid },
       uExposure: { value: 1.45 },
-      uSat: { value: 0.22 },
+      uSat: { value: 0.83 },
+      uMistTime: { value: 0 },
+      uLamp: { value: new T.Vector3() },
+      uLake: { value: false },
+      uFast: { value: false },
       uRim: { value: new T.Color(0.42, 0.47, 0.56) },
       // Scene fog density (set by the showcase) and the far letters' tint.
       uFog: { value: 0.04 },
@@ -612,31 +620,45 @@ vec4 windy(vec4 wp, float lift, float seed){
  * length, swaying in the wind; night blue. The kit's grass UV v runs from
  * the tip (0) to the root (1).
  */
-export function grassStrokes(uTime: { value: number }) {
+export function grassStrokes(uTime: { value: number }, atlas: Atlas) {
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     // Soft edges through the multisampled target instead of a hard cut-off,
     // so thin strokes do not shimmer as the camera moves.
     alphaToCoverage: true,
-    uniforms: { uTime, uColour: { value: new T.Color(0.19, 0.34, 0.5) } },
+    uniforms: {
+      tAtlas: { value: atlas.texture },
+      uGrid: { value: atlas.grid },
+      uTime,
+      uColour: { value: new T.Color(0.19, 0.34, 0.5) },
+    },
     vertexShader: `${WIND}
-varying float vT; varying float vSeed; varying float vDist;
+varying vec2 vBlade;varying vec3 vBank;varying float vT; varying float vSeed; varying float vDist;
 void main(){
-  vT = 1.0 - uv.y;
+  vBlade=uv;vT = 1.0 - uv.y;
   vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vec3 o = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   vSeed = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
-  wp = windy(wp, vT, vSeed);
+  vBank=wp.xyz;wp = windy(wp, vT, vSeed);
   vec4 mv = viewMatrix * wp;
   vDist = -mv.z;
   gl_Position = projectionMatrix * mv;
 }`,
-    fragmentShader: `uniform vec3 uColour; varying float vT; varying float vSeed; varying float vDist;
+    fragmentShader: `uniform sampler2D tAtlas;uniform vec2 uGrid;
+ ${sampleInk}
+uniform vec3 uColour; varying vec2 vBlade;varying vec3 vBank;varying float vT; varying float vSeed; varying float vDist;
 void main(){
   float dash = 1.0 - smoothstep(0.64, 0.76, fract(vT * (4.0 + vSeed * 2.0) + vSeed));
-  if (dash < 0.02) discard;
+  vec2 g=vec2(vBlade.x, vT*6.+vSeed);
+  float mark=inkMark(tAtlas,uGrid,vSeed<.5?91.:14.,g,dFdx(g),dFdy(g));
+  dash=max(mark,dash*.68);
+  if(dash<.02)discard;
   float b = (0.3 + 0.7 * vT) * (1.0 - 0.75 * smoothstep(8.0, 26.0, vDist));
-  gl_FragColor = vec4(uColour * b * (0.16 + .16*vSeed), dash);
+  vec2 q=vBank.xz;
+  float warm=exp(-length(vec2(abs(q.x)-3.4,q.y+3.4)))+exp(-1.48*length(q-vec2(-1.94,-2.31)));
+  float cool=exp(-1.4*length(q-vec2(1.44,1.12)));
+  vec3 tone=uColour*vec3(.76,1.1,.92)*(.16+.24*vSeed)+vec3(.13,.34,.49)*cool+vec3(.21,.112,.036)*warm;
+  gl_FragColor=vec4(tone*b*(.50+1.38*mark),dash);
 }`,
   });
 }
@@ -691,8 +713,10 @@ void main(){
   vec3 an = abs(vN);
   float axis = an.y >= max(an.x, an.z) ? 1.0 : an.x >= an.z ? 0.0 : 2.0;
   vec2 w = axis < 0.5 ? vW.zy : axis < 1.5 ? vW.xz : vW.xy;
-  vec2 g = w / vec2(uCell * uAspect, uCell);
-  vec2 gdx = dFdx(g), gdy = dFdy(g);
+  float tier=clamp(log2(max(vDist,.1)/4.5),-2.,5.);
+  vec2 pitch=vec2(uCell*uAspect,uCell)*exp2(floor(tier));
+  vec2 g=w/pitch;
+  vec2 gdx = dFdx(w)/pitch, gdy = dFdy(w)/pitch;
   vec4 leaf = texture(tLeaf, vUv);
   vec2 id = floor(g) + axis * 37.0, f = fract(g);
   float h = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
@@ -700,12 +724,19 @@ void main(){
   vec2 cell = vec2(mod(gi, uGrid.x), floor(gi / uGrid.x));
   vec2 auv = vec2((cell.x + f.x) / uGrid.x, (uGrid.y - 1.0 - cell.y + f.y) / uGrid.y);
   float cov = textureGrad(tAtlas, auv, gdx / uGrid, gdy / uGrid).a;
-  float a = smoothstep(0.2, 0.5, cov) * smoothstep(0.3, 0.5, leaf.a);
+  vec2 bigId=floor(g*.5)+axis*37.;
+  float h2=fract(sin(dot(bigId,vec2(12.9898,78.233)))*43758.5453);
+  float g2=uGlyphs[int(h2*8.99)];
+  vec2 tile=vec2(mod(g2,uGrid.x),uGrid.y-1.-floor(g2/uGrid.x));
+  float coarse=textureGrad(tAtlas,(tile+fract(g*.5))/uGrid,gdx*.5/uGrid,gdy*.5/uGrid).a;
+  float fade=smoothstep(.43,.94,fract(tier));
+  cov=mix(cov,coarse,fade);h=mix(h,h2,fade);
+  float a = (.07+.93*smoothstep(.065,.48,cov)) * smoothstep(.3,.5,leaf.a);
   if (a < 0.02) discard;
   vec3 red = leaf.rgb * vTint;
   float lum = dot(red, vec3(0.2126, 0.7152, 0.0722));
   vec3 col = mix(vec3(lum) * 1.8, red * 1.3, h > 0.55 ? 1.0 : 0.45);
-  gl_FragColor = vec4(col * 0.67 * (1.0 - 0.7 * smoothstep(12.0, 30.0, vDist)), a);
+  gl_FragColor = vec4(col * 0.26 * (1.0 - 0.7 * smoothstep(12.0, 30.0, vDist)), a);
 }`,
   });
 }

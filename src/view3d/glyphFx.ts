@@ -80,7 +80,7 @@ export function particles(atlas: Atlas, fallCount: number) {
         vGlyph = vec3(aGlyph.x, angle, k);
         vC = color;
         if (uAscii) {
-          gl_PointSize = clamp(aGlyph.y * size, 8., 35.);
+          gl_PointSize = clamp(aGlyph.y * size*.56, 4., 13.);
           if (k < 0.5) vC *= vec3(0.19,0.19,0.50);
           else if (k < 1.5) vC *= vec3(0.19,0.40,0.72);
           else if (k < 2.5) vC *= 0.46;

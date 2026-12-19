@@ -443,9 +443,65 @@ export async function makeRonin(
       {},
       0.16,
     );
+  // Embroidered hems stay in bind coordinates while the silk deforms.
+  for (const [material, legs] of [
+    [kimono, false],
+    [fittedTop, false],
+    [hakama, true],
+    [fittedPants, true],
+  ] as const) {
+    const original = material.onBeforeCompile.bind(material);
+    material.onBeforeCompile = (shader, renderer) => {
+      original(shader, renderer);
+      shader.vertexShader =
+        "varying vec3 vTailor;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\n vTailor=position;",
+        );
+      shader.fragmentShader =
+        "varying vec3 vTailor;\n" +
+        shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          `
+       #include <emissivemap_fragment>
+       vec2 plane=vTailor.xy;
+       bool arm=abs(plane.x)>.245 && plane.y>1.06;
+       float seam=${legs ? "abs(plane.y-.146)" : "arm?.746-abs(plane.x):abs(plane.y-1.105)"};
+       vec2 thread=vec2(arm?vTailor.z+plane.y:plane.x+vTailor.z*.4,seam);
+       vec2 stitch=fract(vec2(thread.x+thread.y,thread.x-thread.y)*11.)-.5;
+       float edge=min(abs(seam-.025),abs(seam-.058));
+       float trim=1.-smoothstep(.002,.005+fwidth(edge),edge);
+       float weave=1.-smoothstep(.035,.092,abs(length(stitch)-.32));
+       float jacquard=weave*(.008+.17*(1.-smoothstep(.044,.148,seam)));
+       float badge=0.;
+       ${
+         legs
+           ? ""
+           : `
+       if(vTailor.z<-.095 && !arm){
+         vec2 mon=plane-vec2(0.,1.344);
+         float circle=length(mon);
+         float peaks=max(abs(mon.x)-.057,abs(abs(mon.x)*.95+mon.y-.025));
+         badge=1.-smoothstep(.002,.006,min(abs(circle-.077),min(abs(circle-.067),peaks)));
+         badge=max(badge,1.-smoothstep(.014,.017,length(mon-vec2(0.,.023))));
+       }
+       `
+       }
+       float embroidery=max(badge,max(trim*.46,jacquard));
+       totalEmissiveRadiance+=vec3(.73,.355,.086)*embroidery;
+       `,
+        );
+    };
+    material.customProgramCacheKey = () => "brocade-" + legs;
+  }
   const fitted: Fit = {
     ...MALE,
-    sleeve: MALE.sleeve.map(([d, r]) => [d, Math.min(r, 0.094), 0.008]),
+    sleeve: MALE.sleeve.map(([d, r]) => [
+      d,
+      Math.min(r, d > 0.57 ? 0.073 : 0.094),
+      0.008,
+    ]),
     skirt: MALE.skirt.filter(([y]) => y >= 0.9),
   };
   fitted.skirt = [...fitted.skirt, [0.855, 0.192, 0.151, 0, 0.004]];
@@ -466,8 +522,21 @@ export async function makeRonin(
   }
   rig.wear(skirt(rig, fitted, 12), fittedTop);
   rig.wear(kimonoBody(rig, MALE), kimono);
-  rig.wear(sleeve(rig, MALE, "L"), kimono);
-  rig.wear(sleeve(rig, MALE, "R"), kimono);
+  // Shorter cuffs leave space for lacquered bracers.
+  const field: Fit = {
+    ...MALE,
+    sleeve: [
+      [0.13, 0.1, 0],
+      [0.255, 0.109, 0.01],
+      [0.34, 0.115, 0.024],
+      [0.44, 0.096, 0.021],
+      [0.51, 0.092, 0.012],
+      [0.63, 0.082, 0.008],
+      [0.744, 0.073, 0.008],
+    ],
+  };
+  for (const side of ["L", "R"] as const)
+    rig.wear(sleeve(rig, field, side), kimono);
   rig.wear(skirt(rig, MALE, 14, 0.06), hakama);
   rig.wear(trouser(rig, LEGS, "L"), hakama);
   rig.wear(trouser(rig, LEGS, "R"), hakama);
@@ -485,10 +554,41 @@ export async function makeRonin(
   hat.translate(0, 1.857, 0.006);
   const straw = new T.MeshStandardMaterial({
     ...tex("tatami_mat", [5, 2]),
-    color: 0xc9b07c,
+    color: 0x986f42,
     side: T.DoubleSide,
   });
   rig.wear(rigid(hat, head), straw);
+  // A tied hood extends under the hat. The brows and the front of the
+  // face remain clear while the back follows the head during rolls.
+  const hood = new T.MeshStandardMaterial({
+    color: 0x1d1920,
+    roughness: 0.86,
+    side: T.DoubleSide,
+  });
+  const wrapBack = new T.SphereGeometry(
+    1,
+    28,
+    14,
+    Math.PI * 0.88,
+    Math.PI * 1.24,
+    0.11,
+    2.46,
+  )
+    .scale(0.104, 0.157, 0.142)
+    .translate(0, 1.694, 0.006);
+  rig.wear(rigid(wrapBack, head), hood);
+  rig.wear(
+    rigid(
+      new T.TorusGeometry(0.106, 0.012, 6, 28, Math.PI * 1.18)
+        .rotateX(Math.PI / 2)
+        .rotateY(Math.PI * 0.09)
+        .scale(1, 1, 1.27)
+        .translate(0, 1.715, 0.006)
+        .rotateY(Math.PI),
+      head,
+    ),
+    hood,
+  );
   const midnight = new T.MeshStandardMaterial({
     ...tex("tatami_mat", [7, 2]),
     color: 0x29242a,
@@ -626,12 +726,68 @@ export async function makeRonin(
   rig.wear(tube(path, 0.0125, 0.0185, hips, 0, 0.965), lacquer);
   rig.wear(tube(path, 0.0142, 0.0205, hips, 0.955, 1), brass);
   rig.wear(tube(path, 0.0142, 0.0205, hips, 0, 0.03), brass);
+  const plates = new T.MeshStandardMaterial({
+    color: partner ? 0x701f20 : 0x1c3142,
+    roughness: 0.31,
+    metalness: 0.45,
+    side: T.DoubleSide,
+  });
+  const piping = new T.MeshStandardMaterial({
+    color: 0xbf8038,
+    metalness: 0.44,
+    roughness: 0.31,
+    emissive: 0x281407,
+  });
+  for (const side of ["L", "R"] as const) {
+    const arm = rig.at("arm." + side),
+      sign = side === "L" ? 1 : -1;
+    const ring = (
+      x: number,
+      r: number,
+      w: number,
+      part: string,
+      mat: T.Material,
+    ) => {
+      const g = new T.CylinderGeometry(r, r * 0.986, w, 16, 1, true)
+        .rotateZ((-sign * Math.PI) / 2)
+        .scale(1, 1, 0.9)
+        .translate(sign * x, arm.y, arm.z);
+      rig.wear(rigid(g, rig.i(part + "." + side)), mat);
+    };
+    for (let k = 0; k < 4; k++) {
+      const x = 0.55 + k * 0.048,
+        rad = 0.099 - k * 0.006;
+      ring(x, rad, 0.049, "fore", plates);
+      ring(x + 0.018, rad + 0.002, 0.006, "fore", piping);
+    }
+    for (let k = 0; k < 3; k++) {
+      const x = 0.239 + k * 0.048,
+        rad = 0.13 + 0.004 * k;
+      ring(x, rad, 0.048, "arm", plates);
+      ring(x + 0.018, rad + 0.002, 0.007, "arm", piping);
+    }
+  }
+  for (const radius of [0.062, 0.272, 0.289, 0.309]) {
+    const y =
+      1.877 - 0.15 * Math.pow(radius / 0.31, 0.88) - (0.012 * radius) / 0.31;
+    rig.wear(
+      rigid(
+        new T.TorusGeometry(radius, 0.004, 4, 56)
+          .rotateX(Math.PI / 2)
+          .translate(0, y, 0.006),
+        head,
+      ),
+      radius === 0.289 ? plates : piping,
+    );
+  }
   const worn = rig.done(),
     drawn = worn.get(katana)!,
     held = worn.get(sheathed)!,
     leftHand = rig.rested(/^DEF-(f_|thumb).*L$/),
     rightHand = rig.rested(/^DEF-(f_|thumb).*R$/);
-  const travel = [kimono, hakama, obi, straw].flatMap((m) => worn.get(m)!);
+  const travel = [kimono, hakama, obi, straw, plates, piping].flatMap(
+    (m) => worn.get(m)!,
+  );
   const ritual = [silk, sash, midnight, halo, inlay].flatMap(
     (m) => worn.get(m)!,
   );

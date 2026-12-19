@@ -103,24 +103,39 @@ export function martialRig(root: T.Group, rig: Rig) {
     restore(rest);
     root.updateMatrixWorld(true);
     root.getWorldQuaternion(yaw);
+    // Turn the pelvis first. Distribute the residual bend in world axes
+    // so the spine does not fold around a single hinge at the belt.
+    const curl = T.MathUtils.clamp(p.lean * 0.34, -13, 14);
+    const belt = new T.Quaternion().setFromAxisAngle(up, p.twist * RAD * 0.28);
     want
       .copy(yaw)
+      .multiply(belt)
       .multiply(new T.Quaternion().setFromAxisAngle(axisZ, p.side * RAD))
-      .multiply(new T.Quaternion().setFromAxisAngle(axisX, p.lean * RAD))
+      .multiply(
+        new T.Quaternion().setFromAxisAngle(axisX, (p.lean - curl) * RAD),
+      )
       .multiply(ref.get("hips")!);
     orient("hips", want);
     // Split twist across the torso to preserve the clothes and spine.
     for (const n of ["spine1", "spine2", "spine3"]) {
       const b = joint(n);
       b.quaternion.multiply(
-        new T.Quaternion().setFromAxisAngle(up, (p.twist * RAD) / 3),
+        new T.Quaternion()
+          .setFromAxisAngle(up, p.twist * RAD * 0.24)
+          .multiply(
+            new T.Quaternion().setFromAxisAngle(axisX, (curl * RAD) / 3),
+          ),
       );
       b.updateWorldMatrix(false, true);
     }
     // The head counter-rotates relative to the torso. The clavicles follow
     // reaching hands, rather than leaving the shoulders fixed like hinges.
     joint("neck").quaternion.multiply(
-      new T.Quaternion().setFromAxisAngle(up, -p.twist * RAD * 0.36),
+      new T.Quaternion()
+        .setFromAxisAngle(up, -p.twist * RAD * 0.48)
+        .multiply(
+          new T.Quaternion().setFromAxisAngle(axisX, -curl * RAD * 0.82),
+        ),
     );
     joint("neck").updateWorldMatrix(false, true);
     for (const [s, a, f, lat, t, sh, sp] of [
@@ -130,10 +145,25 @@ export function martialRig(root: T.Group, rig: Rig) {
       const shoulder = joint("clav." + s);
       const reach = T.MathUtils.clamp((a - 30) / 85, 0, 1);
       const shift = new T.Quaternion().setFromAxisAngle(axisX, -reach * 0.13);
-      shoulder.quaternion.multiply(shift);
+      shoulder.quaternion
+        .multiply(shift)
+        .multiply(
+          new T.Quaternion().setFromAxisAngle(
+            up,
+            (s === "L" ? -1 : 1) * reach * 0.21,
+          ),
+        );
       shoulder.updateWorldMatrix(false, true);
       point("arm." + s, "fore." + s, a, lat);
       point("fore." + s, "hand." + s, f, lat * 0.28);
+      const wrist = joint("hand." + s);
+      wrist.quaternion.multiply(
+        new T.Quaternion().setFromAxisAngle(
+          axisX,
+          T.MathUtils.clamp((f - a) * RAD * 0.145, -0.24, 0.29),
+        ),
+      );
+      wrist.updateWorldMatrix(false, true);
       point("thigh." + s, "shin." + s, t, sp);
       point("shin." + s, "foot." + s, sh, sp * 0.28);
       // Sandals remain horizontal when planted. Airborne or downed poses
@@ -193,7 +223,7 @@ export function martialRig(root: T.Group, rig: Rig) {
     root.updateMatrixWorld(true);
     // Grounded foot IK: preserve segment lengths and correct the light
     // foot in low stances, without pulling elevated kicks or jumps down.
-    if (Math.abs(p.lean) < 52 && p.lift < 0.15) {
+    if (Math.abs(p.lean) < 60 && p.lift < 0.18) {
       for (const [s, t, sh] of [
         ["L", p.lt, p.ls],
         ["R", p.rt, p.rs],
@@ -207,15 +237,38 @@ export function martialRig(root: T.Group, rig: Rig) {
         const groundY = startY + p.lift,
           gap = sole - groundY;
         const weight =
+          (1 - T.MathUtils.smoothstep(Math.abs(p.lean), 42, 60)) *
+          (1 - T.MathUtils.smoothstep(p.lift, 0, 0.18)) *
           (1 - T.MathUtils.smoothstep(Math.abs(t), 47, 74)) *
           (1 - T.MathUtils.smoothstep(Math.abs(sh), 41, 65)) *
           (1 - T.MathUtils.smoothstep(gap, 0.14, 0.38));
         if (weight < 0.005) continue;
         const target = ankle.clone();
         target.y -= gap * weight;
+        // Planted feet resist forward slide. Release the rear heel on
+        // a pivot and keep both knee poles in front of the pelvis.
+        const plant =
+          weight * (1 - T.MathUtils.smoothstep(Math.abs(p.turn), 8, 52));
+        const drift =
+          T.MathUtils.clamp(p.forward, -0.21, 0.27) * (s === "R" ? 0.67 : 0.26);
+        const slide = new T.Vector3(
+          -p.lateral * 0.34,
+          0,
+          -drift,
+        ).applyQuaternion(yaw);
+        target.addScaledVector(slide, plant);
+        const pole = hip
+          .clone()
+          .add(
+            new T.Vector3(
+              (s === "L" ? 1 : -1) * p.spread * 0.92,
+              -0.14,
+              0.48,
+            ).applyQuaternion(yaw),
+          );
         const result = solveKnee(
           hip,
-          knee,
+          knee.clone().lerp(pole, weight),
           target,
           hip.distanceTo(knee),
           knee.distanceTo(ankle),

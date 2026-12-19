@@ -1,3 +1,6 @@
+import { cascade, grove } from "./cascade";
+import { sampleInk } from "./veil";
+import type { Atlas } from "./ascii";
 import * as T from "three";
 import { OVERLAY, grassStrokes, markKind } from "./ascii";
 import { mulberry } from "./garb";
@@ -28,7 +31,7 @@ export function framing(age: number, quiet: boolean) {
   };
 }
 
-function pool(low: boolean) {
+function pool(low: boolean, atlas: Atlas) {
   const reflection = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType });
   const mirror = new T.PerspectiveCamera();
   mirror.layers.set(MIRROR);
@@ -62,6 +65,8 @@ function pool(low: boolean) {
     g,
     new T.ShaderMaterial({
       uniforms: {
+        tAtlas: { value: atlas.texture },
+        uGrid: { value: atlas.grid },
         uProjection: proj,
         uMirror: { value: reflection.texture },
         uTime: time,
@@ -72,6 +77,8 @@ function pool(low: boolean) {
       vertexShader: `varying vec3 vWorld;
   void main(){vWorld=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
+  uniform sampler2D tAtlas;uniform vec2 uGrid;
+  ${sampleInk}
   uniform sampler2D uMirror;uniform mat4 uProjection;
   uniform float uTime,uPulse,uCastAge;uniform bool uInk;varying vec3 vWorld;
   float ring(vec2 p,float offset){
@@ -85,9 +92,15 @@ function pool(low: boolean) {
    float radius=length(p-vec2(.03,.18));
    float wake=radius-1.55*uCastAge;
    float front=step(0.,uCastAge)*(1.-smoothstep(1.,2.28,uCastAge))*exp(-4.6*abs(wake))*sin(wake*36.);
-   rip+=front;
+   vec2 foot=p-vec2(1.23,1.27);
+   float dist=length(foot);
+   float foam=exp(-dist*2.18);
+   float wakeFall=sin(34.*dist-5.2*uTime+1.7*sin(p.x*12.))*exp(-dist*1.34);
+   rip+=front+wakeFall;
    vec2 v=p;
-   if(uInk) v=(floor(p/vec2(.023,.033))+.5)*vec2(.023,.033);
+   float tier=clamp(log2(max(distance(cameraPosition,vWorld),.1)/3.6),-2.,3.);
+   vec2 tile=vec2(.021,.042)*exp2(floor(tier));
+
    float r=.54*sin(38.*v.y+2.9*v.x+uTime*1.2)+.39*sin(133.*v.y+9.*v.x-uTime*.83)+.23*cos(98.*v.y+uTime*.4);
    v.x+=r*.018+rip*.054;
    v.y+=sin(v.x*9.+uTime+v.y*16.)*.014+rip*.037;
@@ -101,12 +114,21 @@ function pool(low: boolean) {
    glint+=vec3(.6,.12,.08)*uPulse*pow(max(0.,wave),16.);
    glint+=vec3(.014,.16,.42)*pow(max(0.,front),2.);
    vec3 col=night+glint+reflected*vec3(.26,.37,.45);
+   vec3 ripples=vec3(.15,.31,.44)*(foam*(.74+.32*r)+max(wakeFall,.0)*.32);
+   float reflection=exp(-4.3*abs(foot.x-.28*foot.y+.055*r))*smoothstep(-.38,.47,foot.y);
+   ripples+=vec3(.12,.21,.27)*reflection*(.76+.51*r);
+   col+=ripples;
    if(uInk){
-     vec2 grid=fract(p/vec2(.023,.033))-.5;
-     float dotInk=1.-smoothstep(.21,.46,length(grid));
-     float crossInk=1.-smoothstep(.075,.17,min(abs(grid.x),abs(grid.y)));
-     float weight=dot(reflected,vec3(.24,.65,.11));
-     col=(night*.13+glint+mix(reflected, vec3(weight), .41)*.57)*mix(dotInk,crossInk,smoothstep(.04,.25,weight));
+     vec2 displaced=p+vec2(.0069*sin(p.y*13.+uTime),.027*sin(1.67*uTime+4.*dist)+rip*.0118+.0147*sin(4.*p.y+5.*p.x+uTime));
+     vec2 g=displaced/tile;
+     vec2 dx=dFdx(displaced)/tile,dy=dFdy(displaced)/tile;
+     float code=mod(floor(g.y)+floor(g.x*.25),4.);
+     float k=inkMark(tAtlas,uGrid,code<1.?12.:code<2.?28.:code<3.?93.:13.,g,dx,dy);
+     vec2 g2=g*.5;
+     float code2=mod(floor(g2.y)+floor(g2.x*.25),4.);
+     float k2=inkMark(tAtlas,uGrid,code2<1.?12.:code2<2.?28.:code2<3.?93.:13.,g2,dx*.5,dy*.5);
+     k=mix(k,k2,smoothstep(.32,.99,fract(tier)));
+     col=(night*.89+glint+ripples+reflected*vec3(.41,.52,.67))*(.56+1.93*k);
    }
    gl_FragColor=vec4(col,1.);
   }`,
@@ -155,10 +177,11 @@ export function telaga(
   kit: Map<string, T.Group>,
   tufts: T.InstancedMesh,
   wind: { value: number },
+  atlas: Atlas,
 ) {
   const rand = mulberry(712),
     root = new T.Group(),
-    water = pool(low);
+    water = pool(low, atlas);
   root.add(water.surface);
   const bed = new T.PlaneGeometry(50, 50, 68, 68).rotateX(-Math.PI / 2);
   const sand = new T.MeshStandardMaterial({
@@ -184,9 +207,10 @@ export function telaga(
   markKind(sand, "ground");
   const earth = new T.Mesh(bed, sand);
   earth.receiveShadow = true;
-  root.add(earth);
+  const falls = cascade(atlas, wind, low, sand);
+  root.add(earth, falls.root, grove(wind, low));
   const mat = tufts.material as T.MeshLambertMaterial;
-  const strokes = grassStrokes(wind);
+  const strokes = grassStrokes(wind, atlas);
   const n = low ? 1800 : 4800;
   const reeds = new T.InstancedMesh<T.BufferGeometry, T.Material>(
     tufts.geometry,
@@ -292,6 +316,7 @@ export function telaga(
     head: T.Vector3,
     age: number,
   ) {
+    falls.ink.value = ascii;
     water.castAge.value = age;
     light.position.set(-0.37, 1.85, 0.45);
     if (age >= 0 && pulse > 0) light.position.lerp(head, pulse);

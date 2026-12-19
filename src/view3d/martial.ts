@@ -1205,3 +1205,58 @@ export function sampleRoutine(
 export function crossedImpact(r: Routine, from: number, to: number) {
   return r.impacts.some((t) => from < t && to >= t);
 }
+
+/** Offset the kinetic chain in seconds, independently of animation length.
+ * Keep the original contact keys and footwork, including the throws. */
+export function performancePose(
+  r: Routine,
+  phase: number,
+): [MartialPose, MartialPose] {
+  const t = Math.min(1, Math.max(0, phase)),
+    raw = sampleRoutine(r, t);
+  const since = (f: number) => (t - f) * r.seconds;
+  const distance = Math.min(
+    since(0),
+    -since(1),
+    ...r.impacts.map((f) => Math.abs(since(f))),
+  );
+  if (distance < 1e-6) return raw;
+  const envelope = Math.sin(Math.PI * 0.5 * Math.min(1, distance / 0.132)) ** 2;
+  const lead = sampleRoutine(r, t + (envelope * 0.049) / r.seconds);
+  const trail = sampleRoutine(r, t - (envelope * 0.052) / r.seconds);
+  const changed = raw.map((a, i) => {
+    const b = { ...a },
+      standing = Math.max(0, 1 - Math.abs(a.lean) / 68);
+    const breath = Math.sin(t * 2 * Math.PI + i * 1.3) * standing * envelope;
+    b.twist = lead[i].twist;
+    b.lean += (lead[i].lean - a.lean) * 0.63 + breath * 1.7;
+    b.side += breath * 2.2;
+    b.la += (lead[i].la - a.la) * 0.35 + breath * 2;
+    b.ra += (lead[i].ra - a.ra) * 0.35 - breath * 2;
+    b.lf = trail[i].lf + breath * 3.3;
+    b.rf = trail[i].rf - breath * 2.6;
+    b.latL += breath * 0.056;
+    b.latR += breath * 0.036;
+    if (r.duel)
+      for (const key of r.impacts) {
+        const s = since(key),
+          load = Math.exp(-(((s + 0.155) / 0.092) ** 2)) * standing * envelope;
+        const rebound =
+          s <= 0 ? 0 : Math.sin(s * 17) * Math.exp(-s * 6) * envelope;
+        if (!i) {
+          b.lean -= 4 * load;
+          b.lt += 6 * load;
+          b.ls -= 5 * load;
+          b.rt += 4 * load;
+          b.rs -= 4 * load;
+          b.twist += 9 * rebound;
+        } else {
+          b.lean -= 14 * rebound;
+          b.side += 6 * rebound;
+          b.la += 11 * rebound;
+        }
+      }
+    return b;
+  });
+  return [changed[0], changed[1]];
+}

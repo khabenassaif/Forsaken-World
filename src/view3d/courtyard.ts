@@ -1,18 +1,12 @@
 import * as T from "three";
+import { COURT_SOLIDS } from "./arena";
 import { mulberry } from "./garb";
 import type { Textures } from "./props";
 
 // The duel occupies a distinctly readable stone court, with a walkable
 // perimeter and an approach to the torii. All masonry shares two batches.
 export const COURT = { x: 0, z: -0.6, radius: 3.15 };
-export const COURT_SOLIDS: [number, number, number][] = [
-  [-3.75, -0.6, 0.52],
-  [3.75, -0.6, 0.52],
-  [-3.4, -3.4, 0.44],
-  [3.4, -3.4, 0.44],
-  [-4.65, 2.4, 0.42],
-  [4.65, 2.4, 0.42],
-];
+export { COURT_SOLIDS };
 export function courtyard(
   height: (x: number, z: number) => number,
   tex: Textures,

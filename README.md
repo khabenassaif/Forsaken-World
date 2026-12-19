@@ -8,6 +8,91 @@ dicat sendiri oleh kode — tidak ada aset gambar yang wajib ada.
 
 Game bisa dimainkan dari awal sampai tamat: lembah, lalu benteng.
 
+## Hujan Bara · Duel di Gerbang Roh
+
+Hujan Bara adalah tantangan satu arena terpisah dari kampanye Glyph. Ronin
+menghadapi tiga Yūrei. Cakaran pertama memberi waktu 0,75 detik untuk bereaksi.
+Roh kedua membuka dengan sapuan berjangkauan lebih jauh. Roh terakhir
+menyelingi sapuan dengan cakar cepat. Berlindung di belakang pilar bisa memutus
+serangan. Musuh akan mengitari penghalang untuk mengejar Ronin.
+
+Jalankan `npm ci`, `npm run build` dan `node showcase-offline.mjs --storm`.
+Buka `dist/Forsaken-World-Hujan-Bara-Interaktif.html` di browser dengan WebGL 2. Semua
+model, tekstur, font, lisensi dan suara tersedia offline. Efek suara dibuat
+dengan Web Audio sesudah tombol mulai ditekan. Perangkat sentuh memakai
+kualitas ringan secara otomatis. Tambahkan `?q=low` di desktop atau `?q=high`
+di ponsel untuk memilih kualitas secara manual.
+
+### ASCII di Hujan Bara
+
+Untuk langsung membuka menu dalam mode ASCII, jalankan
+`node showcase-offline.mjs --storm --ascii` sesudah build. Buka
+`dist/Forsaken-World-Hujan-Bara-ASCII.html`. Mulai duel, tekan **P** untuk
+menemukan air terjun di Telaga Gema, lalu seret kamera untuk melihat
+pantulan dan bebatuan dari sudut lain. **T** mengganti tampilan tanpa
+mengulang duel. **P** mengembalikanmu ke arena.
+
+Pakaian Ronin, lawan latihan, dan Yūrei memakai koordinat awal model.
+Saat sendi bergerak, tiap segitiga membawa pola kainnya. Untuk gerbang,
+pepohonan, dan batu, shader memproyeksikan glyph pada bidang yang mengikuti
+normal permukaan. Dua ukuran kisi dibaurkan ketika jarak berubah. Air,
+percikan, kabut, dan rumput memakai atlas IBM Plex Mono yang sama.
+
+Mode kualitas tinggi memakai bayangan bulan dinamis, oklusi ambien dari
+buffer kedalaman, dan delapan sampel kabut sepanjang setiap sinar kamera.
+Mode ringan menggunakan empat sampel, mengurangi partikel, serta menonaktifkan
+bayangan dinamis dan bloom. Perangkat sentuh memakai mode ringan secara bawaan.
+
+Untuk merekam frame pengujian, jalankan
+`python scripts/smoke-ascii.py --chromium /path/to/chromium --captures /tmp/forsaken`
+dengan Playwright Python. Skrip memutus akses jaringan, mengganti mode,
+mengecek posisi dan waktu simulasi, serta menyimpan gambar arena, telaga,
+dan sanggar pada kamera yang dapat diulang.
+
+| Kontrol | Aksi |
+| --- | --- |
+| WASD atau panah, Shift | Bergerak, berlari |
+| J atau klik kiri | Menebas |
+| K | Jurus pilihan dari sanggar. Jurus awal adalah nomor 15 |
+| Q atau klik kanan | Tahan untuk bertahan. Mulai dalam 0,22 detik sebelum kontak untuk menangkis dan membalas dengan kekuatan ganda dalam 1,5 detik |
+| Spasi | Berguling |
+| E | Saat Gema penuh, serang dua kali dari jarak maksimal lima meter tanpa penghalang |
+| B | Tahan untuk membuka roda aura. Arahkan kursor atau gunakan panah. Lepas B untuk memilih atau tekan Esc untuk membatalkan |
+| 1, 2, 3, 4, 0 | Pilih Api, Petir, Es, Cahaya atau Roh |
+| T, M, P | Ganti 3D dan ASCII, buka sanggar, kunjungi telaga |
+| Esc, R, V, H | Jeda duel, mulai ulang, ubah kamera, sembunyikan panel |
+
+Di menu awal, arahkan kursor ke ikon aura untuk melihat efeknya pada Ronin.
+Klik atau ketuk untuk menetapkan pilihan. Aura mengubah tampilan dan efek
+pedang. Besar serangan tetap sama. Saat roda aura terbuka, waktu duel berhenti.
+Di Sanggar Roh, pilih waktu di baris **Momen kontak** untuk melihat pose saat
+serangan mengenai lawan, lalu tekan **Putar** untuk melanjutkan gerakan.
+
+Di layar sentuh, geser sisi kiri untuk bergerak. Ketuk sisi kanan untuk
+menebas. Gunakan tombol Tahan, Hindar dan Jurus untuk aksi lainnya.
+
+Gerakan bela diri memakai 30 rangkaian pose. Pinggul dan bahu mendahului
+pergelangan, sedangkan kaki yang menapak menggunakan IK dua ruas. Waktu kontak
+dipertahankan dari sketsa dan daftar gerakan. Animasi ini dibuat secara
+prosedural. Rekaman video tidak dipakai sebagai motion capture.
+
+### Navigasi dan pemeriksaan
+
+Sudut poligon Recast sudah disimpan di `src/view3d/arenaNav.ts`. Untuk membuat
+ulang sesudah mengubah `src/view3d/arena.ts`, gunakan g++ dan jalankan
+`bash scripts/bake-navigation.sh /path/to/recastnavigation` dari root proyek.
+Versi sumber Recast yang dipakai adalah `9f4ce64458dfae86e1239c525ddc219c4e9e06f1`.
+Saat bermain, pencarian jalur menggunakan Dijkstra dan uji garis pandang
+terhadap bentuk penghalang. Browser tidak perlu memuat pustaka native.
+
+Jalankan `npm run check`, `npm test` dan sesudah membuat HTML offline,
+`python scripts/smoke-storm.py --chromium /path/to/chromium` dengan Playwright
+Python. Uji ini memainkan tiga gelombang, berpindah mode, memakai Gema, lalu
+memeriksa kondisi kemenangan dan mulai ulang. Jalankan juga
+`python scripts/smoke-storm-ui.py --chromium /path/to/chromium` untuk
+menguji pilihan aura, pembatalan, jeda, dan penempatan tombol pada delapan
+ukuran layar dengan input desktop dan sentuh.
+
 ## Telaga Gema dan Gerbang Roh
 
 ![Lintasan roh di telaga dalam mode 3D dan ASCII](artifacts/lepas-roh.webp)

@@ -1,3 +1,18 @@
+import { rainInk } from "./cascade";
+import {
+  sampleInk,
+  baselinePitch,
+  bindWeave,
+  follow,
+  turnToward,
+} from "./veil";
+import { stormHud } from "./stormHud";
+import { signs } from "./stormIcons";
+import { stormMenu } from "./stormMenu";
+import { stormSound } from "./stormSound";
+import { monsoon, rainStone, sashRibbon } from "./monsoon";
+import { waypoint, clearPath, solids } from "./navigation";
+import { pattern } from "./duel";
 import { releasePose, tourCue, spiritFlight } from "./spiritFlight";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -27,14 +42,7 @@ import {
   shrineLights,
   silverGrass,
 } from "./approach";
-import {
-  AMBIENT,
-  FIREFLIES,
-  SPIRITS,
-  letterSize,
-  particles,
-  pulse,
-} from "./glyphFx";
+import { AMBIENT, FIREFLIES, SPIRITS, particles, pulse } from "./glyphFx";
 import { mulberry } from "./garb";
 import { ishidoro, torii } from "./props";
 import { supports3d } from "./support";
@@ -43,7 +51,13 @@ import { echoes } from "./echoes";
 import { telaga, MIRROR, framing } from "./telaga";
 import { elementFx, elementOf, elements } from "./elementFx";
 import { controls } from "./controls";
-import { routines, routineById, sampleRoutine, crossedImpact } from "./martial";
+import {
+  routines,
+  routineById,
+  sampleRoutine,
+  performancePose,
+  crossedImpact,
+} from "./martial";
 import { martialControls } from "./martialControls";
 import { textures } from "./textures";
 import { courtyard, COURT_SOLIDS } from "./courtyard";
@@ -57,7 +71,11 @@ import { pose as martialPose } from "./martial";
  */
 const q = new URLSearchParams(location.search);
 // ?q=low: no bloom, no shadows, sparse grass (PRD v3 budget for weak GPUs).
-const LOW = q.get("q") === "low";
+const storm =
+  (q.get("place") ?? document.documentElement.dataset.place) === "storm";
+const LOW =
+  q.get("q") === "low" ||
+  (storm && !q.has("q") && matchMedia("(pointer:coarse)").matches);
 const LOOP = 9;
 // Ronin swing: 3.4 s into the loop; the blade meets the spirit at HIT.
 const SWING = 3.4,
@@ -240,11 +258,15 @@ function bake(group: T.Group) {
 }
 
 async function build() {
+  const sound = storm ? stormSound() : null;
+  let surface: ReturnType<typeof stormHud> | undefined;
+  let menu: ReturnType<typeof stormMenu> | undefined,
+    introT = 0;
   const renderer = new T.WebGLRenderer({
     antialias: false,
     powerPreference: "high-performance",
   });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, storm && LOW ? 1 : 1.5));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !LOW;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -759,7 +781,12 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
 
   scene.add(lamp.group);
   lamp.group.position.set(3.62, height(3.62, 1.1) - 0.02, 1.1);
-  scene.add(courtyard(height, tex));
+  const court = courtyard(height, tex);
+  scene.add(court);
+  const otherFeet = { value: new T.Vector3() };
+  const rain = storm ? monsoon(height, uWind, bake, LOW) : null;
+  const tails = storm ? sashRibbon() : null;
+  if (rain && tails) scene.add(rain.root, tails.root);
 
   // ---- maple leaves: a carpet on the ground and a few falling
   const leafShape = new T.Shape();
@@ -820,6 +847,8 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
   scene.add(falling);
 
   // ---- mist: three drifting sheets and soft banks between the trees
+  const atlas = await atlasP;
+  const mistInk = { value: false };
   const mistMat = (alpha: number, scale: number) =>
     new T.ShaderMaterial({
       transparent: true,
@@ -834,10 +863,15 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
         uTime: { value: 0 },
         uColour: { value: new T.Color(0x7586b0) },
         uAlpha: { value: alpha },
+        uInk: mistInk,
+        tAtlas: { value: atlas.texture },
+        uGrid: { value: atlas.grid },
         uScale: { value: scale },
       },
       vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `uniform float uTime; uniform vec3 uColour; uniform float uAlpha; uniform float uScale; varying vec2 vUv; varying vec3 vW;
+      fragmentShader: `uniform bool uInk;uniform sampler2D tAtlas;uniform vec2 uGrid;
+${sampleInk}
+uniform float uTime; uniform vec3 uColour; uniform float uAlpha; uniform float uScale; varying vec2 vUv; varying vec3 vW;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<4;i++){ s+=a*n(p); p*=2.03; a*=0.5; } return s; }
@@ -846,6 +880,12 @@ void main(){
  float m = fbm(p + vec2(uTime * 0.05, uTime * 0.018)) * fbm(p * 0.6 - vec2(uTime * 0.03, 0.0) + 4.0);
  float edge = 1.0 - smoothstep(0.2, 0.5, length(vUv - 0.5));
   float a = smoothstep(0.2, 0.55, m) * edge * uAlpha;
+ if(uInk){
+   vec2 g=(vW.xz+vec2(.05,.018)*uTime/uScale)/vec2(.079,.154);
+   float k=mod(floor(g.x)+floor(g.y)*3.,7.);
+   float grain=inkMark(tAtlas,uGrid,k<3.?13.:k<5.?93.:12.,g,dFdx(g),dFdy(g));
+   a*=.74+1.9*grain;
+ }
  gl_FragColor = vec4(uColour, a);
 }`,
     });
@@ -865,7 +905,9 @@ void main(){
   }
 
   // ---- motes: fireflies, spirit sparks, lantern embers
-  const atlas = await atlasP;
+
+  const drops = rain ? rainInk(atlas, uWind, LOW) : null;
+  if (drops) scene.add(drops);
   const fx = particles(atlas, FALL),
     motes = fx.points;
   const liveContact = new T.Vector3();
@@ -932,7 +974,7 @@ void main(){
   // ---- claw warning on the ground (A-6): a sector in front of the spirit
   // that fills while she winds up; the same in both modes, never lettered.
   const WARN_R = 1.7,
-    WARN_HALF = 0.87;
+    WARN_HALF = Math.PI / 3;
   const warnMat = new T.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -983,6 +1025,14 @@ void main(){
 
   // ---- figures
   const [ronin, yurei, partner] = await actorsP;
+  if (rain)
+    rainStone(
+      (court.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>)
+        .material,
+      uWind,
+      ronin.root.position,
+      otherFeet,
+    );
   // Local contact shade remains under the sandals when the moon shadow
   // is off. Both receivers have world-space geometry and identity transforms.
   for (const mat of [lane.material, groundMat]) {
@@ -1068,9 +1118,10 @@ void main(){
       tDiffuse: { value: null },
       uTime: { value: 0 },
       uTear: { value: 0 },
+      uInk: { value: false },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime,uTear; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform bool uInk;uniform float uTime,uTear; varying vec2 vUv;
 void main(){
  vec2 uv=vUv;
  if(uTear>0.){
@@ -1080,10 +1131,14 @@ void main(){
  vec4 c = texture2D(tDiffuse, uv);
  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
  c.rgb = mix(c.rgb * vec3(0.9, 0.97, 1.12), c.rgb * vec3(1.08, 1.0, 0.9), smoothstep(0.04, 0.7, l));
+ if (uInk){
+   vec3 split=mix(vec3(.85,1.09,1.03),vec3(1.11,1.01,.89),smoothstep(.045,.41,l));
+   c.rgb=max(vec3(.001,.0015,.003),c.rgb*split-vec3(.003,.004,.005));
+ }
  vec2 d = vUv - 0.5; d.x *= 1.3;
  c.rgb *= mix(0.5, 1.0, 1.0 - smoothstep(0.22, 0.82, length(d)));
  float g = fract(sin(dot(floor(vUv * vec2(1280.0, 720.0)) + uTime * 61.0, vec2(12.9898, 78.233))) * 43758.5453);
- c.rgb += (g - 0.5) * 0.002;
+ if(!uInk)c.rgb += (g - 0.5) * 0.002;
  gl_FragColor = c;
 }`,
   });
@@ -1092,14 +1147,20 @@ void main(){
   composer.addPass(new OutputPass());
 
   // ---- Mode ASCII (Tahap 1B): the same scene, lettered. What must stay
-  // smooth sits on the OVERLAY layer: the spirit, glow, strokes, marks.
+  // independent of the depth pass sits on OVERLAY, including the spectral shell.
   scene.traverse((o) => {
     if ((o as T.Light).isLight) o.layers.enableAll();
   });
   yurei.root.traverse((o) => {
     if ((o as T.Mesh).isMesh) o.layers.set(OVERLAY);
   });
-  markFigure(ronin.root);
+  const weave = bindWeave(atlas, viewPass.letters.uniforms.uCell);
+  for (const actor of [ronin, partner, yurei]) {
+    weave.attach(actor.root);
+    markFigure(actor.root);
+  }
+  viewPass.letters.uniforms.uFast.value = LOW;
+
   // Each material kind gets its own letters in Mode ASCII.
   const kindOf = (name: string): Kind | undefined =>
     name === "Ridge"
@@ -1128,7 +1189,7 @@ void main(){
       o.layers.set(OVERLAY);
   });
   // Wind clock for the ASCII grass and leaf strokes (set in ambient).
-  const strokes = grassStrokes(uWind),
+  const strokes = grassStrokes(uWind, atlas),
     grassMats = grass.map((g) => g.material),
     // Leaf cards: letters on the overlay; the layer-0 card turns invisible
     // but still casts its leaf-shaped shadow.
@@ -1156,7 +1217,9 @@ void main(){
     fogBase = fogColour.clone();
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const fitLetters = () => {
-    const h = letterSize(innerWidth, innerHeight, LOW);
+    const h =
+      baselinePitch(renderer.domElement.height, renderer.getPixelRatio(), LOW) *
+      0.82;
     viewPass.letters.uniforms.uCell.value = h;
     for (const twin of leafTwins) twin.material.uniforms.uCell.value = h * 0.93;
     motes.material.uniforms.uHeight.value = innerHeight;
@@ -1166,6 +1229,17 @@ void main(){
     syncMode = () => {};
   const setMode = (on: boolean) => {
     ascii = viewPass.ascii = on;
+    if (drops && rain) {
+      drops.visible = on && !reduced.matches;
+      rain.drizzle.visible = !on && !reduced.matches;
+    }
+    mistInk.value = weave.enabled.value = on;
+    grade.uniforms.uInk.value = on;
+    yurei.root.traverse((o) => {
+      const m = o as T.Mesh;
+      if (m.isMesh && ![m.material].flat().some((a) => a.transparent))
+        o.layers.set(on ? 0 : OVERLAY);
+    });
     fx.mode(on);
     falling.visible = !on && !reduced.matches;
     grass.forEach((g, i) => (g.material = on ? strokes : grassMats[i]));
@@ -1199,13 +1273,13 @@ void main(){
       continue;
     shrine.add(obj);
   }
-  const pond = telaga(LOW, tex, kit, grass[0], uWind),
+  const pond = telaga(LOW, tex, kit, grass[0], uWind, atlas),
     spirit = aura(LOW, atlas),
     shades = echoes(LOW, atlas);
   // Capture the natural reed material before ASCII swaps the grass shader.
   setMode((q.get("mode") ?? document.documentElement.dataset.view) === "ascii");
   scene.add(shrine, pond.root, spirit.root, shades.root, partner.root);
-  markFigure(partner.root);
+
   partner.root.visible = false;
   partner.training!(true);
   partner.stance!(0);
@@ -1249,9 +1323,14 @@ void main(){
     dojoTime = 0,
     dojoPaused = false,
     dojoSlow = false,
-    chosen = 28,
-    activeTechnique = 28,
+    chosen = storm ? 15 : 28,
+    activeTechnique = storm ? 15 : 28,
     resumeLake = false,
+    orbitYaw = 0.14,
+    orbitPitch = 0,
+    orbitScale = 1,
+    matYaw = 0,
+    matGap = 0,
     dojoYaw = 0,
     dojoGap = 0;
   let dojoSync = () => {};
@@ -1354,9 +1433,15 @@ void main(){
       reduced.matches ? -1 : release,
     );
     focus(0, 0);
-    const r = (cam.distance + action.pull * 1.4) * magnify,
-      azimuth = angle + orbit - action.pull * 0.11,
-      tilt = cam.pitch + elevation + action.pull * 0.065;
+    const easeOrbit = live && !reduced.matches;
+    orbitYaw = easeOrbit ? follow(orbitYaw, angle, frameGap) : angle;
+    orbitPitch = easeOrbit
+      ? follow(orbitPitch, elevation, frameGap)
+      : elevation;
+    orbitScale = easeOrbit ? follow(orbitScale, magnify, frameGap) : magnify;
+    const r = (cam.distance + action.pull * 1.4) * orbitScale,
+      azimuth = orbitYaw + orbit - action.pull * 0.11,
+      tilt = cam.pitch + orbitPitch + action.pull * 0.065;
     cam.targetZ -= action.pull * 1.07;
     cam.lift += action.pull * 0.15;
     camera.position.set(
@@ -1473,6 +1558,26 @@ void main(){
     const age = t - burstAt;
     const spread = reduced.matches ? 0 : pulse(age);
     uWind.value = reduced.matches ? 0 : t;
+    if (rain) {
+      const [hips, spine] = ronin.jointPoints!(["hips", "spine1"]);
+      tails!.update(
+        uWind.value,
+        hips,
+        spine,
+        ronin.root.rotation.y,
+        dojoPaused || reduced.matches,
+      );
+      rain.drizzle.visible = !ascii && !reduced.matches;
+      if (drops) drops.visible = ascii && !reduced.matches;
+      otherFeet.value.copy(
+        partner.root.visible ? partner.root.position : yurei.root.position,
+      );
+      if (
+        (dojo && !partner.root.visible) ||
+        (!dojo && live && F.mode === "gone")
+      )
+        otherFeet.value.set(100, 0, 100);
+    }
     falling.visible = !ascii && !reduced.matches;
     // Falling leaves: each drifts from the canopy on its own period.
     for (let k = 0; !reduced.matches && k < FALL; k++) {
@@ -1537,8 +1642,8 @@ void main(){
       fx.colour.setXYZ(k, r, g, bl);
     }
     fx.update(t, age, contact, reduced.matches);
-    for (const m of mists) m.uniforms.uTime.value = t;
-    haze.uniforms.uTime.value = t;
+    for (const m of mists) m.uniforms.uTime.value = uWind.value;
+    haze.uniforms.uTime.value = uWind.value;
     (sky.material as T.ShaderMaterial).uniforms.uTime.value = t;
     grade.uniforms.uTime.value = t;
     lamp.light.intensity =
@@ -1731,6 +1836,7 @@ void main(){
       renderer.domElement.setPointerCapture(e.pointerId);
       drag = [e.clientX, e.clientY];
     } else if (e.pointerType === "touch" && e.clientX < innerWidth * 0.52) {
+      surface?.joystick(e.clientX, e.clientY);
       stick = { x: e.clientX, y: e.clientY, id: e.pointerId };
       renderer.domElement.setPointerCapture(e.pointerId);
     } else if (e.button === 2) held.guard = true;
@@ -1745,6 +1851,7 @@ void main(){
     drag = null;
     if (e.button === 2) held.guard = false;
     if (stick?.id === e.pointerId) {
+      surface?.joystick();
       stick = null;
       held.up = held.down = held.right = held.left = held.run = false;
     }
@@ -1753,6 +1860,7 @@ void main(){
   addEventListener("pointercancel", release);
   function clearInput() {
     drag = null;
+    surface?.joystick();
     stick = null;
     queued = queuedRoll = queuedTechnique = false;
     for (const k of Object.keys(held) as (keyof Input)[]) held[k] = false;
@@ -1762,6 +1870,7 @@ void main(){
     if (stick?.id === e.pointerId) {
       const dx = e.clientX - stick.x,
         dy = e.clientY - stick.y;
+      surface?.joystick(stick.x, stick.y, dx, dy);
       held.up = dy < -13;
       held.down = dy > 13;
       held.left = dx < -13;
@@ -1822,6 +1931,8 @@ void main(){
     deathT: 0,
     vitals: resetVitals(),
     wins: 0,
+    focus: 0,
+    counter: 0,
     feedback: "",
     feedbackUntil: 0,
   };
@@ -1838,6 +1949,7 @@ void main(){
     fadeT: 1,
     spawn: 0,
     round: 1,
+    attacks: 0,
   };
   const ring = Array.from({ length: TRAIL }, () => ({
     tip: new T.Vector3(),
@@ -1849,7 +1961,8 @@ void main(){
     camOff = CHASE.clone(),
     camWide = new T.Vector3(),
     WIDE = new T.Vector3(4.2, 3.95, 10.5);
-  let camClock = 0,
+  let lastAspect = camera.aspect,
+    camClock = 0,
     frameGap = 1 / 60;
   let hudSync = () => {},
     hurtAt = -9;
@@ -1860,12 +1973,6 @@ void main(){
     lastFoe: Parts = [];
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   // The clearing, the lantern and the gate's pillars are solid.
-  const solids: [number, number, number][] = [
-    [3.62, 1.1, 0.55],
-    ...COURT_SOLIDS,
-    [-2.25, -5.6, 0.45],
-    [2.25, -5.6, 0.45],
-  ];
   const keepOut = (o: { x: number; z: number }, r: number) => {
     const d = Math.hypot(o.x, o.z + 1.5);
     if (d > 8.5) {
@@ -1883,10 +1990,18 @@ void main(){
       }
     }
   };
+  const cleared = () => storm && P.wins >= 3;
+  const attackPattern = () =>
+    pattern(storm ? F.round : 1, Math.max(0, F.attacks - 1));
+  const scratchTime = () => (F.modeT * 0.75) / attackPattern().windup;
   const foeMode = (m: string) => {
     F.from = lastFoe;
     F.fadeT = 0;
     F.mode = m;
+    if (m === "scratch") {
+      F.attacks++;
+      sound?.play("threat");
+    }
     F.modeT = 0;
   };
   const feedback = (message: string) => {
@@ -1910,6 +2025,8 @@ void main(){
       deathT: 0,
       vitals: resetVitals(),
       wins: 0,
+      focus: 0,
+      counter: 0,
     });
     Object.assign(F, {
       x: 0.15,
@@ -1917,12 +2034,42 @@ void main(){
       face: 0,
       hits: 0,
       round: 1,
+      attacks: 0,
       spawn: clock,
     });
     foeMode("walk");
     clearInput();
+    stopUntil = hitAt = hurtAt = arenaEcho = F.flashAt = -99;
+    camClock = 0;
+    P.combat = 0;
+    P.idleT = P.walkT = P.jogT = 0;
+    F.clipT = 0;
+    F.fadeT = 1;
+    for (const joint of ring) joint.fade = 0;
     feedback("Duel dimulai");
     poseArena(false);
+  };
+  const hitSpirit = (damage: number, impact: number, echo = false) => {
+    if (F.hits >= 3 || F.mode === "gone") return;
+    sound?.play(echo ? "echo" : "hit");
+    const counter = storm && clock < P.counter && !echo;
+    if (!counter && !echo)
+      surface?.flash(
+        F.hits === 2
+          ? "Serangan penentu"
+          : P.martialT >= 0
+            ? "Jurus kena"
+            : "Tebasan kena",
+        "aura",
+      );
+    F.hits = Math.min(3, F.hits + damage + Number(counter));
+    if (!echo) P.focus = Math.min(100, P.focus + 34);
+    P.counter = 0;
+    if (counter) feedback("Serangan balik ×2");
+    F.flashAt = hitAt = clock;
+    liveContact.set(F.x, height(F.x, F.z) + impact, F.z);
+    stopUntil = clock + 0.075;
+    foeMode("hit");
   };
   const step = (dt: number) => {
     clock += dt;
@@ -1930,6 +2077,15 @@ void main(){
       da = dt * slow;
     if (P.vitals.hp <= 0) {
       P.deathT += da;
+      poseArena(false);
+      return;
+    }
+    if (cleared()) {
+      F.modeT += da;
+      P.idleT += da;
+      P.guardWeight = P.speed = 0;
+      P.martialT = P.rollT = P.cutT = -1;
+      P.combat *= 0.94;
       poseArena(false);
       return;
     }
@@ -1946,6 +2102,7 @@ void main(){
       (+(free && held.guard) - P.guardWeight) * Math.min(1, da * 13);
     const guarding = free && held.guard;
     if (queuedRoll && free && spend(P.vitals, 22)) {
+      sound?.play("roll");
       P.rollT = 0;
       if (dir.lengthSq() > 0.01) P.face = Math.atan2(dir.x, dir.z);
       queuedRoll = false;
@@ -1980,6 +2137,7 @@ void main(){
       P.martialT < 0 &&
       spend(P.vitals, 15)
     ) {
+      sound?.play("blade");
       P.cutT = 0;
       P.struck = false;
       queued = false;
@@ -2022,15 +2180,12 @@ void main(){
         if (
           F.mode !== "gone" &&
           d < 1.55 &&
+          clearPath(P, F, 0.06) &&
           (Math.sin(P.martialFace) * dx + Math.cos(P.martialFace) * dz) /
             (d || 1) >
             0.3
         ) {
-          F.hits = Math.min(3, F.hits + 1);
-          F.flashAt = hitAt = clock;
-          liveContact.set(F.x, height(F.x, F.z) + 1.14, F.z);
-          stopUntil = clock + 0.045;
-          foeMode("hit");
+          hitSpirit(1, 1.14);
         }
       }
       if (to >= 1) P.martialT = -1;
@@ -2047,12 +2202,13 @@ void main(){
           dz = F.z - P.z,
           d = Math.hypot(dx, dz),
           ahead = (Math.sin(P.face) * dx + Math.cos(P.face) * dz) / (d || 1);
-        if (F.mode !== "gone" && d < 2.0 && ahead > 0.45) {
-          F.hits = Math.min(3, F.hits + 1);
-          F.flashAt = hitAt = clock;
-          liveContact.set(F.x, height(F.x, F.z) + 1.16, F.z);
-          stopUntil = clock + 0.07;
-          foeMode("hit");
+        if (
+          F.mode !== "gone" &&
+          d < 2.0 &&
+          clearPath(P, F, 0.06) &&
+          ahead > 0.45
+        ) {
+          hitSpirit(1, 1.16);
         }
       }
       if (P.cutT > attackLen + 0.1) P.cutT = -1;
@@ -2097,30 +2253,38 @@ void main(){
     F.fadeT += da;
     F.clipT += da;
     const toP = Math.hypot(P.x - F.x, P.z - F.z);
+    const target = F.mode === "walk" ? waypoint(F, P) : P;
+    const attack = attackPattern();
     if (
-      F.mode !== "hit" &&
-      F.mode !== "gone" &&
-      (F.mode !== "scratch" || F.modeT < 0.34)
-    )
+      F.mode === "walk" ||
+      F.mode === "idle" ||
+      (F.mode === "scratch" && scratchTime() < 0.34)
+    ) {
       F.face +=
-        wrap(Math.atan2(P.x - F.x, P.z - F.z) - F.face) * Math.min(1, da * 3);
+        wrap(Math.atan2(target.x - F.x, target.z - F.z) - F.face) *
+        Math.min(1, da * 7);
+    }
     if (F.mode === "walk") {
-      if (toP > 1.3) {
-        F.x +=
-          Math.sin(F.face) * (0.95 + Math.min(0.65, (F.round - 1) * 0.12)) * da;
-        F.z +=
-          Math.cos(F.face) * (0.95 + Math.min(0.65, (F.round - 1) * 0.12)) * da;
+      const next = pattern(storm ? F.round : 1, F.attacks);
+      if (toP > next.range - 0.4 || !clearPath(F, P, 0.08)) {
+        const d = Math.hypot(target.x - F.x, target.z - F.z);
+        const speed =
+          0.95 + Math.min(0.7, (F.round - 1) * (storm ? 0.31 : 0.12));
+        const f = Math.min(1, (speed * da) / Math.max(0.001, d));
+        F.x += (target.x - F.x) * f;
+        F.z += (target.z - F.z) * f;
       } else foeMode("scratch");
-    } else if (F.mode === "scratch" && F.modeT > 1.8) foeMode("idle");
+    } else if (F.mode === "scratch" && scratchTime() > 1.8) foeMode("idle");
     else if (
       F.mode === "scratch" &&
-      F.modeT - da < 0.75 &&
-      F.modeT >= 0.75 &&
-      toP < 1.7 &&
+      F.modeT - da < attack.windup &&
+      F.modeT >= attack.windup &&
+      toP < attack.range &&
+      clearPath(F, P, 0.06) &&
       P.hitT < 0 &&
       (Math.sin(F.face) * (P.x - F.x) + Math.cos(F.face) * (P.z - F.z)) /
         (toP || 1) >
-        0.5
+        attack.cosine
     ) {
       const faceOK =
         Math.cos(wrap(Math.atan2(F.x - P.x, F.z - P.z) - P.face)) > 0.35;
@@ -2132,7 +2296,10 @@ void main(){
         P.rollT >= 0.05 && P.rollT < rollLen * 0.83,
       );
       if (result === "parry") {
-        feedback("Tangkisan tepat!");
+        sound?.play("parry");
+        P.counter = clock + 1.5;
+        P.focus = Math.min(100, P.focus + 50);
+        feedback(storm ? "Tangkis! Balas sekarang" : "Tangkisan tepat!");
         foeMode("hit");
         stopUntil = clock + 0.09;
         F.flashAt = hitAt = clock;
@@ -2143,19 +2310,24 @@ void main(){
       } else if (result === "dodge") feedback("Terhindar");
       else {
         P.cutT = P.rollT = P.martialT = -1;
+        sound?.play("wound");
         P.hitT = 0;
         P.face = Math.atan2(F.x - P.x, F.z - P.z);
         hurtAt = clock;
         feedback(P.vitals.hp <= 0 ? "Ronin tumbang" : "Terkena serangan");
       }
-    } else if (F.mode === "idle" && F.modeT > 0.9)
-      foeMode(toP > 1.3 ? "walk" : "scratch");
+    } else if (
+      F.mode === "idle" &&
+      F.modeT > (storm ? 0.95 - F.round * 0.15 : 0.9)
+    )
+      foeMode("walk");
     else if (F.mode === "hit") {
       const push = 2.2 * Math.exp(-F.modeT * 5);
       F.x -= Math.sin(F.face) * push * da;
       F.z -= Math.cos(F.face) * push * da;
       if (F.hits >= 3 && F.modeT > 0.83) {
         P.wins++;
+        if (cleared()) sound?.play("win");
         feedback("Roh terusir");
         foeMode("gone");
       } else if (F.modeT > 0.83 + UP) foeMode("idle");
@@ -2168,6 +2340,7 @@ void main(){
         hits: 0,
         spawn: clock,
         round: F.round + 1,
+        attacks: 0,
       });
       feedback("Gelombang " + F.round);
       foeMode("walk");
@@ -2233,7 +2406,18 @@ void main(){
       height(P.x, P.z) + (Math.hypot(P.x, P.z + 0.6) < 3.15 ? 0.04 : 0),
       P.z,
     );
-    ronin.root.rotation.y = P.face;
+    // Ease only the rendered idle/walk turn. All attacks, guards and
+    // contact tests keep their simulated headings and exact active frames.
+    const cruising =
+      advance &&
+      P.martialT < 0 &&
+      P.rollT < 0 &&
+      P.cutT < 0 &&
+      P.hitT < 0 &&
+      P.guardWeight < 0.01;
+    ronin.root.rotation.y = cruising
+      ? turnToward(ronin.root.rotation.y, P.face, 1 / 60)
+      : P.face;
     ronin.stance!(
       P.martialT >= 0 || P.rollT >= 0 || P.guardWeight > 0.35 ? 0 : P.combat,
     );
@@ -2256,7 +2440,7 @@ void main(){
     ronin.pose(parts);
     if (P.martialT >= 0) {
       const r = routineById(P.martialId),
-        a = sampleRoutine(r, P.martialT / r.seconds)[0];
+        a = performancePose(r, P.martialT / r.seconds)[0];
       ronin.root.rotation.y = P.martialFace + (a.turn * Math.PI) / 180;
       const blend = Math.min(
         smooth(0, 0.17, P.martialT),
@@ -2299,7 +2483,7 @@ void main(){
       F.mode === "walk"
         ? [["Zombie_Walk_Fwd_Loop", F.clipT % 1.333, 1]]
         : F.mode === "scratch"
-          ? [["Zombie_Scratch", Math.min(F.modeT, 1.79), 1]]
+          ? [["Zombie_Scratch", Math.min(scratchTime(), 1.79), 1]]
           : F.mode === "hit"
             ? [
                 [
@@ -2333,7 +2517,8 @@ void main(){
     );
     yurei.root.rotation.y = F.face;
     yurei.pose(foeParts);
-    warnAt(F.x, F.z, F.face, F.mode === "scratch" ? F.modeT : -1);
+    warn.scale.setScalar(attackPattern().range / WARN_R);
+    warnAt(F.x, F.z, F.face, F.mode === "scratch" ? scratchTime() : -1);
   }
   const liveFrame = () => {
     const flash = clock > F.flashAt ? Math.exp(-(clock - F.flashAt) * 6) : 0,
@@ -2367,12 +2552,48 @@ void main(){
     // Chase camera close behind the Ronin; Mode Lihat pulls back to the
     // wide framing. Eased by time, so frame rate does not change the feel.
     aimTo.set(P.x + aimX(), height(P.x, P.z) + 1.39, P.z - 2.0);
+    if (storm && !wide) {
+      const near = 1 - smooth(2.5, 6, Math.hypot(F.x - P.x, F.z - P.z));
+      const track = F.mode === "gone" ? 1 - smooth(0.5, 2, F.modeT) : 1;
+      aimTo.set(
+        P.x +
+          aimX() +
+          (F.x - P.x) * 0.36 * track -
+          0.54 * (1 - near) * (1 - portrait()),
+        height(P.x, P.z) + 1.09,
+        P.z -
+          1.4 +
+          near * 1.22 +
+          (F.z - P.z) * 0.35 * track +
+          0.88 * (1 - near) * (1 - portrait()),
+      );
+      const narrow = portrait();
+      const dx = F.x - P.x,
+        dz = F.z - P.z;
+      // Frame both silhouettes on a narrow device. Widen the lens distance
+      // as the actors separate across the screen, with a cap for the arena.
+      aimTo.y -= narrow * 0.38;
+      aimTo.x += narrow * (-aimX() + dx * 0.04 * track);
+      aimTo.z += narrow * (1.22 - near * 1.22 + dz * 0.035 * track);
+      const spread = Math.min(3.6, Math.abs(dx) * 0.78) * track;
+      CHASE.set(
+        (1 - narrow) * (2.65 + near * 0.34) + narrow * 0.9,
+        1.39 - 0.35 * near + narrow * (1.2 - 0.42 * near),
+        5.98 -
+          1.74 * near +
+          narrow * (1.42 + spread) +
+          0.72 * (1 - narrow) * (1 - near),
+      );
+    }
     if (wide) aimTo.add(pan);
-    camAim.lerp(aimTo, 1 - Math.exp(-(clock - camClock) * 5));
+    const snap =
+      storm && (camClock === 0 || Math.abs(camera.aspect - lastAspect) > 0.15);
+    lastAspect = camera.aspect;
+    camAim.lerp(aimTo, snap ? 1 : 1 - Math.exp(-(clock - camClock) * 5));
     camClock = clock;
     camOff.lerp(
       wide ? camWide.copy(WIDE).multiplyScalar(zoom) : CHASE,
-      1 - Math.exp(-frameGap * 6),
+      snap ? 1 : 1 - Math.exp(-frameGap * 6),
     );
     camera.position.copy(camAim).add(camOff);
     camera.fov = chaseFov();
@@ -2391,10 +2612,11 @@ void main(){
   };
 
   const dojoContact = new T.Vector3();
+  const offsets = new Map<string, { dx: number; dz: number; hit: T.Vector3 }>();
   function dojoFrame() {
     const r = routineById(chosen),
       phase = phaseOf(),
-      [a, b] = sampleRoutine(r, phase),
+      [a, b] = performancePose(r, phase),
       midZ = -0.6,
       solo = !r.paired;
     const put = (actor: Actor, p: typeof a, partnerSide: boolean) => {
@@ -2430,7 +2652,13 @@ void main(){
       r.duel && !solo
         ? 1 - smooth(0.018, 0.13, Math.abs(phase - contactPhase))
         : 0;
-    if (contactW > 0.001) {
+    const signature = r.id + "/" + contactPhase;
+    if (r.duel && !solo && contactPhase >= 0 && !offsets.has(signature)) {
+      // Measure once at the exact impact key. Re-selecting the nearest
+      // joint on every frame can jump between opposite arms mid-strike.
+      const [leadPose, receivePose] = sampleRoutine(r, contactPhase);
+      put(ronin, leadPose, false);
+      put(partner, receivePose, true);
       const lead = ronin.jointPoints!([
         "hand.L",
         "hand.R",
@@ -2462,11 +2690,16 @@ void main(){
             target = t;
           }
         }
-      const dx =
-        T.MathUtils.clamp(limb.x - target.x + 0.16, -0.4, 0.15) * contactW;
-      const dz = T.MathUtils.clamp(limb.z - target.z, -0.12, 0.12) * contactW;
-      partner.root.position.x += dx;
-      partner.root.position.z += dz;
+      const dx = T.MathUtils.clamp(limb.x - target.x + 0.16, -0.4, 0.15);
+      const dz = T.MathUtils.clamp(limb.z - target.z, -0.12, 0.12);
+      offsets.set(signature, { dx, dz, hit: limb.clone() });
+      put(ronin, a, false);
+      put(partner, b, true);
+    }
+    const offset = offsets.get(signature);
+    if (offset && contactW > 0) {
+      partner.root.position.x += offset.dx * contactW;
+      partner.root.position.z += offset.dz * contactW;
       partner.root.updateMatrixWorld(true);
     }
     warn.visible = false;
@@ -2486,6 +2719,8 @@ void main(){
       1.18,
       midZ,
     );
+    const contact = t === undefined ? undefined : offsets.get(r.id + "/" + t);
+    if (contact) dojoContact.copy(contact.hit);
     ambient(dojoTime, t === undefined ? -99 : t * r.seconds, dojoContact);
     bladeFx.draw(
       dojoTime,
@@ -2499,18 +2734,29 @@ void main(){
     );
     // Mid-side camera allows both a clear full-body silhouette and a view of the shrine.
     const portrait = innerWidth / innerHeight < 0.85;
+    matYaw = reduced.matches ? dojoYaw : follow(matYaw, dojoYaw, frameGap);
+    matGap = reduced.matches ? dojoGap : follow(matGap, dojoGap, frameGap);
     const distance =
-      (portrait ? 7.3 : innerHeight < 510 ? 6.2 : 5.45) + dojoGap;
+      (portrait ? 7.3 : innerHeight < 510 ? 6.2 : 5.45) +
+      matGap +
+      (surface ? (innerHeight < 560 ? 1.58 : 0.44) : 0);
     camera.fov = portrait ? 43 : 38;
     camera.updateProjectionMatrix();
     camera.position.set(
-      Math.sin(dojoYaw + 0.17) * distance,
+      Math.sin(matYaw + 0.17) * distance,
       2.63 + (portrait ? 0.25 : 0),
-      midZ + Math.cos(dojoYaw + 0.17) * distance,
+      midZ + Math.cos(matYaw + 0.17) * distance,
     );
     camera.lookAt(
       0,
-      (portrait ? 0.53 : innerHeight < 510 ? 0.18 : 0.38) +
+      (portrait ? 0.53 : innerHeight < 510 ? 0.18 : 0.38) -
+        (surface
+          ? innerHeight < 560
+            ? 0.54
+            : innerHeight < 720
+              ? 0.21
+              : 0.09
+          : 0) +
         0.24 * Math.max(a.lift, b.lift),
       midZ,
     );
@@ -2531,7 +2777,7 @@ void main(){
       dojoTime = 0;
       dojoPaused = false;
       dojoGap = 0;
-      dojoYaw = 0;
+      matYaw = matGap = dojoYaw = 0;
       dojoFrame();
     } else {
       dojo = false;
@@ -2562,6 +2808,11 @@ void main(){
         ascii,
         grade.uniforms.uTear.value,
       );
+    const air = viewPass.letters.uniforms;
+    air.uMistTime.value = reduced.matches ? 0 : grade.uniforms.uTime.value;
+    air.uLake.value = lake;
+    air.uLamp.value.copy(lake ? lantern.position : lamp.group.position);
+    air.uLamp.value.y += 1.36;
     composer.render();
     return performance.now() - t0;
   };
@@ -2570,6 +2821,8 @@ void main(){
     ready: false,
     element: select,
     state: () => ({
+      menu: menu?.current(),
+      wheel: surface?.opened(),
       lake,
       dojo,
       chosen,
@@ -2590,6 +2843,13 @@ void main(){
       wave: F.round,
       guard: P.guardWeight,
       foeMode: F.mode,
+      foeTime: F.modeT,
+      foeX: F.x,
+      foeZ: F.z,
+      focus: P.focus,
+      cleared: cleared(),
+      windup: attackPattern().windup,
+      cut: P.cutT,
       echo: lake ? lakeTime - echoAt : clock - arenaEcho,
       tour: tourStart !== null,
       release: lakeTime - releaseAt,
@@ -2685,7 +2945,7 @@ void main(){
       return { m: camera.matrixWorld.elements.slice(), fov: camera.fov };
     },
     /**
-     * A-1 probe (Mode ASCII): every visible letter cell with the glyph most
+     * A-1 probe for the world grid only (excludes bind-space actors and effects). Each cell with the glyph most
      * of its pixels show, as [cell key, glyph, pixels sampled, of them showing it].
      */
     glyphs: () => {
@@ -2802,6 +3062,7 @@ void main(){
     camera.aspect = innerWidth / innerHeight;
     CHASE.x = chaseX();
     if (!dojo && (view === "main" || live)) camera.fov = chaseFov();
+    if (menu?.current() === "pause") liveFrame();
     fitLetters();
     camera.updateProjectionMatrix();
   });
@@ -2849,6 +3110,25 @@ void main(){
       elevation = 0;
       magnify = 1;
       echoAt = lakeTime;
+    } else if (storm) {
+      if (P.vitals.hp <= 0 || cleared()) return;
+      if (P.focus < 100) {
+        feedback("Gema belum penuh");
+        return;
+      }
+      if (
+        F.mode === "gone" ||
+        F.hits >= 3 ||
+        Math.hypot(F.x - P.x, F.z - P.z) > 5 ||
+        !clearPath(F, P, 0.08)
+      ) {
+        feedback("Dekati roh tanpa penghalang");
+        return;
+      }
+      P.focus = 0;
+      arenaEcho = clock;
+      hitSpirit(2, 1.12, true);
+      feedback("Gema ×2");
     } else arenaEcho = clock;
   };
   addEventListener("keydown", (e) => {
@@ -2874,8 +3154,10 @@ void main(){
     if (e.code === "KeyE") cast();
     if (e.code === "KeyJ") releaseSpirit();
     if (e.code === "KeyC") toggleTour();
-    if (/^Digit[0-4]$/.test(e.code))
+    if (/^Digit[0-4]$/.test(e.code)) {
       manualSelect(elements[Number(e.code.slice(5)) - 1] ?? null);
+      sound?.play((Number(e.code.slice(5)) + 4) % 5);
+    }
   });
   // Play HUD (and for play captures with ?hint): where you are, the
   // yurei's remaining cuts, the controls. Only real state is shown.
@@ -3010,20 +3292,84 @@ void main(){
         }
       },
     });
-    dojoSync = () =>
+    dojoSync = () => {
       practicePanel(dojo, routineById(chosen), phaseOf(), dojoPaused, dojoSlow);
+      if (dojo) surface?.training(chosen, phaseOf());
+    };
     refresh = () => {
       panel(lake, element, wide, tourStart !== null);
+      surface?.sync();
+      if (storm && !lake)
+        hud.querySelector(".name")!.textContent = "Hujan Bara";
       dojoSync();
     };
     refresh();
     syncMode();
     for (const pip of pips)
       pip.addEventListener("animationend", () => pip.classList.remove("crack"));
+    const choose = (i: number, commit: boolean) => {
+      if (signs[i].id !== element) manualSelect(signs[i].id);
+      if (commit) {
+        sound?.start();
+        sound?.play(i);
+      }
+    };
+    if (storm) {
+      surface = stormHud(hud, {
+        canOpen: () =>
+          !lake &&
+          !dojo &&
+          !cleared() &&
+          P.vitals.hp > 0 &&
+          (!menu || menu.current() === "game"),
+        resetInput: clearInput,
+        getAura: () => element,
+        choose,
+        moment: (t) => {
+          dojoPaused = true;
+          dojoTime = t * routineById(chosen).seconds;
+          dojoFrame();
+        },
+      });
+      surface.sync();
+    }
+    if (storm && !q.has("still"))
+      menu = stormMenu(hud, {
+        choose,
+        getAura: () => element,
+        flip: () => setMode(!ascii),
+        isAscii: () => ascii,
+        pause: () => {
+          clearInput();
+          sound?.pause(true);
+        },
+        resume: (again, practice) => {
+          clearInput();
+          sound?.start();
+          if (again) restart();
+          if (practice) setDojo(true);
+          else poseArena(false);
+        },
+        mute: () => sound!.toggle(),
+        action: (key, down) => {
+          if (key === "guard") held.guard = down;
+          else if (down && key === "cut") queued = true;
+          else if (down && key === "roll") queuedRoll = true;
+          else if (down && key === "tech") queuedTechnique = true;
+        },
+        canPause: () =>
+          !surface?.opened() && !dojo && !lake && !cleared() && P.vitals.hp > 0,
+      });
     let shown = 3,
       said = "",
       looking: boolean | null = null;
     hudSync = () => {
+      if (menu?.current() === "game" && !dojo && !lake) {
+        const score =
+          "ROH " + P.wins + "/3    ·    NYAWA " + P.vitals.hp + "/100";
+        if (cleared() && F.modeT > 2.25) menu.show("win", score);
+        if (P.vitals.hp <= 0 && P.deathT > 1.42) menu.show("loss", score);
+      }
       for (const [bar, value] of [
         [hpBar, P.vitals.hp],
         [staminaBar, P.vitals.stamina],
@@ -3034,16 +3380,41 @@ void main(){
         );
         bar.setAttribute("aria-valuenow", Math.round(value).toString());
       }
-      waveText.textContent = "Gelombang " + F.round + " · " + P.wins + " roh";
-      feedbackText.textContent =
-        P.vitals.hp <= 0
+      if (!storm)
+        waveText.textContent = "Gelombang " + F.round + " · " + P.wins + " roh";
+      surface?.status({
+        hp: P.vitals.hp,
+        focus: P.focus,
+        foeTime: F.mode === "scratch" ? F.modeT : -1,
+        windup: attackPattern().windup,
+        guard: held.guard,
+        action:
+          P.cutT >= 0
+            ? "cut"
+            : P.martialT >= 0
+              ? "tech"
+              : P.rollT >= 0
+                ? "roll"
+                : P.guardWeight > 0.3
+                  ? "guard"
+                  : "",
+        wave: F.round,
+        dead: cleared() || P.vitals.hp <= 0,
+        feedback: clock < P.feedbackUntil ? P.feedback : "",
+        counter: P.counter - clock,
+      });
+      if (storm)
+        hud.querySelector(".cast")!.classList.toggle("charged", P.focus >= 100);
+      feedbackText.textContent = cleared()
+        ? "Gerbang terselamatkan"
+        : P.vitals.hp <= 0
           ? "Ronin tumbang"
           : clock < P.feedbackUntil
             ? P.feedback
             : held.guard
               ? "Bertahan [Q]"
               : "";
-      retryButton.hidden = P.vitals.hp > 0;
+      retryButton.hidden = P.vitals.hp > 0 && !cleared();
       drawMap();
       const near = Math.hypot(F.x - P.x, F.z - P.z) < 7,
         gone = F.mode === "gone",
@@ -3057,8 +3428,10 @@ void main(){
       const text = gone
         ? "terusir"
         : F.mode === "scratch"
-          ? F.modeT < 0.75
-            ? "Waspada"
+          ? scratchTime() < 0.75
+            ? storm
+              ? attackPattern().name
+              : "Waspada"
             : "Pemulihan"
           : left < 3
             ? `${left} serangan lagi`
@@ -3093,6 +3466,34 @@ void main(){
   const startDojo =
     (q.get("place") ?? document.documentElement.dataset.place) === "dojo";
   if (startDojo && !q.has("demo")) setDojo(true);
+  const titleFrame = () => {
+    // A live reverse angle on the gate. Keep the combat clock at zero.
+    const t = reduced.matches ? 0 : introT;
+    ronin.root.position.set(-0.18, height(-0.18, 1.9) + 0.04, 1.9);
+    ronin.root.rotation.y = 3.56;
+    ronin.stance!(1);
+    ronin.pose([["Sword_Idle", t % 1.667, 1]]);
+    yurei.root.position.set(0.15, height(0.15, -4.6) + 0.1, -4.6);
+    yurei.pose([["Zombie_Idle_Loop", t % 1.333, 1]]);
+    yurei.tick(t);
+    ambient(t, -9, liveContact);
+    charge(t, 99);
+    warn.visible = false;
+    const small = camera.aspect < 0.88;
+    const [tiltX, tiltY] = menu?.tilt() ?? [0, 0];
+    camera.position.set(
+      -1.65 + 0.12 * Math.sin(t * 0.32) + tiltX * 0.35,
+      1.53 + 0.04 * Math.sin(t * 0.52) - tiltY * 0.18,
+      small ? 5.65 : 4.15,
+    );
+    camera.fov = small ? 46 : 40;
+    camera.lookAt(
+      small ? 0.48 : -0.05,
+      small ? 0.37 : 1.25,
+      small ? -0.7 : -1.15,
+    );
+    camera.updateProjectionMatrix();
+  };
   // Play by default; ?demo loops the scripted exchange; ?still waits
   // for a capture script to drive the clock.
   if (q.has("demo")) {
@@ -3109,6 +3510,22 @@ void main(){
       frameGap = T.MathUtils.clamp((now - last) / 1000, 0, 0.1);
       acc = Math.min(acc + frameGap, 0.1);
       last = now;
+      if (surface?.opened()) {
+        acc = 0;
+        // Repaint the preview at the saved instant. No attack or timer advances.
+        liveFrame();
+        render();
+        return;
+      }
+      if (menu && menu.current() !== "game") {
+        acc = 0;
+        if (menu.current() === "intro") {
+          introT += frameGap;
+          titleFrame();
+        }
+        render();
+        return;
+      }
       if (dojo) {
         if (!dojoPaused) {
           dojoTime += frameGap * (dojoSlow ? 0.5 : 1);
@@ -3137,7 +3554,8 @@ void main(){
   }
   // Let textures arrive before the first frame counts as ready.
   await new Promise((r) => setTimeout(r, 400));
-  if (dojo) dojoFrame();
+  if (menu?.current() === "intro") titleFrame();
+  else if (dojo) dojoFrame();
   else if (live && lake) atWater(lakeTime, lakeTime - echoAt);
   else if (live) liveFrame();
   else set(+(q.get("t") ?? 2));

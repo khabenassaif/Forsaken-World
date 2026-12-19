@@ -3,7 +3,7 @@ import { elements, hues } from "./elementFx";
 
 // Same actions for tap, keyboard and mouse. The icons remain distinguishable
 // when the hue of an elemental effect is hard to perceive.
-const icons = [
+export const icons = [
   "M12 2C12 8 5 9 5 15a7 7 0 0 0 14 0c0-4-2-6-3-7 0 3-2 4-3 4C15 8 14 5 12 2ZM9 17c0-2 2-3 2-3-1 4 3 3 3 6",
   "M14 2 4.5 14H11l-1 8 10-13h-7z",
   "M12 2v20M3.34 7l17.32 10m0-10L3.34 17M9 4l3 3 3-3M9 20l3-3 3 3M3.4 10.4l4.2-1.1-1-4.2m10.8 13.8-1-4.2 4.2-1.1M6.6 18.9l1-4.2-4.2-1.1m17.2-3.2-4.2-1.1 1-4.2",

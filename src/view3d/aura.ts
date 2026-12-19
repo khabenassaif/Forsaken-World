@@ -39,7 +39,7 @@ const vertex = /* glsl */ `
     p.x += aPose.x;
     p += aPose.y * up + aPose.z * vec3(0., up.z * flip, -abs(up.y));
     float c = cos(aQuad.z), s = sin(aQuad.z);
-    vec2 corner = mat2(c,s,-s,c) * (position.xy * aQuad.xy);
+    vec2 corner = mat2(c,s,-s,c) * (position.xy * aQuad.xy * (aQuad.w>=0.?.62:1.));
     // Keep stroke endpoints connected through camera pitch changes.
     p.x += corner.x;
     if (aQuad.w == ${BOLT}.) p += up * corner.y;
