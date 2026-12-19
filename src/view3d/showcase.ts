@@ -46,6 +46,9 @@ import { controls } from "./controls";
 import { routines, routineById, sampleRoutine, crossedImpact } from "./martial";
 import { martialControls } from "./martialControls";
 import { textures } from "./textures";
+import { courtyard, COURT_SOLIDS } from "./courtyard";
+import { resetVitals, spend, recover, strikeResult } from "./duel";
+import { pose as martialPose } from "./martial";
 
 /**
  * Tahap 1A showcase corner (PRD revisi 2): a moonlit shrine path where the
@@ -180,6 +183,19 @@ const HUD_CSS = `
 .hud .note{font-size:14px;letter-spacing:.18em;text-transform:uppercase;color:#b9aea3}
 .hud .mode{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));pointer-events:auto;display:flex;padding:0;border:1px solid #4a3c3a;background:rgba(14,12,13,.72);color:inherit;font:inherit;font-size:14px;letter-spacing:.16em;cursor:pointer}
 @media (max-width:600px){.hud .small,.hud .note{font-size:12px}.hud .label{font-size:17px}.hud .name{font-size:22px}.hud .foe{left:auto;right:max(12px,env(safe-area-inset-right));align-items:flex-end;padding:8px 12px 10px;transform:translateY(-6px)}.hud .foe.on{transform:none}}
+.hud .vitals{position:absolute;left:var(--pad,20px);top:135px;display:grid;gap:6px;width:min(205px,43vw);padding:10px 12px;background:linear-gradient(90deg,#0b1118d9,#0b11187d);border-left:2px solid #d8bd87;font-size:11px;letter-spacing:.04em}
+.hud .vitals[hidden],.hud .retry[hidden],.hud .minimap[hidden]{display:none}
+.hud .meter{display:grid;grid-template-columns:43px 1fr;align-items:center;gap:6px}
+.hud .rail{height:8px;background:#33313b;border:1px solid #645a50;overflow:hidden}
+.hud .rail i{display:block;width:100%;height:100%;background:linear-gradient(90deg,#9c493a,#eeb17a);transition:width .12s}
+.hud .stamina .rail i{background:linear-gradient(90deg,#4c8c7b,#badb9e)}
+.hud .wave{color:#dec797}.hud .feedback{min-height:1.1em;color:#dfe9ed;letter-spacing:0}
+.hud .retry{pointer-events:auto;min-height:44px;background:#d7bb89;color:#171411;border:0;text-shadow:none}
+.hud .minimap{position:absolute;right:var(--pad,20px);top:90px;width:115px;height:115px;background:#101720b5;border:1px solid #b99d695c;border-radius:50%;overflow:hidden}
+.hud .minimap canvas{position:static;width:100%;height:100%;display:block}
+.hud.lake .vitals,.hud.lake .minimap,.hud.dojo .vitals,.hud.dojo .minimap{display:none!important}
+@media(max-width:720px){.hud .minimap{display:none}.hud .vitals{top:118px;padding:6px 8px;gap:4px;width:min(160px,42vw);font-size:10px}.hud .meter{grid-template-columns:39px 1fr}}
+@media(max-height:525px){.hud .vitals{top:108px;width:140px;padding:6px 8px}.hud .minimap{top:65px;width:85px;height:85px}}
 @media (prefers-reduced-motion: reduce){.hud .foe,.hud .pips i{transition:none}.hud .pips i.crack{animation:none}}
 `;
 
@@ -742,6 +758,8 @@ vec4 leafCell(vec2 p, float size, float seed, float density){
   lamp.light.distance = 11;
 
   scene.add(lamp.group);
+  lamp.group.position.set(3.62, height(3.62, 1.1) - 0.02, 1.1);
+  scene.add(courtyard(height, tex));
 
   // ---- maple leaves: a carpet on the ground and a few falling
   const leafShape = new T.Shape();
@@ -1614,7 +1632,7 @@ void main(){
 
   // ---- live play: the same corner under real input, fixed 60 Hz steps
   type Input = Record<
-    "up" | "down" | "left" | "right" | "run" | "cut",
+    "up" | "down" | "left" | "right" | "run" | "cut" | "guard",
     boolean
   >;
   const held: Input = {
@@ -1624,6 +1642,7 @@ void main(){
     right: false,
     run: false,
     cut: false,
+    guard: false,
   };
   const keymap: Record<string, keyof Input> = {
     KeyW: "up",
@@ -1637,6 +1656,7 @@ void main(){
     ShiftLeft: "run",
     ShiftRight: "run",
     KeyJ: "cut",
+    KeyQ: "guard",
     Space: "cut",
   };
   let queued = false,
@@ -1713,12 +1733,17 @@ void main(){
     } else if (e.pointerType === "touch" && e.clientX < innerWidth * 0.52) {
       stick = { x: e.clientX, y: e.clientY, id: e.pointerId };
       renderer.domElement.setPointerCapture(e.pointerId);
-    } else queued = true;
+    } else if (e.button === 2) held.guard = true;
+    else queued = true;
   });
+  renderer.domElement.addEventListener("contextmenu", (e) =>
+    e.preventDefault(),
+  );
   renderer.domElement.style.touchAction = "none";
   let stick: { x: number; y: number; id: number } | null = null;
   const release = (e: PointerEvent) => {
     drag = null;
+    if (e.button === 2) held.guard = false;
     if (stick?.id === e.pointerId) {
       stick = null;
       held.up = held.down = held.right = held.left = held.run = false;
@@ -1790,6 +1815,15 @@ void main(){
     martialT: -1,
     martialId: 28,
     martialFace: 0,
+    vx: 0,
+    vz: 0,
+    guardTime: 0,
+    guardWeight: 0,
+    deathT: 0,
+    vitals: resetVitals(),
+    wins: 0,
+    feedback: "",
+    feedbackUntil: 0,
   };
   const F = {
     x: 0.15,
@@ -1803,6 +1837,7 @@ void main(){
     from: [] as Parts,
     fadeT: 1,
     spawn: 0,
+    round: 1,
   };
   const ring = Array.from({ length: TRAIL }, () => ({
     tip: new T.Vector3(),
@@ -1826,7 +1861,8 @@ void main(){
   const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
   // The clearing, the lantern and the gate's pillars are solid.
   const solids: [number, number, number][] = [
-    [1.75, -0.6, 0.55],
+    [3.62, 1.1, 0.55],
+    ...COURT_SOLIDS,
     [-2.25, -5.6, 0.45],
     [2.25, -5.6, 0.45],
   ];
@@ -1853,10 +1889,51 @@ void main(){
     F.mode = m;
     F.modeT = 0;
   };
+  const feedback = (message: string) => {
+    P.feedback = message;
+    P.feedbackUntil = clock + 1.65;
+  };
+  const restart = () => {
+    Object.assign(P, {
+      x: -0.18,
+      z: 1.9,
+      face: Math.PI,
+      speed: 0,
+      vx: 0,
+      vz: 0,
+      cutT: -1,
+      hitT: -1,
+      rollT: -1,
+      martialT: -1,
+      guardTime: 0,
+      guardWeight: 0,
+      deathT: 0,
+      vitals: resetVitals(),
+      wins: 0,
+    });
+    Object.assign(F, {
+      x: 0.15,
+      z: -4.6,
+      face: 0,
+      hits: 0,
+      round: 1,
+      spawn: clock,
+    });
+    foeMode("walk");
+    clearInput();
+    feedback("Duel dimulai");
+    poseArena(false);
+  };
   const step = (dt: number) => {
     clock += dt;
     const slow = clock < stopUntil ? 0.12 : 1,
       da = dt * slow;
+    if (P.vitals.hp <= 0) {
+      P.deathT += da;
+      poseArena(false);
+      return;
+    }
+    recover(P.vitals, da, held.guard);
     // Player: move relative to the camera, cut on press.
     const fwd = camera.getWorldDirection(new T.Vector3()).setY(0).normalize(),
       right = new T.Vector3(-fwd.z, 0, fwd.x),
@@ -1864,13 +1941,17 @@ void main(){
         .multiplyScalar(+held.right - +held.left)
         .addScaledVector(fwd, +held.up - +held.down);
     const free = P.cutT < 0 && P.hitT < 0 && P.rollT < 0 && P.martialT < 0;
-    if (queuedRoll && free) {
+    P.guardTime = free && held.guard ? P.guardTime + da : 0;
+    P.guardWeight +=
+      (+(free && held.guard) - P.guardWeight) * Math.min(1, da * 13);
+    const guarding = free && held.guard;
+    if (queuedRoll && free && spend(P.vitals, 22)) {
       P.rollT = 0;
       if (dir.lengthSq() > 0.01) P.face = Math.atan2(dir.x, dir.z);
       queuedRoll = false;
       queued = false;
       queuedTechnique = false;
-    } else if (queuedTechnique && free) {
+    } else if (queuedTechnique && free && !guarding && spend(P.vitals, 24)) {
       P.martialT = 0;
       P.martialId = activeTechnique;
       if (F.mode !== "gone" && Math.hypot(F.x - P.x, F.z - P.z) < 3.5)
@@ -1879,14 +1960,33 @@ void main(){
       queuedTechnique = false;
       queued = false;
     }
+    if (free && queuedRoll && P.vitals.stamina < 22) {
+      queuedRoll = false;
+      feedback("Stamina kurang");
+    }
+    if (free && queuedTechnique && P.vitals.stamina < 24) {
+      queuedTechnique = false;
+      feedback("Stamina kurang");
+    }
     if (!free) {
       queuedRoll = false;
       queuedTechnique = false;
     }
-    if (queued && free && P.rollT < 0 && P.martialT < 0) {
+    if (
+      queued &&
+      free &&
+      !guarding &&
+      P.rollT < 0 &&
+      P.martialT < 0 &&
+      spend(P.vitals, 15)
+    ) {
       P.cutT = 0;
       P.struck = false;
       queued = false;
+    }
+    if (queued && free && P.vitals.stamina < 15) {
+      queued = false;
+      feedback("Stamina kurang");
     }
     // A press in the last 0.4 s of a cut is kept for the next one.
     if (P.cutT >= 0 && P.cutT < attackLen - 0.4) queued = false;
@@ -1895,6 +1995,9 @@ void main(){
     if (P.cutT >= 0 && P.cutT < 0.3 && F.mode !== "gone" && reach < 3)
       P.face +=
         wrap(Math.atan2(F.x - P.x, F.z - P.z) - P.face) * Math.min(1, da * 14);
+    if (!free || P.rollT >= 0 || P.martialT >= 0 || P.cutT >= 0) {
+      P.vx = P.vz = 0;
+    }
     if (P.rollT >= 0) {
       P.rollT += da * 1.35;
       const v = 4.4 * Math.sin(Math.PI * Math.min(1, P.rollT / rollLen));
@@ -1945,7 +2048,7 @@ void main(){
           d = Math.hypot(dx, dz),
           ahead = (Math.sin(P.face) * dx + Math.cos(P.face) * dz) / (d || 1);
         if (F.mode !== "gone" && d < 2.0 && ahead > 0.45) {
-          F.hits++;
+          F.hits = Math.min(3, F.hits + 1);
           F.flashAt = hitAt = clock;
           liveContact.set(F.x, height(F.x, F.z) + 1.16, F.z);
           stopUntil = clock + 0.07;
@@ -1962,14 +2065,28 @@ void main(){
       P.z -= Math.cos(P.face) * back * da;
       if (P.hitT > hitLen) P.hitT = -1;
       P.speed *= 0.8;
-    } else if (dir.lengthSq() > 0.01) {
-      dir.normalize();
-      const v = held.run ? 3.6 : 1.7;
-      P.x += dir.x * v * da;
-      P.z += dir.z * v * da;
-      P.face += wrap(Math.atan2(dir.x, dir.z) - P.face) * Math.min(1, da * 12);
-      P.speed += (v - P.speed) * Math.min(1, da * 10);
-    } else P.speed += -P.speed * Math.min(1, da * 10);
+    } else {
+      const moving = dir.lengthSq() > 0.01;
+      if (moving) dir.normalize();
+      const v = guarding ? 0.9 : held.run && P.vitals.stamina > 5 ? 3.6 : 1.7;
+      if (moving && v > 3) {
+        P.vitals.stamina = Math.max(0, P.vitals.stamina - da * 9);
+        P.vitals.cooldown = 0.35;
+      }
+      const response = 1 - Math.exp(-da * (moving ? 12 : 18));
+      P.vx += (dir.x * v - P.vx) * response;
+      P.vz += (dir.z * v - P.vz) * response;
+      P.x += P.vx * da;
+      P.z += P.vz * da;
+      P.speed = Math.hypot(P.vx, P.vz);
+      if (guarding && F.mode !== "gone")
+        P.face +=
+          wrap(Math.atan2(F.x - P.x, F.z - P.z) - P.face) *
+          Math.min(1, da * 15);
+      else if (moving)
+        P.face +=
+          wrap(Math.atan2(dir.x, dir.z) - P.face) * Math.min(1, da * 13);
+    }
     keepOut(P, 0.35);
     P.idleT += da;
     P.walkT += (da * Math.max(P.speed, 0.4)) / 1.7;
@@ -1980,13 +2097,19 @@ void main(){
     F.fadeT += da;
     F.clipT += da;
     const toP = Math.hypot(P.x - F.x, P.z - F.z);
-    if (F.mode !== "hit" && F.mode !== "gone")
+    if (
+      F.mode !== "hit" &&
+      F.mode !== "gone" &&
+      (F.mode !== "scratch" || F.modeT < 0.34)
+    )
       F.face +=
         wrap(Math.atan2(P.x - F.x, P.z - F.z) - F.face) * Math.min(1, da * 3);
     if (F.mode === "walk") {
       if (toP > 1.3) {
-        F.x += Math.sin(F.face) * 0.8 * da;
-        F.z += Math.cos(F.face) * 0.8 * da;
+        F.x +=
+          Math.sin(F.face) * (0.95 + Math.min(0.65, (F.round - 1) * 0.12)) * da;
+        F.z +=
+          Math.cos(F.face) * (0.95 + Math.min(0.65, (F.round - 1) * 0.12)) * da;
       } else foeMode("scratch");
     } else if (F.mode === "scratch" && F.modeT > 1.8) foeMode("idle");
     else if (
@@ -1994,31 +2117,75 @@ void main(){
       F.modeT - da < 0.75 &&
       F.modeT >= 0.75 &&
       toP < 1.7 &&
-      P.cutT < 0 &&
       P.hitT < 0 &&
-      P.rollT < 0 &&
-      P.martialT < 0 &&
       (Math.sin(F.face) * (P.x - F.x) + Math.cos(F.face) * (P.z - F.z)) /
         (toP || 1) >
         0.5
     ) {
-      // The claw lands: the Ronin reels (a reaction only, no damage here).
-      P.hitT = 0;
-      P.face = Math.atan2(F.x - P.x, F.z - P.z);
-      hurtAt = clock;
+      const faceOK =
+        Math.cos(wrap(Math.atan2(F.x - P.x, F.z - P.z) - P.face)) > 0.35;
+      const result = strikeResult(
+        P.vitals,
+        guarding,
+        P.guardTime,
+        faceOK,
+        P.rollT >= 0.05 && P.rollT < rollLen * 0.83,
+      );
+      if (result === "parry") {
+        feedback("Tangkisan tepat!");
+        foeMode("hit");
+        stopUntil = clock + 0.09;
+        F.flashAt = hitAt = clock;
+        liveContact.set(F.x, height(F.x, F.z) + 1.12, F.z);
+      } else if (result === "block") {
+        feedback("Ditahan");
+        hurtAt = clock;
+      } else if (result === "dodge") feedback("Terhindar");
+      else {
+        P.cutT = P.rollT = P.martialT = -1;
+        P.hitT = 0;
+        P.face = Math.atan2(F.x - P.x, F.z - P.z);
+        hurtAt = clock;
+        feedback(P.vitals.hp <= 0 ? "Ronin tumbang" : "Terkena serangan");
+      }
     } else if (F.mode === "idle" && F.modeT > 0.9)
       foeMode(toP > 1.3 ? "walk" : "scratch");
     else if (F.mode === "hit") {
       const push = 2.2 * Math.exp(-F.modeT * 5);
       F.x -= Math.sin(F.face) * push * da;
       F.z -= Math.cos(F.face) * push * da;
-      if (F.hits >= 3 && F.modeT > 0.83) foeMode("gone");
-      else if (F.modeT > 0.83 + UP) foeMode("idle");
+      if (F.hits >= 3 && F.modeT > 0.83) {
+        P.wins++;
+        feedback("Roh terusir");
+        foeMode("gone");
+      } else if (F.modeT > 0.83 + UP) foeMode("idle");
     } else if (F.mode === "gone" && F.modeT > 3.2) {
-      Object.assign(F, { x: 0.15, z: -4.4, face: 0, hits: 0, spawn: clock });
+      P.vitals.hp = Math.min(100, P.vitals.hp + 22);
+      Object.assign(F, {
+        x: 0.15,
+        z: -4.4,
+        face: 0,
+        hits: 0,
+        spawn: clock,
+        round: F.round + 1,
+      });
+      feedback("Gelombang " + F.round);
       foeMode("walk");
     }
-    if (F.mode !== "gone") keepOut(F, 0.35);
+    if (F.mode !== "gone") {
+      const dx = F.x - P.x,
+        dz = F.z - P.z,
+        dist = Math.hypot(dx, dz);
+      if (dist > 0.001 && dist < 0.73) {
+        const push = (0.73 - dist) * 0.5;
+        P.x -= (dx / dist) * push;
+        P.z -= (dz / dist) * push;
+        F.x += (dx / dist) * push;
+        F.z += (dz / dist) * push;
+      }
+      keepOut(P, 0.35);
+      keepOut(F, 0.35);
+    }
     // Draw when a spirit comes near; sheathe when it is gone or far.
     const want = (F.mode !== "gone" && toP < 5.5) || P.cutT >= 0 ? 1 : 0;
     P.combat += (want - P.combat) * Math.min(1, da * 4);
@@ -2061,9 +2228,15 @@ void main(){
         ),
       ];
     }
-    ronin.root.position.set(P.x, height(P.x, P.z), P.z);
+    ronin.root.position.set(
+      P.x,
+      height(P.x, P.z) + (Math.hypot(P.x, P.z + 0.6) < 3.15 ? 0.04 : 0),
+      P.z,
+    );
     ronin.root.rotation.y = P.face;
-    ronin.stance!(P.martialT >= 0 || P.rollT >= 0 ? 0 : P.combat);
+    ronin.stance!(
+      P.martialT >= 0 || P.rollT >= 0 || P.guardWeight > 0.35 ? 0 : P.combat,
+    );
     if (P.rollT >= 0) {
       const w = Math.min(
         smooth(0, 0.12, P.rollT),
@@ -2076,12 +2249,42 @@ void main(){
         ),
       ];
     }
+    if (P.vitals.hp <= 0) {
+      const death = ronin.clips.get("Death01")!;
+      parts = [["Death01", Math.min(death.duration - 0.01, P.deathT), 1]];
+    }
     ronin.pose(parts);
     if (P.martialT >= 0) {
       const r = routineById(P.martialId),
         a = sampleRoutine(r, P.martialT / r.seconds)[0];
       ronin.root.rotation.y = P.martialFace + (a.turn * Math.PI) / 180;
-      ronin.martial!(a);
+      const blend = Math.min(
+        smooth(0, 0.17, P.martialT),
+        1 - smooth(r.seconds - 0.2, r.seconds, P.martialT),
+      );
+      ronin.martial!(a, blend, r.style.includes("silat") ? 0.6 : 0.94);
+    } else if (
+      P.guardWeight > 0.01 &&
+      P.hitT < 0 &&
+      P.cutT < 0 &&
+      P.rollT < 0
+    ) {
+      ronin.martial!(
+        martialPose({
+          lean: 10,
+          la: 57,
+          lf: 155,
+          ra: 55,
+          rf: 153,
+          lt: 27,
+          ls: -19,
+          rt: -17,
+          rs: -6,
+          latL: 0.09,
+          latR: -0.09,
+        }),
+        P.guardWeight,
+      );
     }
     ronin.blade!(tip, guard);
     if (advance) {
@@ -2157,7 +2360,7 @@ void main(){
       ronin.root.position,
       guard,
       tip,
-      P.combat >= 0.5 && P.martialT < 0 && P.rollT < 0,
+      P.combat >= 0.5 && P.martialT < 0 && P.rollT < 0 && P.guardWeight < 0.4,
       reduced.matches,
     );
     charge(clock, clock - arenaEcho);
@@ -2199,13 +2402,73 @@ void main(){
         base = solo ? 0 : (-sign * r.gap) / 2;
       const x = base + sign * p.forward,
         z = midZ - sign * p.lateral;
-      actor.root.position.set(x, height(x, z), z);
+      actor.root.position.set(x, height(x, z) + 0.04, z);
       actor.root.rotation.y = (sign * Math.PI) / 2 + (p.turn * Math.PI) / 180;
-      actor.martial!(p);
+      actor.martial!(
+        p,
+        1,
+        r.style.includes("Gulat") || r.style.includes("BJJ")
+          ? 0.24
+          : r.style.includes("silat")
+            ? 0.52
+            : 0.86,
+      );
     };
     partner.root.visible = !solo;
     put(ronin, a, false);
     if (!solo) put(partner, b, true);
+    // Contact-aware staging for strikes. At the authored impact only, align
+    // the closest striking limb to the receiver's upper-body volume. The
+    // small capped correction disappears smoothly on either side of contact.
+    // Ground grapples keep their individually authored paired offsets.
+    const contactPhase = r.impacts.reduce(
+      (nearest, v) =>
+        Math.abs(v - phase) < Math.abs(nearest - phase) ? v : nearest,
+      -10,
+    );
+    const contactW =
+      r.duel && !solo
+        ? 1 - smooth(0.018, 0.13, Math.abs(phase - contactPhase))
+        : 0;
+    if (contactW > 0.001) {
+      const lead = ronin.jointPoints!([
+        "hand.L",
+        "hand.R",
+        "fore.L",
+        "fore.R",
+        "toe.L",
+        "toe.R",
+        "shin.L",
+        "shin.R",
+      ]);
+      const receive = partner.jointPoints!([
+        "spine1",
+        "spine2",
+        "spine3",
+        "head",
+      ]);
+      let best = Infinity,
+        limb = lead[0],
+        target = receive[0];
+      for (const l of lead)
+        for (const t of receive) {
+          const score =
+            Math.abs(l.x - t.x) +
+            1.8 * Math.abs(l.y - t.y) +
+            1.2 * Math.abs(l.z - t.z);
+          if (score < best) {
+            best = score;
+            limb = l;
+            target = t;
+          }
+        }
+      const dx =
+        T.MathUtils.clamp(limb.x - target.x + 0.16, -0.4, 0.15) * contactW;
+      const dz = T.MathUtils.clamp(limb.z - target.z, -0.12, 0.12) * contactW;
+      partner.root.position.x += dx;
+      partner.root.position.z += dz;
+      partner.root.updateMatrixWorld(true);
+    }
     warn.visible = false;
     spirit.root.visible = false;
     shades.root.visible = false;
@@ -2241,9 +2504,9 @@ void main(){
     camera.fov = portrait ? 43 : 38;
     camera.updateProjectionMatrix();
     camera.position.set(
-      Math.sin(dojoYaw + 0.14) * distance,
-      2.45 + (portrait ? 0.25 : 0),
-      midZ + Math.cos(dojoYaw + 0.14) * distance,
+      Math.sin(dojoYaw + 0.17) * distance,
+      2.63 + (portrait ? 0.25 : 0),
+      midZ + Math.cos(dojoYaw + 0.17) * distance,
     );
     camera.lookAt(
       0,
@@ -2321,6 +2584,12 @@ void main(){
       x: P.x,
       z: P.z,
       hits: F.hits,
+      hp: P.vitals.hp,
+      stamina: P.vitals.stamina,
+      wins: P.wins,
+      wave: F.round,
+      guard: P.guardWeight,
+      foeMode: F.mode,
       echo: lake ? lakeTime - echoAt : clock - arenaEcho,
       tour: tourStart !== null,
       release: lakeTime - releaseAt,
@@ -2389,6 +2658,7 @@ void main(){
           right: false,
           run: false,
           cut: false,
+          guard: false,
         },
         keys,
       );
@@ -2599,6 +2869,7 @@ void main(){
       if (e.code === "Escape") setDojo(false);
       return;
     }
+    if (e.code === "KeyR" && !lake) restart();
     if (e.code === "KeyP") togglePlace();
     if (e.code === "KeyE") cast();
     if (e.code === "KeyJ") releaseSpirit();
@@ -2617,8 +2888,69 @@ void main(){
     hud.innerHTML =
       '<div class="where"><span class="small">Lembah Ronin</span><span class="name">Gerbang Roh</span></div>' +
       '<div class="foe" role="status" aria-live="polite"><span class="label">Yūrei</span><span class="pips"><i></i><i></i><i></i></span><span class="note"></span></div>' +
+      '<div class="vitals" aria-label="Status duel"><div class="meter"><span>NYAWA</span><div class="rail" role="meter" aria-label="Nyawa" aria-valuemin="0" aria-valuemax="100"><i></i></div></div><div class="meter stamina"><span>DAYA</span><div class="rail" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><i></i></div></div><div class="wave"></div><div class="feedback" role="status"></div><button class="retry" hidden>Ulangi duel · R</button></div><div class="minimap"><canvas width="180" height="180" aria-label="Peta Gerbang Roh"></canvas></div>' +
       '<div class="mode" role="group" aria-label="Tampilan (T)"><button type="button" title="3D (T)">3D</button><button type="button" title="ASCII (T)">ASCII</button></div>';
     document.body.append(hud);
+    const hpBar = hud.querySelector<HTMLElement>(".meter .rail")!,
+      staminaBar = hud.querySelector<HTMLElement>(".stamina .rail")!,
+      waveText = hud.querySelector<HTMLElement>(".wave")!,
+      feedbackText = hud.querySelector<HTMLElement>(".feedback")!,
+      retryButton = hud.querySelector<HTMLButtonElement>(".retry")!,
+      mapCanvas = hud.querySelector<HTMLCanvasElement>(".minimap canvas")!,
+      map = mapCanvas.getContext("2d")!;
+    retryButton.onclick = restart;
+    const drawMap = () => {
+      map.clearRect(0, 0, 180, 180);
+      map.save();
+      map.translate(90, 90);
+      map.scale(9.2, 9.2);
+      map.translate(0, 1.5);
+      map.strokeStyle = "#9d9a8666";
+      map.lineWidth = 0.11;
+      map.beginPath();
+      map.arc(0, -1.5, 8.5, 0, Math.PI * 2);
+      map.stroke();
+      map.fillStyle = "#7d85874f";
+      map.beginPath();
+      map.arc(0, -0.6, 3.15, 0, Math.PI * 2);
+      map.fill();
+      map.stroke();
+      map.strokeStyle = "#cdb48599";
+      map.beginPath();
+      map.moveTo(0, 6);
+      map.lineTo(0, -5.6);
+      map.stroke();
+      map.strokeStyle = "#d18670";
+      map.lineWidth = 0.37;
+      map.beginPath();
+      map.moveTo(-2.3, -5.6);
+      map.lineTo(2.3, -5.6);
+      map.stroke();
+      map.fillStyle = "#bcb7a4";
+      for (const [x, z] of COURT_SOLIDS) {
+        map.fillRect(x - 0.2, z - 0.2, 0.4, 0.4);
+      }
+      if (F.mode !== "gone") {
+        map.fillStyle = "#fc8775";
+        map.beginPath();
+        map.arc(F.x, F.z, 0.3, 0, Math.PI * 2);
+        map.fill();
+      }
+      map.translate(P.x, P.z);
+      map.rotate(-P.face);
+      map.fillStyle = "#e6e8d2";
+      map.beginPath();
+      map.moveTo(0, 0.55);
+      map.lineTo(-0.35, -0.3);
+      map.lineTo(0.35, -0.3);
+      map.closePath();
+      map.fill();
+      map.restore();
+      map.fillStyle = "#e4c98e";
+      map.font = "12px monospace";
+      map.textAlign = "center";
+      map.fillText("N", 90, 14);
+    };
     const plate = hud.querySelector(".foe")!,
       pips = [...hud.querySelectorAll<HTMLElement>(".pips i")],
       note = hud.querySelector(".note")!,
@@ -2692,6 +3024,27 @@ void main(){
       said = "",
       looking: boolean | null = null;
     hudSync = () => {
+      for (const [bar, value] of [
+        [hpBar, P.vitals.hp],
+        [staminaBar, P.vitals.stamina],
+      ] as const) {
+        bar.firstElementChild!.setAttribute(
+          "style",
+          "width:" + value.toFixed(1) + "%",
+        );
+        bar.setAttribute("aria-valuenow", Math.round(value).toString());
+      }
+      waveText.textContent = "Gelombang " + F.round + " · " + P.wins + " roh";
+      feedbackText.textContent =
+        P.vitals.hp <= 0
+          ? "Ronin tumbang"
+          : clock < P.feedbackUntil
+            ? P.feedback
+            : held.guard
+              ? "Bertahan [Q]"
+              : "";
+      retryButton.hidden = P.vitals.hp > 0;
+      drawMap();
       const near = Math.hypot(F.x - P.x, F.z - P.z) < 7,
         gone = F.mode === "gone",
         left = 3 - F.hits;
@@ -2703,9 +3056,13 @@ void main(){
       }
       const text = gone
         ? "terusir"
-        : left < 3
-          ? `${left} tebasan lagi`
-          : "mendekat";
+        : F.mode === "scratch"
+          ? F.modeT < 0.75
+            ? "Waspada"
+            : "Pemulihan"
+          : left < 3
+            ? `${left} serangan lagi`
+            : "mendekat";
       if (text !== said) note.textContent = said = text;
       if (wide !== looking) {
         looking = wide;

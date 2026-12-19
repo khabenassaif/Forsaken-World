@@ -572,3 +572,27 @@ menggunakan sistem pertarungannya sendiri.
 Buat edisi yang langsung membuka Sanggar Roh dengan `npm run build`
 lalu `node showcase-offline.mjs --martial`.
 Buka `dist/Forsaken-World-Sanggar-Roh.html` secara luring.
+
+### Sanggar Roh v2 — Pelataran dan alur duel
+
+- Pelataran melingkar dengan batu bersegmen, lingkar kuningan, jalur samping,
+  enam pilar roh berlampu, dan minimap posisi Ronin/Yūrei. Render 3D dan ASCII
+  tetap membaca layout serta state yang sama.
+- Animasi 30 jurus menggunakan Hermite monoton agar pose kunci tetap tepat
+  dan laju di antaranya tidak selalu berhenti. Koreksi dua tulang untuk kaki
+  rendah mempertahankan panjang paha/betis; bahu, leher, jari, dan blend
+  masuk/keluar jurus ikut bergerak. Untuk jurus pukulan/tendangan berpasangan,
+  penempatan kontak diberi koreksi kecil pada saat impact.
+- WASD/Shift bergerak dengan akselerasi dan perlambatan. J tebas (15 daya),
+  K jurus (24), Spasi hindar (22), Q / klik kanan tahan. Tangkisan yang tepat
+  waktu menangkal penuh; guard biasa memakai daya dan sedikit nyawa.
+  Musuh punya fase ancang-ancang, serangan dan pemulihan serta arah serangan
+  yang terkunci. Tiga serangan sukses mengusirnya, lalu gelombang berikutnya
+  lebih cepat. R atau tombol ulang memulai duel dari awal jika kalah.
+- Jurus masih koreografi prosedural berbasis sketsa, bukan motion capture.
+  Kontak hanya penyesuaian visual terbatas, tidak ada simulasi gulat fisik
+  penuh. Fitur ini tetap terpisah dari kampanye Glyph.
+
+Verifikasi: `npm run check`, `npm test`, `npm run build`,
+`node showcase-offline.mjs --martial` dan
+`python scripts/smoke-flow.py --chromium /path/to/chromium`.

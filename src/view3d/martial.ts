@@ -1170,15 +1170,37 @@ export function sampleRoutine(
   const i = r.cues.findIndex((c) => c[0] >= t);
   if (i <= 0) return [r.cues[0][1], r.cues[0][2]];
   const [a, b] = [r.cues[i - 1], r.cues[i]];
-  const f = (t - a[0]) / (b[0] - a[0]),
-    w = f * f * (3 - 2 * f);
-  const blend = (p: MartialPose, q: MartialPose) => {
-    const result = { ...p };
-    for (const k of Object.keys(p) as (keyof MartialPose)[])
-      result[k] = p[k] + (q[k] - p[k]) * w;
+  const dt = b[0] - a[0],
+    f = (t - a[0]) / dt;
+  // Monotone cubic Hermite: continuous velocity without overshooting
+  // authored silhouettes. Reversals have a genuine zero-velocity apex,
+  // but advancing keyframes no longer introduce a stop at every cue.
+  const slope = (j: number, side: 1 | 2, k: keyof MartialPose) => {
+    if (j <= 0 || j >= r.cues.length - 1) return 0;
+    const [l, m, n] = [r.cues[j - 1], r.cues[j], r.cues[j + 1]];
+    const h0 = m[0] - l[0],
+      h1 = n[0] - m[0],
+      d0 = (m[side][k] - l[side][k]) / h0,
+      d1 = (n[side][k] - m[side][k]) / h1;
+    if (d0 * d1 <= 0) return 0;
+    const w0 = 2 * h1 + h0,
+      w1 = h1 + 2 * h0;
+    return (w0 + w1) / (w0 / d0 + w1 / d1);
+  };
+  const blend = (side: 1 | 2) => {
+    const p = a[side],
+      q = b[side],
+      result = { ...p };
+    for (const k of Object.keys(p) as (keyof MartialPose)[]) {
+      result[k] =
+        (2 * f * f * f - 3 * f * f + 1) * p[k] +
+        (f * f * f - 2 * f * f + f) * dt * slope(i - 1, side, k) +
+        (-2 * f * f * f + 3 * f * f) * q[k] +
+        (f * f * f - f * f) * dt * slope(i, side, k);
+    }
     return result;
   };
-  return [blend(a[1], b[1]), blend(a[2], b[2])];
+  return [blend(1), blend(2)];
 }
 export function crossedImpact(r: Routine, from: number, to: number) {
   return r.impacts.some((t) => from < t && to >= t);

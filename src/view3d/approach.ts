@@ -170,7 +170,12 @@ export function silverGrass(
     const x = (rand() - 0.5) * 23,
       z = rand() * 20 - 13;
     const distance = Math.abs(x - pathX(z));
-    if (distance < 1.07 || (Math.abs(x) < 2.5 && z < -5 && z > -6.2)) continue;
+    if (
+      Math.hypot(x, z + 0.6) < 3.35 ||
+      distance < 1.07 ||
+      (Math.abs(x) < 2.5 && z < -5 && z > -6.2)
+    )
+      continue;
     const patch = noise(x * 0.49, z * 0.49);
     if (patch < 0.26 || rand() > 0.24 + patch) continue;
     const size =

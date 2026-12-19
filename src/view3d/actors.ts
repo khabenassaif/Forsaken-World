@@ -36,7 +36,8 @@ export interface Actor {
    * gone (0..1) dissolves the whole figure.
    */
   tick(t: number, flash?: number, gone?: number): void;
-  martial?: (p: MartialPose) => void;
+  martial?: (p: MartialPose, blend?: number, grip?: number) => void;
+  jointPoints?: (names: string[]) => T.Vector3[];
   training?: (on: boolean) => void;
   /** 0 calm (sword sheathed), 1 on guard (Ronin only). */
   stance?: (w: number) => void;
@@ -675,8 +676,8 @@ export async function makeRonin(
       martial.finish();
       pose(parts);
     },
-    martial: (p) => {
-      martial.apply(p);
+    martial: (p, blend, grip) => {
+      martial.apply(p, blend, grip);
     },
     training: (on) => {
       training = on;
@@ -708,6 +709,10 @@ export async function makeRonin(
       left.setFromMatrixPosition(leftJoint.matrixWorld);
       right.setFromMatrixPosition(hand.matrixWorld);
     },
+    jointPoints: (names) =>
+      names.map((name) =>
+        rig.skeleton.bones[rig.i(name)].getWorldPosition(new T.Vector3()),
+      ),
     stance: (w) => {
       combat = w;
     },

@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { Rig } from "./garb";
 import type { MartialPose } from "./martial";
+import { solveKnee } from "./martialIK";
 
 const RAD = Math.PI / 180;
 const q0 = new T.Quaternion();
@@ -81,7 +82,23 @@ export function martialRig(root: T.Group, rig: Rig) {
     q0.setFromUnitVectors(v0, v1).multiply(want);
     orient(name, q0);
   };
-  function apply(p: MartialPose) {
+  const aimAt = (name: string, child: string, target: T.Vector3) => {
+    const b = joint(name),
+      c = joint(child);
+    const current = c
+      .getWorldPosition(new T.Vector3())
+      .sub(b.getWorldPosition(new T.Vector3()))
+      .normalize();
+    const desired = target
+      .clone()
+      .sub(b.getWorldPosition(new T.Vector3()))
+      .normalize();
+    const rotation = new T.Quaternion()
+      .setFromUnitVectors(current, desired)
+      .multiply(b.getWorldQuaternion(new T.Quaternion()));
+    orient(name, rotation);
+  };
+  function apply(p: MartialPose, blend = 1, grip = 0.78) {
     if (!saved) saved = snapshot();
     restore(rest);
     root.updateMatrixWorld(true);
@@ -100,10 +117,21 @@ export function martialRig(root: T.Group, rig: Rig) {
       );
       b.updateWorldMatrix(false, true);
     }
+    // The head counter-rotates relative to the torso. The clavicles follow
+    // reaching hands, rather than leaving the shoulders fixed like hinges.
+    joint("neck").quaternion.multiply(
+      new T.Quaternion().setFromAxisAngle(up, -p.twist * RAD * 0.36),
+    );
+    joint("neck").updateWorldMatrix(false, true);
     for (const [s, a, f, lat, t, sh, sp] of [
       ["L", p.la, p.lf, p.latL, p.lt, p.ls, p.spread],
       ["R", p.ra, p.rf, p.latR, p.rt, p.rs, -p.spread],
     ] as const) {
+      const shoulder = joint("clav." + s);
+      const reach = T.MathUtils.clamp((a - 30) / 85, 0, 1);
+      const shift = new T.Quaternion().setFromAxisAngle(axisX, -reach * 0.13);
+      shoulder.quaternion.multiply(shift);
+      shoulder.updateWorldMatrix(false, true);
       point("arm." + s, "fore." + s, a, lat);
       point("fore." + s, "hand." + s, f, lat * 0.28);
       point("thigh." + s, "shin." + s, t, sp);
@@ -123,6 +151,24 @@ export function martialRig(root: T.Group, rig: Rig) {
         .multiply(ref.get("foot." + s)!);
       orient("foot." + s, want);
     }
+    // Articulate every phalanx rather than presenting a flat, rigid palm.
+    // Local +X curls these Rigify finger bones toward the palm on both hands.
+    for (const b of bones) {
+      const match = b.name
+        .replace(/[.]/g, "")
+        .match(/^DEF-f_.*(0[123])([LR])$/);
+      if (!match) continue;
+      const extended = match[2] === "L" ? p.la : p.ra;
+      const drive = T.MathUtils.clamp(
+        grip + T.MathUtils.smoothstep(extended, 50, 95) * 0.1,
+        0,
+        1,
+      );
+      const angle = match[1] === "01" ? 1.02 : match[1] === "02" ? 1.15 : 0.67;
+      b.quaternion.multiply(
+        new T.Quaternion().setFromAxisAngle(axisX, angle * drive),
+      );
+    }
     root.updateMatrixWorld(true);
     // Align the lowest body point with the terrain. Account for hat, knees,
     // hands, and foot geometry so acrobatic poses do not sink into the ground.
@@ -141,7 +187,52 @@ export function martialRig(root: T.Group, rig: Rig) {
     ] as [string, number][]) {
       min = Math.min(min, joint(n).getWorldPosition(v0).y - pad);
     }
-    root.position.y += root.getWorldPosition(v0).y - min + p.lift;
+    const startY = root.position.y;
+    const correction = root.getWorldPosition(v0).y - min + p.lift;
+    root.position.y += correction;
+    root.updateMatrixWorld(true);
+    // Grounded foot IK: preserve segment lengths and correct the light
+    // foot in low stances, without pulling elevated kicks or jumps down.
+    if (Math.abs(p.lean) < 52 && p.lift < 0.15) {
+      for (const [s, t, sh] of [
+        ["L", p.lt, p.ls],
+        ["R", p.rt, p.rs],
+      ] as const) {
+        const hip = joint("thigh." + s).getWorldPosition(new T.Vector3());
+        const knee = joint("shin." + s).getWorldPosition(new T.Vector3());
+        const ankle = joint("foot." + s).getWorldPosition(new T.Vector3());
+        const footQ = joint("foot." + s).getWorldQuaternion(new T.Quaternion());
+        const toe = joint("toe." + s).getWorldPosition(new T.Vector3());
+        const sole = Math.min(ankle.y - 0.074, toe.y - 0.05);
+        const groundY = startY + p.lift,
+          gap = sole - groundY;
+        const weight =
+          (1 - T.MathUtils.smoothstep(Math.abs(t), 47, 74)) *
+          (1 - T.MathUtils.smoothstep(Math.abs(sh), 41, 65)) *
+          (1 - T.MathUtils.smoothstep(gap, 0.14, 0.38));
+        if (weight < 0.005) continue;
+        const target = ankle.clone();
+        target.y -= gap * weight;
+        const result = solveKnee(
+          hip,
+          knee,
+          target,
+          hip.distanceTo(knee),
+          knee.distanceTo(ankle),
+        );
+        aimAt("thigh." + s, "shin." + s, result.knee);
+        aimAt("shin." + s, "foot." + s, result.ankle);
+        orient("foot." + s, footQ);
+      }
+    }
+    if (blend < 1 && saved) {
+      const w = T.MathUtils.clamp(blend, 0, 1);
+      bones.forEach((bone, i) => {
+        bone.position.lerp(saved![i][0], 1 - w);
+        bone.quaternion.slerp(saved![i][1], 1 - w);
+      });
+      root.position.y = startY + correction * w;
+    }
     root.updateMatrixWorld(true);
   }
   return { apply, finish };
